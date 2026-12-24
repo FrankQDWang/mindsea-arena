@@ -1,5 +1,5 @@
 mindsea/2
-# 轻剑：按住主键沿准星疾飞，近身五米内咬住对手
+# 轻剑：按住主键沿准星疾飞；灵力低于两成先收剑回气
 reach dot home aim
 along scale aim reach
 off sub home along
@@ -15,13 +15,20 @@ spot add home shoulder
 ease num 3
 back scale spot ease
 follow add back pilot
-gap len foe
-bite num 5
-inside lt gap bite
-hook unit foe
-snap scale hook speed
-attack select inside snap strike
-want select held attack follow
+low num 0.2
+spent lt qi low
+half num 0.5
+mark len r0
+was lt half mark
+high num 0.45
+filling lt qi high
+still both was filling
+resting either spent still
+flag select resting up zero
+save0 flag
+able not resting
+go both held able
+want select go strike follow
 error sub want vel
 gain num 12
 force scale error gain
