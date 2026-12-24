@@ -107,6 +107,37 @@ def ribbon(name, points, sides, mat, thickness=0.006):
     return obj
 
 
+def tube(name, points, radii, mat, segments=10, side=(1, 0, 0), round_end=True):
+    """Sweep an ellipse along points. radii[i] is (across `side`, across the other axis)."""
+    points = [Vector(p) for p in points]
+    radii = [r if isinstance(r, tuple) else (r, r) for r in radii]
+    last = len(points) - 1
+    rings = []
+    for i, p in enumerate(points):
+        tangent = (points[min(i + 1, last)] - points[max(i - 1, 0)]).normalized()
+        u = Vector(side) - tangent * tangent.dot(Vector(side))
+        u.normalize()
+        v = tangent.cross(u)
+        rings.append(ellipse(p, u * radii[i][0], v * radii[i][1], segments))
+        if i == last and round_end:
+            for push, shrink in ((0.6, 0.78), (0.95, 0.35)):
+                rings.append(ellipse(p + tangent * min(radii[i]) * push, u * radii[i][0] * shrink, v * radii[i][1] * shrink, segments))
+    return loft(name, rings, mat)
+
+
+def smooth_path(points, steps=6):
+    """Catmull-Rom curve through points."""
+    points = [Vector(p) for p in points]
+    ends = [2 * points[0] - points[1], *points, 2 * points[-1] - points[-2]]
+    out = []
+    for i in range(1, len(ends) - 2):
+        a, b, c, d = ends[i - 1:i + 3]
+        for k in range(steps):
+            t = k / steps
+            out.append(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
+    return out + [points[-1]]
+
+
 def modify(obj, kind, **settings):
     mod = obj.modifiers.new(kind, kind)
     for key, value in settings.items():

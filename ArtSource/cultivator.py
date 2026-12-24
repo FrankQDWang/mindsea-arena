@@ -9,6 +9,7 @@ import sys
 
 import bpy
 from mathutils import Quaternion, Vector
+from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as c
@@ -22,14 +23,18 @@ ROBE = c.material("Robe", (0.09, 0.27, 0.33))
 INNER = c.material("RobeInner", (0.80, 0.82, 0.78))
 TRIM = c.material("Trim", (0.86, 0.84, 0.76))
 SASH = c.material("Sash", (0.42, 0.10, 0.09))
-SKIN = c.material("Skin", (0.78, 0.55, 0.42), 0.6)
+SKIN = c.material("Skin", (0.86, 0.64, 0.52), 0.6)
 HAIR = c.material("Hair", (0.025, 0.022, 0.03), 0.45)
 GOLD = c.material("Gold", (0.80, 0.58, 0.22), 0.3, 0.9)
 BOOT = c.material("Boot", (0.05, 0.05, 0.06))
 EYE = c.material("Eye", (0.02, 0.015, 0.02), 0.2)
+EYE_WHITE = c.material("EyeWhite", (0.88, 0.87, 0.84), 0.4)
+LIP = c.material("Lip", (0.66, 0.32, 0.29), 0.6)
+JADE = c.material("Jade", (0.30, 0.62, 0.45), 0.25)
 
-SEG = 48
+SEG = 72
 FRONT = -math.pi / 2
+Z_UP = Vector((0, 0, 1))
 
 # (z, half width, half depth, pleat amplitude)
 ROBE_PROFILE = [
@@ -53,7 +58,8 @@ def profile_at(z):
 
 def on_robe(angle, z, offset=0.0):
     rx, ry, pleat = profile_at(z)
-    wave = pleat * math.cos(angle * 12)
+    phase = angle * 11 + 0.9 * math.sin(angle * 3 + 0.4)
+    wave = pleat * (0.75 * math.cos(phase) + 0.30 * math.cos(2 * phase + 0.6) + 0.45 * math.cos(angle * 5 + 1.1))
     return Vector(((rx + offset + wave) * math.cos(angle), (ry + offset + wave) * math.sin(angle), z))
 
 
@@ -61,7 +67,7 @@ def ring(z, offset=0.0):
     return [on_robe(2 * math.pi * s / SEG, z, offset) for s in range(SEG)]
 
 
-def dense(z_values, steps=3):
+def dense(z_values, steps=2):
     out = []
     for a, b in zip(z_values, z_values[1:]):
         out += [a + (b - a) * i / steps for i in range(steps)]
@@ -116,17 +122,21 @@ def seam(r, s):
     return s == SEG
 
 
-def lapel_angle(t, start, end):
-    return start + (end - start) * t ** 0.8
+# Crossed collar (交领右衽): each band runs from behind the neck, over the chest, to the opposite side of the waist.
+CROSS_TOP, CROSS_LOW = (0.070, 1.462), (-0.062, 1.085)
+
+
+def collar_line(z):
+    """x of the wearer's-left band at height z; the other band mirrors it."""
+    t = (CROSS_TOP[1] - z) / (CROSS_TOP[1] - CROSS_LOW[1])
+    return CROSS_TOP[0] + (CROSS_LOW[0] - CROSS_TOP[0]) * t + 0.014 * math.sin(math.pi * min(1, max(0, t)))
 
 
 outer = c.loft("robe", [open_ring(z) for z in z_rows], ROBE, False, False, seam)
 outer.data.materials.append(INNER)
-for poly in outer.data.polygons:  # the inner robe shows between the crossed lapels
+for poly in outer.data.polygons:  # the inner robe shows between the crossed bands
     centre = sum((outer.data.vertices[i].co for i in poly.vertices), Vector()) / len(poly.vertices)
-    t = (1.483 - centre.z) / 0.413
-    delta = abs((math.atan2(centre.y, centre.x) - FRONT + math.pi) % (2 * math.pi) - math.pi)
-    if 0 <= t <= 1 and delta < -lapel_angle(t, -1.25, 0.42):
+    if centre.y < 0 and centre.z > 1.1 and abs(centre.x) < collar_line(min(centre.z, CROSS_TOP[1])):
         poly.material_index = 1
 c.weld(outer, 1e-4)
 c.modify(outer, "SOLIDIFY", thickness=0.010, offset=-1)
@@ -142,40 +152,74 @@ inner = c.loft("robe_inner", [ring(max(z, 0.12), -0.022)[:] if z >= 0.12 else
 c.modify(inner, "SOLIDIFY", thickness=0.008, offset=-1)
 part(inner, torso_weights)
 
-# Hem band on the outer robe
-hem = c.loft("hem", [open_ring(0.165, 0.006), open_ring(0.118, 0.006)], TRIM, False, False, seam)
+# Hem band on the outer robe, with a thin gold line above it
+hem = c.loft("hem", [open_ring(z, 0.006) for z in (0.182, 0.150, 0.118)], TRIM, False, False, seam)
 c.modify(hem, "SOLIDIFY", thickness=0.006, offset=0)
 part(hem, torso_weights)
+line = c.loft("hem_line", [open_ring(z, 0.007) for z in (0.206, 0.197)], GOLD, False, False, seam)
+c.modify(line, "SOLIDIFY", thickness=0.004, offset=0)
+part(line, torso_weights)
 
 
-def lapel(name, start, end, offset, mat, width):
-    points, sides = [], []
-    steps = 16
+def robe_normal(angle, z):
+    du = on_robe(angle + 0.01, z) - on_robe(angle - 0.01, z)
+    dz = on_robe(angle, z + 0.004) - on_robe(angle, z - 0.004)
+    return du.cross(dz).normalized()
+
+
+def collar_band(name, sign, inset, offset, half_width, mat, thickness, low=CROSS_LOW[1]):
+    path = [(math.radians(a), z) for a, z in ((90, 1.500), (65, 1.499), (40, 1.496), (15, 1.490), (-12, 1.481))]
+    steps = 18
     for i in range(steps + 1):
-        t = i / steps
-        z = 1.483 + (1.07 - 1.483) * t
-        angle = FRONT + lapel_angle(t, start, end)
-        points.append(on_robe(angle, z, offset))
-    for i in range(steps + 1):
-        tangent = points[min(i + 1, steps)] - points[max(i - 1, 0)]
-        normal = Vector((points[i].x, points[i].y * 1.6, 0)).normalized()
-        sides.append(tangent.cross(normal).normalized() * width)
-    return c.ribbon(name, points, sides, mat)
+        z = CROSS_TOP[1] + (low - CROSS_TOP[1]) * i / steps
+        rx = profile_at(z)[0]
+        path.append((-math.acos(max(-1, min(1, (collar_line(z) - inset) / rx))), z))
+    if sign < 0:
+        path = [(math.pi - a, z) for a, z in path]
+    points = [on_robe(a, z, 0.004) for a, z in path]
+    normals = [robe_normal(a, z) for a, z in path]
+    for _ in range(3):
+        points = [points[0]] + [(a + 2 * b + d) / 4 for a, b, d in zip(points, points[1:], points[2:])] + [points[-1]]
+        normals = [normals[0]] + [(a + 2 * b + d).normalized() for a, b, d in zip(normals, normals[1:], normals[2:])] + [normals[-1]]
+    last = len(points) - 1
+    sides = [(points[min(i + 1, last)] - points[max(i - 1, 0)]).cross(normals[i]).normalized() * half_width for i in range(last + 1)]
+    band = c.ribbon(name, [p + n * offset for p, n in zip(points, normals)], sides, mat, thickness)
+    return part(band, torso_weights)
 
 
-part(lapel("lapel_under", -1.15, 0.45, 0.006, INNER, 0.030), torso_weights)
-part(lapel("lapel_l", -1.25, 0.42, 0.010, TRIM, 0.019), torso_weights)
-part(lapel("lapel_under2", 1.15, -0.45, 0.012, INNER, 0.030), torso_weights)
-part(lapel("lapel_r", 1.25, -0.42, 0.017, TRIM, 0.019), torso_weights)
+for sign, lift in ((-1, 0.0), (1, 0.007)):
+    collar_band("collar_inner", sign, 0.026, 0.006 + lift, 0.018, INNER, 0.005, 1.275)
+    collar_band("collar_band", sign, 0.0, 0.010 + lift, 0.021, TRIM, 0.008)
+    collar_band("collar_edge", sign, -0.022, 0.011 + lift, 0.0032, GOLD, 0.008)
 
 # Sash and its hanging ends
 sash = c.loft("sash", [ring(z, o) for z, o in ((1.125, 0.008), (1.115, 0.016), (1.06, 0.017), (1.045, 0.009))], SASH, False, False)
 part(sash, torso_weights)
-buckle = c.box("buckle", on_robe(FRONT, 1.085, 0.022), (0.055, 0.014, 0.05), GOLD, 0.006)
-part(buckle, torso_weights)
+for z in (1.108, 1.064):
+    part(c.loft("sash_cord", [ring(z + dz, o) for dz, o in ((0.004, 0.015), (0.0, 0.0205), (-0.004, 0.015))], GOLD, False, False), torso_weights)
+part(c.box("buckle", on_robe(FRONT, 1.086, 0.024), (0.050, 0.012, 0.052), GOLD, 0.006), torso_weights)
+part(c.ellipsoid("buckle_jade", on_robe(FRONT, 1.086, 0.031), (0.016, 0.006, 0.017), JADE, 14, 8), torso_weights)
 for sign in (-1, 1):
     pts = [on_robe(FRONT + sign * (0.10 + 0.05 * i / 8), 1.05 - 0.07 * i, 0.022) for i in range(9)]
     part(c.ribbon("sash_end", pts, [Vector((0.017 + 0.0012 * i, 0, 0)) for i in range(9)], SASH), torso_weights)
+    # Long ribbons from the knot at the back: they read well from the chase camera
+    pts = [on_robe(-FRONT + sign * (0.05 + 0.030 * i), 1.07 - 0.078 * i, 0.024 + 0.004 * math.sin(i * 1.3)) for i in range(12)]
+    part(c.ribbon("back_ribbon", pts, [Vector((0.016 + 0.0016 * i, sign * 0.004, 0)) for i in range(12)], SASH), torso_weights)
+    loop = [on_robe(-FRONT, 1.086, 0.020) + Vector((sign * x, y, z)) for x, y, z in ((0, 0, 0), (0.035, 0.018, 0.030), (0.078, 0.016, 0.020), (0.070, 0.012, -0.018), (0.030, 0.012, -0.012), (0, 0.004, 0))]
+    path = c.smooth_path(loop, 4)
+    part(c.ribbon("bow", path, [Vector((0, 0.016, 0.004))] * len(path), SASH, 0.005), torso_weights)
+part(c.ellipsoid("bow_knot", on_robe(-FRONT, 1.086, 0.030), (0.017, 0.013, 0.019), SASH, 14, 8), torso_weights)
+
+# Jade pendant (玉佩) hanging at the wearer's left hip
+hang = FRONT + 0.62
+part(c.tube("pendant_cord", [on_robe(hang, z, 0.022) for z in (1.05, 0.98, 0.92)], [0.0028] * 3, GOLD, 6), torso_weights)
+centre = on_robe(hang, 0.885, 0.026)
+out = Vector((math.cos(hang), math.sin(hang), 0))
+across = Vector((-out.y, out.x, 0))
+disc = [[centre + out * d + (across * math.cos(a) + Z_UP * math.sin(a)) * r for a in (2 * math.pi * i / 24 for i in range(24))]
+        for r, d in ((0.012, 0.004), (0.031, 0.004), (0.034, 0.0), (0.031, -0.004), (0.012, -0.004), (0.012, 0.004))]
+part(c.loft("pendant", disc, JADE, False, False), torso_weights)
+part(c.tube("pendant_tassel", [on_robe(hang, z, 0.024) for z in (0.852, 0.835, 0.80, 0.70)], [0.004, 0.009, 0.010, 0.013], SASH, 10, round_end=False), torso_weights)
 
 # Arms, A pose --------------------------------------------------------------
 ARM = {}
@@ -198,31 +242,57 @@ for side, sign in (("l", 1), ("r", -1)):
 
     sleeve_rows = [(-0.075, 0.030, 0.026, 0.030), (-0.050, 0.054, 0.046, 0.022), (-0.01, 0.068, 0.062, 0.014), (0.10, 0.068, 0.070, 0.012), (0.20, 0.066, 0.078, 0.02),
                    (0.28, 0.066, 0.098, 0.04), (0.36, 0.068, 0.132, 0.07), (0.44, 0.070, 0.172, 0.105), (0.505, 0.072, 0.205, 0.135)]
-    rows = [c.ellipse(shoulder + direction * a + down * drop, depth * d, down * h, 28) for a, d, h, drop in sleeve_rows]
+    SLEEVE_SEG = 36
+
+    def sleeve_ring(a, d, h, drop, grow=0.0):
+        fold = 0.0035 + 0.011 * lerp01(a, 0.15, 0.50)
+        fold *= lerp01(a, -0.03, 0.08)
+        elbow_crease = 0.0045 * math.exp(-((a - 0.255) / 0.07) ** 2)
+        out = []
+        for i in range(SLEEVE_SEG):
+            t = 2 * math.pi * i / SLEEVE_SEG
+            wave = fold * (0.7 * math.cos(5 * t + 1.2 + 3 * a) + 0.4 * math.cos(9 * t - 7 * a)) + elbow_crease * math.cos(a * 190 + 2 * math.sin(t))
+            out.append(shoulder + direction * a + down * (drop + (h + wave + grow) * math.sin(t)) + depth * ((d + wave + grow) * math.cos(t)))
+        return out
+
+    dense_rows = []
+    for row, after in zip(sleeve_rows, sleeve_rows[1:]):
+        dense_rows += [tuple(x + (y - x) * k / 3 for x, y in zip(row, after)) for k in range(3)]
+    dense_rows.append(sleeve_rows[-1])
+    rows = [sleeve_ring(*row) for row in dense_rows]
     sleeve = c.loft("sleeve_" + side, rows, ROBE, True, False)
     c.modify(sleeve, "SOLIDIFY", thickness=0.009, offset=-1)
     part(sleeve, arm_weights)
     a, d, h, drop = sleeve_rows[-1]
-    cuff = c.loft("cuff_" + side, [c.ellipse(shoulder + direction * (a - 0.035) + down * (drop - 0.010), depth * (d + 0.003), down * (h - 0.004), 28),
-                                   c.ellipse(shoulder + direction * (a + 0.004) + down * drop, depth * (d + 0.004), down * (h + 0.005), 28)], TRIM, False, False)
+    b = dense_rows[-3]
+    mix = lambda t: tuple(x + (y - x) * t for x, y in zip(b, dense_rows[-1]))
+    cuff = c.loft("cuff_" + side, [sleeve_ring(*mix(t), 0.004) for t in (0.0, 0.5, 1.06)], TRIM, False, False)
     c.modify(cuff, "SOLIDIFY", thickness=0.008, offset=0)
     part(cuff, arm_weights)
+    b = dense_rows[-4]
+    line = c.loft("cuff_line_" + side, [sleeve_ring(*mix(t), 0.006) for t in (0.15, 0.29)], GOLD, False, False)
+    c.modify(line, "SOLIDIFY", thickness=0.006, offset=0)
+    part(line, arm_weights)
     under = c.loft("undersleeve_" + side, [c.ellipse(shoulder + direction * a, depth * r, down * r, 16) for a, r in ((0.30, 0.040), (0.50, 0.034))], INNER)
     part(under, arm_weights)
 
     hand_bone = {"hand_" + side: 1.0}
     hand = lambda p, w=hand_bone: w
-    palm = wrist + direction * 0.045
-    pieces = [c.loft("palm", [c.ellipse(wrist + direction * a, depth * r1, down * r2, 14) for a, r1, r2 in
-                              ((-0.02, 0.022, 0.018), (0.01, 0.030, 0.017), (0.05, 0.037, 0.016), (0.085, 0.034, 0.013))], SKIN)]
-    # Index and middle fingers extended: the sword-finger seal (剑指). The others are curled.
-    for k, (offset, length, curl) in enumerate(((-0.024, 0.075, 0), (-0.008, 0.082, 0), (0.009, 0.030, 1), (0.024, 0.026, 1))):
-        base = wrist + direction * 0.080 + depth * offset
-        tip = base + direction * length + (down * 0.018 if curl else Vector())
-        pieces.append(c.loft("finger", [c.ellipse(base, depth * 0.0085, down * 0.0085, 8), c.ellipse(tip, depth * 0.0065, down * 0.0065, 8)], SKIN))
-    thumb = wrist + direction * 0.03 - depth * 0.030
-    pieces.append(c.loft("thumb", [c.ellipse(thumb, depth * 0.010, down * 0.010, 8),
-                                   c.ellipse(thumb + direction * 0.045 - depth * 0.012 + down * 0.012, depth * 0.007, down * 0.007, 8)], SKIN))
+
+    def at(along, across, drop):
+        return wrist + direction * along + depth * across + down * drop
+
+    pieces = [c.loft("palm", [c.ellipse(at(a, y, 0), depth * r1, down * r2, 16) for a, y, r1, r2 in
+                              ((-0.03, 0, 0.021, 0.017), (0.0, 0, 0.023, 0.016), (0.02, -0.002, 0.031, 0.017), (0.05, 0, 0.037, 0.016), (0.078, 0, 0.037, 0.013), (0.090, 0, 0.032, 0.009))], SKIN)]
+    # Index and middle fingers extended: the sword-finger seal (剑指). The thumb holds the two curled ones.
+    for y, length, r in ((-0.026, 0.074, 0.0088), (-0.0085, 0.081, 0.0090)):
+        pieces.append(c.tube("finger", [at(0.074, y, -0.001), at(0.086, y, -0.002), at(0.086 + length * 0.45, y * 0.86, -0.003), at(0.086 + length * 0.75, y * 0.80, -0.001), at(0.086 + length, y * 0.76, 0.002)],
+                             [r * 1.05, r * 1.08, r, r * 0.92, r * 0.72], SKIN, 10, depth))
+    for y, r in ((0.0095, 0.0090), (0.0265, 0.0080)):
+        path = c.smooth_path([at(0.074, y, -0.001), at(0.098, y, -0.001), at(0.112, y * 0.95, 0.014), at(0.098, y * 0.9, 0.028), at(0.074, y * 0.85, 0.025)], 3)
+        pieces.append(c.tube("finger", path, [r * (1.05 - 0.25 * i / len(path)) for i in range(len(path))], SKIN, 10, depth))
+    thumb = c.smooth_path([at(0.012, -0.020, 0.004), at(0.036, -0.038, 0.014), at(0.062, -0.030, 0.026), at(0.080, -0.006, 0.034)], 3)
+    pieces.append(c.tube("thumb", thumb, [0.0125 - 0.0045 * i / len(thumb) for i in range(len(thumb))], SKIN, 10, depth))
     for piece in pieces:
         part(piece, hand)
 
@@ -255,20 +325,121 @@ def face_shape(p):
 
 
 HC = Vector((0, -0.004, 1.650))
-part(c.ellipsoid("face", HC, (0.079, 0.095, 0.116), SKIN, 36, 24, face_shape), head)
-part(c.loft("nose", [c.ellipse((0, -0.092, 1.656), (0.005, 0, 0), (0, 0.004, 0), 8), c.ellipse((0, -0.099, 1.632), (0.009, 0, 0), (0, 0.008, 0), 8),
-                     c.ellipse((0, -0.094, 1.624), (0.007, 0, 0), (0, 0.004, 0), 8)], SKIN), head)
+
+
+def bump(x, z, cx, cz, sx, sz):
+    return math.exp(-((x - cx) / sx) ** 2 - ((z - cz) / sz) ** 2)
+
+
+def relief(x, z):
+    """How far the face stands out from the plain head shape, in metres."""
+    x = abs(x)
+    ridge = lerp01(1.690 - z, 0, 0.020) * lerp01(z, 1.622, 1.630)
+    down_nose = lerp01(1.690 - z, 0, 0.060)
+    out = ridge * (0.004 + 0.011 * down_nose ** 1.4) * math.exp(-(x / (0.0062 + 0.0030 * down_nose)) ** 2)  # nose
+    out += 0.0050 * bump(x, z, 0.0085, 1.6285, 0.0050, 0.0055)      # nostril wings
+    out += 0.0028 * bump(x, z, 0.030, 1.680, 0.020, 0.008)          # brow ridge
+    out -= 0.0062 * bump(x, z, 0.031, 1.660, 0.017, 0.011)          # eye sockets
+    out += 0.0026 * bump(x, z, 0.047, 1.632, 0.017, 0.016)          # cheekbones
+    out += 0.0040 * bump(x, z, 0, 1.6035, 0.017, 0.0050) + 0.0044 * bump(x, z, 0, 1.5935, 0.014, 0.0050)  # lips
+    out -= 0.0022 * bump(x, z, 0, 1.5985, 0.020, 0.0018)            # mouth line
+    out -= 0.0020 * bump(x, z, 0, 1.584, 0.016, 0.0045)             # below the lower lip
+    out += 0.0042 * bump(x, z, 0, 1.566, 0.017, 0.011)              # chin
+    return out
+
+
+def face_mesh():
+    seg, rows = 60, 52
+    verts, faces = [], []
+    for r in range(rows + 1):
+        phi = math.pi * r / rows
+        for s in range(seg):
+            u = 2 * s / seg - 1  # -1..1 with 0 at the front, where the columns are packed closer
+            theta = FRONT + math.pi * math.copysign(abs(u) ** 1.55, u)
+            p = face_shape(Vector((math.sin(phi) * math.cos(theta), math.sin(phi) * math.sin(theta), math.cos(phi))))
+            v = HC + Vector((p.x * 0.079, p.y * 0.095, p.z * 0.116))
+            v.y -= relief(v.x, v.z) * lerp01(-p.y, 0.25, 0.65)
+            verts.append(v)
+    for r in range(rows):
+        for s in range(seg):
+            n = (s + 1) % seg
+            faces.append((r * seg + s, (r + 1) * seg + s, (r + 1) * seg + n, r * seg + n))
+    obj = c.mesh_object("face", verts, faces, SKIN)
+    c.weld(obj)
+    return obj
+
+
+face = part(face_mesh(), head)
+face_tree = BVHTree.FromPolygons([v.co for v in face.data.vertices], [tuple(p.vertices) for p in face.data.polygons])
+
+
+def on_face(x, z, lift):
+    hit = face_tree.ray_cast(Vector((x, -1, z)), Vector((0, 1, 0)))
+    return hit[0] + Vector((0, -lift, 0))
+
+
+def painted(name, lower, upper, x0, x1, mat, lift, sign, columns=16, rows=4):
+    """A patch following the face between two curves z = lower(x) and z = upper(x)."""
+    verts, faces = [], []
+    for i in range(columns + 1):
+        x = x0 + (x1 - x0) * i / columns
+        lo, hi = lower(x), max(lower(x), upper(x))
+        verts += [on_face(sign * x, lo + (hi - lo) * j / rows, lift) for j in range(rows + 1)]
+    for i in range(columns):
+        for j in range(rows):
+            a = i * (rows + 1) + j
+            quad = (a, a + rows + 1, a + rows + 2, a + 1)
+            faces.append(quad if sign > 0 else quad[::-1])
+    return part(c.mesh_object(name, verts, faces, mat), head)
+
+
+EYE_IN, EYE_OUT = 0.0165, 0.0475
+
+
+def eye_t(x):
+    return min(1.0, max(0.0, (x - EYE_IN) / (EYE_OUT - EYE_IN)))
+
+
+def eye_axis(x):
+    return 1.6565 + 0.0030 * eye_t(x)
+
+
+def lid_top(x):
+    t = eye_t(x)
+    return eye_axis(x) + 0.0066 * math.sin(math.pi * t ** 0.85) ** 0.75
+
+
+def lid_low(x):
+    t = eye_t(x)
+    return eye_axis(x) - 0.0044 * math.sin(math.pi * t ** 1.15) ** 0.8
+
+
+def disc(cx, cz, r, side):
+    return lambda x: cz + side * math.sqrt(max(0.0, r * r - (x - cx) ** 2))
+
+
 for sign in (-1, 1):
     part(c.ellipsoid("ear", (sign * 0.079, 0.006, 1.645), (0.009, 0.017, 0.028), SKIN, 12, 8), head)
-    part(c.ellipsoid("eye", (sign * 0.031, -0.0862, 1.657), (0.0165, 0.006, 0.0082), EYE, 14, 8), head)
-    brow = [Vector((sign * (0.014 + 0.032 * t), -0.0935 + 0.016 * t * t, 1.679 + 0.007 * t - 0.004 * t * t)) for t in (0, 0.33, 0.66, 1)]
-    part(c.ribbon("brow", brow, [Vector((0, 0, 0.0032 - 0.0006 * i)) for i in range(4)], HAIR, 0.004), head)
-lips = c.material("Lip", (0.55, 0.27, 0.23), 0.6)
-part(c.ellipsoid("mouth", (0, -0.0905, 1.602), (0.0165, 0.0045, 0.0036), lips, 14, 6), head)
+    painted("eye_white", lid_low, lid_top, EYE_IN, EYE_OUT, EYE_WHITE, 0.0006, sign, 20)
+    cx, cz, r = 0.0318, 1.6590, 0.0070
+    low, top = disc(cx, cz, r, -1), disc(cx, cz, r, 1)
+    painted("iris", lambda x: max(low(x), lid_low(x)), lambda x: min(top(x), lid_top(x)), cx - r, cx + r, EYE, 0.0012, sign, 16)
+    glint = disc(cx - 0.0022, cz + 0.0026, 0.0015, -1), disc(cx - 0.0022, cz + 0.0026, 0.0015, 1)
+    painted("glint", *glint, cx - 0.0037, cx - 0.0007, EYE_WHITE, 0.0018, sign, 6, 2)
+    painted("lash", lambda x: lid_top(x) - 0.0006, lambda x: lid_top(x) + 0.0006 + 0.0020 * eye_t(x) ** 0.6, EYE_IN + 0.0005, EYE_OUT + 0.0030, HAIR, 0.0016, sign, 20, 2)
+    painted("lower_lash", lambda x: lid_low(x) - 0.0005, lambda x: lid_low(x) + 0.0002, EYE_IN + 0.012, EYE_OUT, HAIR, 0.0010, sign, 14, 1)
+    brow_t = lambda x: (x - 0.0135) / 0.038
+    brow = lambda x: 1.6765 + 0.0085 * brow_t(x) - 0.0045 * brow_t(x) ** 3
+    painted("brow", lambda x: brow(x) - 0.0026 * (1 - brow_t(x)) ** 0.6, lambda x: brow(x) + 0.0020 * (1 - brow_t(x) ** 2) ** 0.8 + 0.0002, 0.0135, 0.0515, HAIR, 0.0014, sign, 18, 2)
+    # Lips, one half at a time
+    half = 0.0190
+    full = lambda x: max(0.0, 1 - (x / half) ** 2)
+    painted("lip_top", lambda x: 1.5984 + 0.0008 * (x / half) ** 2, lambda x: 1.5988 + 0.0062 * full(x) ** 0.8 - 0.0012 * math.exp(-(x / 0.004) ** 2), 0, half, LIP, 0.0005, sign, 14, 3)
+    painted("lip_low", lambda x: 1.5982 - 0.0070 * full(x) ** 0.7, lambda x: 1.5980 + 0.0008 * (x / half) ** 2, 0, half * 0.94, LIP, 0.0005, sign, 14, 3)
 
 
 def hair_cap():
-    seg, rows = 40, 20
+    seg, rows = 72, 18
     verts, faces = [], []
     for r in range(rows + 1):
         for s in range(seg):
@@ -277,7 +448,8 @@ def hair_cap():
             limit = math.pi * (0.72 - 0.42 * lerp01(facing, 0.05, 0.85) + 0.035 * lerp01(facing, 0.9, 1.0))
             phi = limit * r / rows
             p = Vector((math.sin(phi) * math.cos(theta), math.sin(phi) * math.sin(theta), math.cos(phi)))
-            verts.append(HC + Vector((p.x * 0.088, p.y * 0.105 + 0.006, p.z * 0.125 + 0.004)))
+            strands = 1 + math.sin(phi) * (0.011 * math.cos(24 * theta + 2 * math.sin(3 * theta)) + 0.008 * math.cos(11 * theta + 1))  # combed up to the bun
+            verts.append(HC + Vector((p.x * 0.088 * strands, p.y * 0.105 * strands + 0.006, p.z * 0.125 + 0.004)))
     for r in range(rows):
         for s in range(seg):
             n = (s + 1) % seg
@@ -302,7 +474,26 @@ def hair_weights(p):
 
 tail = [(1.70, 0.070, 0.070, 0.030), (1.62, 0.090, 0.074, 0.030), (1.54, 0.102, 0.072, 0.026), (1.46, 0.122, 0.074, 0.022), (1.36, 0.142, 0.072, 0.019),
         (1.24, 0.146, 0.064, 0.016), (1.13, 0.140, 0.048, 0.012), (1.05, 0.136, 0.020, 0.006)]
-part(c.loft("hair_back", [c.ellipse((0, y, z), (w, 0, 0), (0, d, 0), 20) for z, y, w, d in tail], HAIR), hair_weights)
+part(c.loft("hair_back", [c.ellipse((0, y - 0.004, z), (w * 0.90, 0, 0), (0, d * 0.8, 0), 20) for z, y, w, d in tail[:-1]], HAIR), hair_weights)
+for k in range(9):  # separate locks over the core, ending at different heights
+    u = (k - 4) / 4
+    depth_shift = 0.018 * (1 - u * u) if k % 2 == 0 else 0.006 * (1 - u * u)
+    end = 1.06 + 0.13 * abs(u) + (0.05 if k % 2 else 0)
+    points, radii = [], []
+    for i in range(13):
+        t = i / 12
+        z = 1.715 + (end - 1.715) * t
+        z = max(z, tail[-1][0])
+        hi, lo = next((a, b) for a, b in zip(tail, tail[1:]) if z >= b[0] - 1e-6)
+        f = max(0, (hi[0] - z) / (hi[0] - lo[0]))
+        y, w, d = (a + (b - a) * f for a, b in zip(hi[1:], lo[1:]))
+        points.append(Vector((u * max(w, 0.040) * 0.90 + 0.004 * math.sin(5 * t + k), y + d * 0.35 + depth_shift, z)))
+        size = min(1, 0.55 + 2.5 * t) * (1 - lerp01(t, 0.62, 1.0) ** 1.6 * 0.88)
+        radii.append((0.0185 * size, 0.0140 * size))
+    part(c.tube("hair_lock", points, radii, HAIR, 8, round_end=False), hair_weights)
+for sign in (-1, 1):  # hair ribbons from the crown
+    pts = c.smooth_path([(sign * 0.012, 0.062, 1.785), (sign * 0.020, 0.112, 1.755), (sign * 0.030, 0.146, 1.64), (sign * 0.036, 0.176, 1.48), (sign * 0.050, 0.186, 1.30), (sign * 0.058, 0.184, 1.14)], 4)
+    part(c.ribbon("hair_ribbon", pts, [Vector((0.0075 + 0.0002 * i, sign * 0.002, 0)) for i in range(len(pts))], SASH, 0.003), hair_weights)
 for sign in (-1, 1):
     pts = [Vector((sign * (0.074 + 0.012 * math.sin(i * 0.5)), -0.052 - 0.006 * i, 1.70 - 0.038 * i)) for i in range(8)]
     part(c.loft("lock", [c.ellipse(p, (0.0075 * (1 - i / 9), 0, 0), (0, 0.013 * (1 - i / 9), 0), 8) for i, p in enumerate(pts)], HAIR), head)
@@ -497,6 +688,7 @@ if PREVIEW:
         bpy.context.scene.frame_set(frame)
         c.render(os.path.join(PREVIEW, name + ".png"), camera, (0, 0, 0.92), (640, 820), 60)
     c.render(os.path.join(PREVIEW, "face.png"), (0.35, -1.1, 1.68), (0, 0, 1.62), (640, 640), 70)
+    c.render(os.path.join(PREVIEW, "hand.png"), (1.0, -0.9, 0.95), (0.40, 0, 0.98), (640, 640), 80)
     for obj in [o for o in bpy.context.scene.objects if o.name.startswith("_preview")]:
         bpy.data.objects.remove(obj)
     rig.animation_data.action = actions["Idle"]
