@@ -8,11 +8,15 @@ namespace Mindsea.Game.Editor
     {
         static readonly string[] Loops = { "Idle", "Fly", "FlyBack", "FlyLeft", "FlyRight" };
 
+        public override uint GetVersion() => 2;
+
         void OnPreprocessModel()
         {
             if (!assetPath.StartsWith("Assets/Art/Models/")) return;
             var importer = (ModelImporter)assetImporter;
-            importer.animationType = assetPath.EndsWith("Cultivator.fbx") ? ModelImporterAnimationType.Generic : ModelImporterAnimationType.None;
+            bool rigged = assetPath.EndsWith("Cultivator.fbx");
+            importer.animationType = rigged ? ModelImporterAnimationType.Generic : ModelImporterAnimationType.None;
+            if (rigged) importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
             importer.importCameras = importer.importLights = false;
         }
 
