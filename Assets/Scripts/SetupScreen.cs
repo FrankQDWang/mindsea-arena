@@ -1,0 +1,239 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Mindsea.Game
+{
+    /// <summary>
+    /// The screen before a fight: who plays, and what both sides carry. Parts from different kits can be
+    /// mixed freely as long as the build stays within the sense limit.
+    /// </summary>
+    public sealed class SetupScreen : MonoBehaviour
+    {
+        const float Width = 540, RowHeight = 74;
+        static readonly Vector2 TopLeft = new Vector2(0, 1), Top = new Vector2(0.5f, 1), Bottom = new Vector2(0.5f, 0), Middle = new Vector2(0.5f, 0.5f);
+
+        Battle battle;
+        Match match;
+        GameObject picker;
+        Button start;
+        // Every control redraws itself from the match, so no choice is stored twice.
+        readonly List<Action> refresh = new List<Action>();
+
+        public bool Open => gameObject.activeSelf;
+
+        public void Build(Battle owner)
+        {
+            battle = owner;
+            match = owner.match;
+            Ui.Canvas(gameObject, 10);
+            Ui.TakeClicks(gameObject);
+            for (int side = 0; side < 2; side++) Side(side);
+            Footer();
+        }
+
+        public void Show()
+        {
+            gameObject.SetActive(true);
+            Library.Scan();
+            for (int side = 0; side < 2; side++)
+                if (Enumerable.Range(0, Mindsea.Game.Build.Slots).All(i => match.builds[side][i] == null))
+                    match.builds[side].Use(Library.FindKit(side == 0 ? "初试" : "青竹"));
+            Changed();
+        }
+
+        public void Hide()
+        {
+            ClosePicker();
+            gameObject.SetActive(false);
+        }
+
+        // New kits may have been written while the game was in the background.
+        void OnApplicationFocus(bool focused)
+        {
+            if (!focused || battle == null) return;
+            Library.Scan();
+            Changed();
+        }
+
+        void Changed()
+        {
+            foreach (Action action in refresh) action();
+            battle.Preview();
+        }
+
+        void Side(int side)
+        {
+            Build build = match.builds[side];
+            var corner = new Vector2(side, 0.5f);
+            Transform panel = Ui.Box(transform, corner, new Vector2(side == 0 ? 36 : -36, 0), new Vector2(Width, 960), Ui.Ink).transform;
+            Label(panel, 24, -18, 300, 44, 30).text = side == 0 ? "我方" : "对手";
+
+            if (side == 0)
+            {
+                Choice(panel, 24, -72, new[] { "我来打", "Agent 代打" }, () => match.playing ? 0 : 1, i => match.playing = i == 0);
+            }
+            else
+            {
+                Choice(panel, 24, -72, new[] { "Agent", "陪练", "木桩" }, () => (int)match.opponent, i => match.opponent = (Opponent)i);
+            }
+            Text hint = Label(panel, 24, -120, Width - 48, 26, 17);
+            hint.color = Ui.Faint;
+            if (side == 1)
+            {
+                GameObject levels = Choice(panel, 24, -150, AgentControl.Levels, () => match.level, i => match.level = i);
+                refresh.Add(() => levels.SetActive(match.opponent == Opponent.Agent));
+            }
+            refresh.Add(() => hint.text = side == 0
+                ? match.playing ? "你来操控，配置里的功法照常运行" : "让 Agent 用这套配置上场"
+                : match.opponent == Opponent.Dummy ? "站着不动，也不还手。双方的血会自己回满"
+                : match.opponent == Opponent.Partner ? "只会按功法躲闪，不还手。双方的血会自己回满" : "对手怎么出手：");
+
+            const int rows = -204;
+            Button kit = Ui.Button(panel, TopLeft, new Vector2(24, rows), new Vector2(Width - 48, 44), "", 21, () => PickKit(build));
+            refresh.Add(() => kit.GetComponentInChildren<Text>().text = "整套配置：" + build.Name + "  ▾");
+            for (int slot = 0; slot < Mindsea.Game.Build.Slots; slot++) Row(panel, side, slot, rows - 58 - slot * (RowHeight + 6));
+
+            float below = rows - 58 - 6 * (RowHeight + 6) - 6;
+            Text sense = Label(panel, 24, below, Width - 48, 30, 20);
+            Image bar = Ui.Bar(panel, TopLeft, new Vector2(24, below - 34), new Vector2(Width - 48, 14), Ui.Chosen, 0);
+            Text problem = Label(panel, 24, below - 56, Width - 48, 74, 18);
+            problem.alignment = TextAnchor.UpperLeft;
+            problem.color = Ui.Warning;
+            refresh.Add(() =>
+            {
+                int limit = (int)Laws.Draft02.Sense, used = build.Sense;
+                sense.text = "神识  " + used + " / " + limit;
+                bar.fillAmount = (float)used / limit;
+                bar.color = used > limit ? Ui.Warning : Ui.Chosen;
+                problem.text = build.Problem(Laws.Draft02)
+                    ?? (side == 0 && match.playing && build[2] != null && build[2].IgnoresStick ? "这套功法会自己走动，你的移动键不起作用。想自己走，就把功法换成“散篇”或“无”。" : "");
+            });
+        }
+
+        void Row(Transform panel, int side, int slot, float y)
+        {
+            Build build = match.builds[side];
+            bool talisman = slot >= 4;
+            float width = Width - 48 - (talisman ? 98 : 0);
+            Button row = Ui.Button(panel, TopLeft, new Vector2(24, y), new Vector2(width, RowHeight), "", 20, () => PickPart(build, slot));
+            Text title = row.GetComponentInChildren<Text>();
+            title.alignment = TextAnchor.UpperLeft;
+            title.rectTransform.offsetMax -= new Vector2(0, 9);
+            Text note = Label(row.transform, 8, -40, width - 16, 28, 16);
+            note.color = Ui.Faint;
+            Button target = null;
+            if (talisman)
+                target = Ui.Button(panel, TopLeft, new Vector2(24 + width + 6, y), new Vector2(92, RowHeight), "", 17, () => { build.Retarget(slot - 4); Changed(); });
+            refresh.Add(() =>
+            {
+                Part part = build[slot];
+                title.text = Mindsea.Game.Build.SlotNames[slot] + "   " + (part == null ? "无" : part.Title + "   " + part.Cost);
+                note.text = part?.Note ?? "";
+                if (!target) return;
+                target.gameObject.SetActive(part != null);
+                target.GetComponentInChildren<Text>().text = "贴在\n" + Mindsea.Game.Build.TargetName(build.targets[slot - 4]);
+            });
+        }
+
+        void Footer()
+        {
+            Transform bar = Ui.Box(transform, Bottom, new Vector2(0, 60), new Vector2(640, 210), Ui.Ink).transform;
+            Label(bar, 24, -16, 130, 40, 20).text = "移动手感";
+            Choice(bar, 140, -16, Feel.Names, () => match.feel, i => match.feel = i);
+            start = Ui.Button(bar, Bottom, new Vector2(0, 50), new Vector2(592, 78), "开始", 34, () => battle.Begin());
+            start.image.color = Ui.Chosen;
+            Text own = Ui.Label(bar, Bottom, new Vector2(0, 12), new Vector2(600, 28), 16, TextAnchor.MiddleCenter);
+            own.color = Ui.Faint;
+            own.text = "你和 Agent 新写的配置放在 个人文件夹/MindSea/Loadouts，回到这里就能选";
+            refresh.Add(() => start.interactable = match.builds.All(b => b.Problem(Laws.Draft02) == null));
+        }
+
+        /// <summary>A row of buttons of which one is chosen.</summary>
+        GameObject Choice(Transform parent, float x, float y, string[] names, Func<int> read, Action<int> write)
+        {
+            var group = Ui.Place<RectTransform>(parent, TopLeft, new Vector2(x, y), new Vector2(names.Length * 164, 42));
+            for (int i = 0; i < names.Length; i++)
+            {
+                int index = i;
+                Button button = Ui.Button(group, TopLeft, new Vector2(i * 164, 0), new Vector2(156, 42), names[i], 20, () => { write(index); Changed(); });
+                refresh.Add(() => button.image.color = read() == index ? Ui.Chosen : Ui.Field);
+            }
+            return group.gameObject;
+        }
+
+        void PickKit(Build build)
+        {
+            Pick("选一整套", Library.Kits.Where(k => k.Complete).Select(k => new Option
+            {
+                Title = k.Name, Note = k.Note, Cost = k.Parts.Sum(p => p.Cost), Chosen = k.Name == build.Name, Take = () => build.Use(k),
+            }));
+        }
+
+        void PickPart(Build build, int slot)
+        {
+            var none = new Option { Title = "无", Note = "空着", Chosen = build[slot] == null, Take = () => build.Set(slot, null) };
+            Pick("选" + Mindsea.Game.Build.SlotNames[slot], new[] { none }.Concat(Library.Kits.SelectMany(k => k.Parts).Where(p => p.Kind == Mindsea.Game.Build.KindOf(slot)).Select(p => new Option
+            {
+                Title = p.Title, Note = p.Error ?? p.Note, Cost = p.Cost, Broken = p.Error != null, Chosen = p.Id == build.parts[slot], Take = () => build.Set(slot, p),
+            })));
+        }
+
+        sealed class Option
+        {
+            public string Title, Note;
+            public int Cost;
+            public bool Chosen, Broken;
+            public Action Take;
+        }
+
+        void Pick(string heading, IEnumerable<Option> options)
+        {
+            ClosePicker();
+            Image shade = Ui.Box(transform, Middle, Vector2.zero, new Vector2(4000, 4000), new Color(0, 0, 0, 0.45f));
+            shade.raycastTarget = true;
+            shade.gameObject.AddComponent<Button>().onClick.AddListener(ClosePicker);
+            picker = shade.gameObject;
+            Image panel = Ui.Box(shade.transform, Middle, Vector2.zero, new Vector2(860, 880), new Color(0.06f, 0.09f, 0.11f, 0.98f));
+            panel.raycastTarget = true;
+            Label(panel.transform, 28, -18, 600, 48, 28).text = heading;
+            Ui.Button(panel.transform, Vector2.one, new Vector2(-24, -20), new Vector2(110, 44), "返回", 20, ClosePicker);
+
+            Image window = Ui.Box(panel.transform, Top, new Vector2(0, -84), new Vector2(812, 772), Color.clear);
+            window.raycastTarget = true;
+            window.gameObject.AddComponent<RectMask2D>();
+            Option[] all = options.ToArray();
+            var content = Ui.Place<RectTransform>(window.transform, Top, Vector2.zero, new Vector2(812, all.Length * 86));
+            var scroll = window.gameObject.AddComponent<ScrollRect>();
+            scroll.content = content;
+            scroll.horizontal = false;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 30;
+            for (int i = 0; i < all.Length; i++)
+            {
+                Option option = all[i];
+                Button row = Ui.Button(content, Top, new Vector2(0, -i * 86), new Vector2(812, 78), option.Title, 23, () => { option.Take(); ClosePicker(); Changed(); });
+                row.interactable = !option.Broken;
+                if (option.Chosen) row.image.color = Ui.Chosen;
+                Text title = row.GetComponentInChildren<Text>();
+                title.alignment = TextAnchor.UpperLeft;
+                title.rectTransform.offsetMax -= new Vector2(0, 8);
+                Text note = Label(row.transform, 8, -43, 790, 28, 17);
+                note.text = option.Note;
+                note.color = option.Broken ? Ui.Warning : Ui.Faint;
+                if (option.Cost > 0) Ui.Label(row.transform, Vector2.one, new Vector2(-14, -8), new Vector2(200, 34), 19, TextAnchor.MiddleRight).text = "神识 " + option.Cost;
+            }
+        }
+
+        void ClosePicker()
+        {
+            if (picker) Destroy(picker);
+            picker = null;
+        }
+
+        static Text Label(Transform parent, float x, float y, float width, float height, int size)
+            => Ui.Label(parent, TopLeft, new Vector2(x, y), new Vector2(width, height), size, TextAnchor.MiddleLeft);
+    }
+}

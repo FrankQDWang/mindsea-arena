@@ -1,0 +1,146 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using UnityEngine;
+
+namespace Mindsea.Game
+{
+    public enum PartKind { Weapon, Body, Spell, Talisman }
+
+    /// <summary>One technique file, usable in any build.</summary>
+    public sealed class Part
+    {
+        public PartKind Kind;
+        public string Source, File, Text, Note;
+        public string Material;     // weapons only
+        public int Target;          // talismans only, see Talisman.Target
+        public int Cost;
+        public string Look;         // the name of a look in docs/art.md, or null
+        public string Error;        // why the engine refuses it, or null
+        public string Id => Source + "/" + File;
+
+        public string Title
+        {
+            get
+            {
+                switch (Kind)
+                {
+                    case PartKind.Weapon: return Source + " · " + (Material == "light" ? "轻剑" : Material == "heavy" ? "重剑" : "石块");
+                    case PartKind.Body: return Source + " · 功法";
+                    case PartKind.Spell: return Source + " · 法术";
+                    default: return Source + " · 符";
+                }
+            }
+        }
+
+        /// <summary>A body technique that never reads the stick moves on its own.</summary>
+        public bool IgnoresStick => Kind == PartKind.Body && !Regex.IsMatch(Regex.Replace(Text, "#.*", ""), @"\bstick\b");
+    }
+
+    /// <summary>A folder of techniques, used as a whole or taken apart.</summary>
+    public sealed class Kit
+    {
+        public string Name, Note = "";
+        public readonly List<Part> Parts = new List<Part>();
+        public bool Complete => Parts.Any(p => p.Kind == PartKind.Weapon);
+    }
+
+    /// <summary>
+    /// All techniques on this computer: the ones shipped with the game, and the ones the player and
+    /// their agent made, which live outside the game so that new ones need no rebuild.
+    /// </summary>
+    public static class Library
+    {
+        public static string BuiltIn => Path.Combine(Application.streamingAssetsPath, "Loadouts");
+        public static string Own => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "MindSea", "Loadouts");
+
+        public static List<Kit> Kits { get; private set; } = new List<Kit>();
+
+        /// <summary>Own kits first, newest first. An own kit replaces a shipped one of the same name.</summary>
+        public static void Scan()
+        {
+            Kits = Folders(Own).OrderByDescending(d => d.LastWriteTimeUtc)
+                .Concat(Folders(BuiltIn).OrderBy(d => d.Name, StringComparer.Ordinal))
+                .GroupBy(d => d.Name.Normalize()).Select(g => Read(g.First())).Where(k => k.Parts.Count > 0).ToList();
+        }
+
+        public static Part Find(string id) => string.IsNullOrEmpty(id) ? null : Kits.SelectMany(k => k.Parts).FirstOrDefault(p => p.Id == id);
+        public static Kit FindKit(string name) => Kits.FirstOrDefault(k => k.Name == name);
+
+        static IEnumerable<DirectoryInfo> Folders(string root)
+        {
+            var folder = new DirectoryInfo(root);
+            return folder.Exists ? folder.GetDirectories().Where(d => !d.Name.StartsWith(".")) : Enumerable.Empty<DirectoryInfo>();
+        }
+
+        // looks.txt: "<part> <look>" per line, parts named like the .mind files without the rest.
+        static Dictionary<string, string> ReadLooks(DirectoryInfo folder)
+        {
+            var looks = new Dictionary<string, string>();
+            string path = Path.Combine(folder.FullName, "looks.txt");
+            if (!File.Exists(path)) return looks;
+            foreach (string line in File.ReadLines(path))
+            {
+                string[] words = line.Split((char[])null, 2, StringSplitOptions.RemoveEmptyEntries);
+                if (words.Length == 2 && words[1].IndexOfAny(new[] { '/', '\\', '.' }) < 0) looks[words[0]] = words[1].Trim().Normalize();
+            }
+            return looks;
+        }
+
+        static Kit Read(DirectoryInfo folder)
+        {
+            var kit = new Kit { Name = folder.Name.Normalize() };
+            Dictionary<string, string> looks;
+            try { looks = ReadLooks(folder); }
+            catch (IOException) { looks = new Dictionary<string, string>(); }
+            foreach (FileInfo file in folder.GetFiles().OrderBy(f => f.Name, StringComparer.Ordinal))
+            {
+                try
+                {
+                    if (file.Name == "note.md")
+                        kit.Note = string.Join("", File.ReadLines(file.FullName).Where(l => !l.StartsWith("#")).Select(l => l.Trim()));
+                    else if (file.Extension == ".mind" && file.Length <= 65536)
+                        AddPart(kit, file, looks);
+                }
+                catch (IOException) { }                     // it was moved away while we were reading
+                catch (UnauthorizedAccessException) { }
+            }
+            return kit;
+        }
+
+        static void AddPart(Kit kit, FileInfo file, Dictionary<string, string> looks)
+        {
+            string[] name = file.Name.Split('.');
+            var part = new Part { Source = kit.Name, File = file.Name };
+            looks.TryGetValue(name[0], out part.Look);
+            if (file.Name == "body.mind") part.Kind = PartKind.Body;
+            else if (file.Name == "spell.mind") part.Kind = PartKind.Spell;
+            else if (name.Length == 3 && (name[0] == "talisman1" || name[0] == "talisman2") && ReadTarget(name[1], out part.Target)) part.Kind = PartKind.Talisman;
+            else if (name.Length == 3 && int.TryParse(name[0], out _))
+            {
+                part.Kind = PartKind.Weapon;
+                part.Material = name[1];
+            }
+            else return;
+            part.Text = File.ReadAllText(file.FullName);
+            part.Note = part.Text.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("#")).Select(l => l.TrimStart('#', ' ')).FirstOrDefault() ?? "";
+            try
+            {
+                if (part.Kind == PartKind.Weapon) Mindsea.Material.Find(part.Material);
+                Mind mind = Mind.Compile(part.Text);
+                part.Cost = mind.Cost;
+                if (mind.IsTalisman != (part.Kind == PartKind.Talisman)) part.Error = "语言版本不对";
+            }
+            catch (FormatException e) { part.Error = "写法有误：" + e.Message; }
+            kit.Parts.Add(part);
+        }
+
+        static bool ReadTarget(string text, out int target)
+        {
+            target = text == "self" ? Talisman.Self : Talisman.Spell;
+            return text == "self" || text == "spell" || int.TryParse(text, out target) && target > 0;
+        }
+    }
+}

@@ -8,8 +8,9 @@ namespace Mindsea.Game.Editor
 {
     /// <summary>
     /// Films a battle from the command line, without -quit:
-    /// Unity -batchmode -projectPath . -executeMethod Mindsea.Game.Editor.FilmCommand.Run -film folder [-frames 900] [-pair 听风,镇岳] [-play]
-    /// With -play, scripted key and mouse events play side A through the real controls
+    /// Unity -batchmode -projectPath . -executeMethod Mindsea.Game.Editor.FilmCommand.Run -film folder [-frames 900] [-pair 听风,镇岳] [-play] [-opponent Agent|Partner|Dummy] [-level 0..2] [-setup]
+    /// With -play, scripted key and mouse events play side A through the real controls. With -setup, the film
+    /// shows the screen before the fight instead and clicks through it.
     /// </summary>
     public static class FilmCommand
     {
@@ -32,19 +33,23 @@ namespace Mindsea.Game.Editor
                 if (change != PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(Key, false)) return;
                 SessionState.EraseBool(Key);
                 var battle = UnityEngine.Object.FindAnyObjectByType<Battle>();
-                string[] pair = Argument("-pair", battle.playerLoadout + "," + battle.agentLoadout).Split(',');
-                battle.playerLoadout = pair[0];
-                battle.agentLoadout = pair[1];
+                Library.Scan();
+                string[] pair = Argument("-pair", "听风,初试").Split(',');
+                for (int side = 0; side < 2; side++) battle.match.builds[side].Use(Library.FindKit(pair[side]));
                 var film = new GameObject("Film").AddComponent<Film>();
-                film.play = Array.IndexOf(Environment.GetCommandLineArgs(), "-play") >= 0;
-                battle.watch = !film.play;
-                battle.Restart();
-                battle.view.MouseCaptured = film.play;
+                film.play = Given("-play");
+                battle.match.playing = film.play;
+                battle.match.opponent = (Opponent)Enum.Parse(typeof(Opponent), Argument("-opponent", "Agent"));
+                battle.match.level = int.Parse(Argument("-level", "2"));
+                if (Given("-setup")) battle.Choose(); else battle.Begin();
+                film.setup = Given("-setup");
                 film.folder = Argument("-film", "Recordings");
                 film.frames = int.Parse(Argument("-frames", "900"));
                 film.done = () => EditorApplication.Exit(0);
             };
         }
+
+        static bool Given(string name) => Array.IndexOf(Environment.GetCommandLineArgs(), name) >= 0;
 
         static string Argument(string name, string fallback)
         {

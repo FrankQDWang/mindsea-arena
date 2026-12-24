@@ -20,7 +20,18 @@ MindSea Arena（识海·演法场）：一款 3D 实时斗法游戏。没有预�
 Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBuilder.BuildMac
 ```
 
-双方的配置放在 `Assets/StreamingAssets/Loadouts/`，每个文件夹是一套。
+## 配置
+
+开打前可以把不同配置里的兵器、功法、法术和符咒拆开混搭，双方都行，只要不超过神识上限。对手可以是 Agent（三档难度）、只躲不还手的陪练，或者木桩。
+
+![战前配装界面](docs/images/setup.jpg)
+
+一个文件夹就是一套配置，文件格式见 [mindsea-core 的接口说明](https://github.com/FrankQDWang/mindsea-core/blob/main/docs/interface.md)。游戏从两处读取，每次回到配装界面都会重新读，不用重新打包：
+
+- `Assets/StreamingAssets/Loadouts/`：随游戏附带的。
+- `~/MindSea/Loadouts/`：你和 Agent 自己写的。同名时用这里的。
+
+每个文件的第一行注释会显示成它的说明。可以只放一部分文件，例如只有一个 `spell.mind`，这时它只作为零件供搭配。兵器要听从出手键（`held`），否则难度设置对它不起作用；给人用的功法要读 `stick`，否则移动键会失效。
 
 场景由 `Assets/Scripts/Editor/SceneBuilder.cs` 生成，要改场景就改这个脚本。
 

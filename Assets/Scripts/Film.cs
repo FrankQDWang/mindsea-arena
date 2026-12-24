@@ -15,7 +15,7 @@ namespace Mindsea.Game
     {
         public string folder;
         public int frames = 900, width = 1280, height = 720;
-        public bool play;
+        public bool play, setup;
         public System.Action done;
         RenderTexture target;
         Texture2D image;
@@ -25,7 +25,7 @@ namespace Mindsea.Game
         void Start()
         {
             Time.captureFramerate = 30;
-            if (play)
+            if (play || setup)
             {
                 InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
                 InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
@@ -37,15 +37,31 @@ namespace Mindsea.Game
             image = new Texture2D(width, height, TextureFormat.RGB24, false);
             lens.targetTexture = target;
             // An overlay canvas is drawn on the screen, not by the camera.
-            var canvas = FindAnyObjectByType<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceCamera;
-            canvas.worldCamera = lens;
-            canvas.planeDistance = 0.5f;
+            foreach (Canvas canvas in FindObjectsByType<Canvas>(FindObjectsInactive.Include))
+            {
+                if (!canvas.isRootCanvas) continue;
+                canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                canvas.worldCamera = lens;
+                canvas.planeDistance = 0.5f;
+            }
+        }
+
+        // Points in a 1920 x 1080 layout, from the top left, clicked one after the other every second.
+        static readonly Vector2[] Clicks = { new Vector2(300, 370), new Vector2(960, 420), new Vector2(520, 700), new Vector2(1500, 142), new Vector2(960, 930) };
+
+        void Click()
+        {
+            int step = Mathf.FloorToInt(Time.timeSinceLevelLoad) - 1;
+            if (step < 0 || step >= Clicks.Length) return;
+            float part = Time.timeSinceLevelLoad % 1;
+            Vector2 at = Clicks[step] * (width / 1920f);
+            InputSystem.QueueStateEvent(Mouse.current, new MouseState { position = new Vector2(at.x, height - at.y) }.WithButton(MouseButton.Left, part > 0.3f && part < 0.6f));
         }
 
         // Strafes left and right, rises now and then, and strikes for two seconds out of three, and casts.
         void Update()
         {
+            if (setup && Time.timeSinceLevelLoad < Clicks.Length + 1) { Click(); return; }
             if (!play) return;
             float t = Time.time;
             var keys = new KeyboardState(t % 6 < 3 ? Key.D : Key.A);
