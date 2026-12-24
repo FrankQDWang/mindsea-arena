@@ -8,7 +8,7 @@ import os
 import sys
 
 import bpy
-from mathutils import Quaternion, Vector
+from mathutils import Matrix, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -99,7 +99,11 @@ def torso_weights(p):
         "skirt_r": max(0, math.cos(angle - math.pi)) ** 1.5,
     }
     total = sum(pull.values())
-    weights = {bone: down * value / total for bone, value in pull.items()}
+    low = lerp01(0.66 - p.z, 0.0, 0.26)
+    weights = {}
+    for bone, value in pull.items():
+        weights[bone] = down * (1 - low) * value / total
+        weights[bone + "2"] = down * low * value / total
     weights["hips"] = 1 - down
     return weights
 
@@ -234,11 +238,13 @@ for side, sign in (("l", 1), ("r", -1)):
         down = -down
     depth = Vector((0, 1, 0))
 
-    def arm_weights(p, side=side, shoulder=shoulder, direction=direction):
+    def arm_weights(p, side=side, shoulder=shoulder, direction=direction, down=down):
         along = (p - shoulder).dot(direction)
         chest = 1 - lerp01(along, -0.07, 0.05)
         fore = lerp01(along, 0.22, 0.32)
-        return {"chest": chest, "upperarm_" + side: (1 - chest) * (1 - fore), "forearm_" + side: (1 - chest) * fore}
+        bag = lerp01((p - shoulder).dot(down), 0.05, 0.22) * lerp01(along, 0.28, 0.42)
+        return {"chest": chest, "upperarm_" + side: (1 - chest) * (1 - fore) * (1 - bag),
+                "forearm_" + side: (1 - chest) * fore * (1 - bag), "sleeve_" + side: (1 - chest) * bag}
 
     sleeve_rows = [(-0.075, 0.030, 0.026, 0.030), (-0.050, 0.054, 0.046, 0.022), (-0.01, 0.068, 0.062, 0.014), (0.10, 0.068, 0.070, 0.012), (0.20, 0.066, 0.078, 0.02),
                    (0.28, 0.066, 0.098, 0.04), (0.36, 0.068, 0.132, 0.07), (0.44, 0.070, 0.172, 0.105), (0.505, 0.072, 0.205, 0.135)]
@@ -522,12 +528,15 @@ bone("head", (0, 0, 1.50), (0, 0, 1.78), "chest")
 bone("hair_1", (0, 0.075, 1.62), (0, 0.125, 1.38), "head")
 bone("hair_2", (0, 0.125, 1.38), (0, 0.136, 1.05), "hair_1")
 for name, x, y in (("skirt_f", 0, -1), ("skirt_b", 0, 1), ("skirt_l", 1, 0), ("skirt_r", -1, 0)):
-    bone(name, (x * 0.13, y * 0.10, 0.96), (x * 0.33, y * 0.30, 0.15), "hips")
+    bone(name, (x * 0.13, y * 0.10, 0.96), (x * 0.24, y * 0.21, 0.55), "hips")
+    bone(name + "2", (x * 0.24, y * 0.21, 0.55), (x * 0.33, y * 0.30, 0.15), name)
 for side, sign in (("l", 1), ("r", -1)):
     shoulder, elbow, wrist, direction = ARM[side]
     bone("upperarm_" + side, shoulder, elbow, "chest")
     bone("forearm_" + side, elbow, wrist, "upperarm_" + side)
     bone("hand_" + side, wrist, wrist + direction * 0.12, "forearm_" + side)
+    fall = Vector((sign * -math.sin(0.75), 0, -math.cos(0.75)))
+    bone("sleeve_" + side, shoulder + direction * 0.42 + fall * 0.05, shoulder + direction * 0.42 + fall * 0.30, "forearm_" + side)
     x = sign * 0.085
     bone("thigh_" + side, (x, 0, 0.92), (x, -0.01, 0.51), "hips")
     bone("shin_" + side, (x, -0.01, 0.51), (x, 0, 0.10), "thigh_" + side)
@@ -584,95 +593,176 @@ def clip(name, keys):
     return action
 
 
-# Positive X rotation tips +Z toward -Y... in Blender it tips +Z toward -Y when negative, so
-# "forward" helpers keep signs in one place. The character faces -Y.
+# Poses -------------------------------------------------------------------
+# A pose is written as each limb's direction in character space (x = the wearer's left, -y = front),
+# then turned into rotations relative to the parent bone.
 def forward(degrees):
+    """Tips the top toward the front, so whatever hangs from there swings to the back."""
     return (X, degrees)
 
 
-def arm_down(side, degrees):
-    return (Y, degrees if side == "l" else -degrees)
+def frame_of(along, fall):
+    along = Vector(along).normalized()
+    fall = Vector(fall)
+    fall = (fall - along * fall.dot(along)).normalized()
+    side = along.cross(fall)
+    return Matrix((along, fall, side)).transposed()
 
 
-def base_pose(sway=0.0):
-    return {
-        "upperarm_l": turn(arm_down("l", 30), forward(-6 + sway)),
-        "upperarm_r": turn(arm_down("r", 30), forward(-6 - sway)),
-        "forearm_l": turn(forward(-22 + sway)),
-        "forearm_r": turn(forward(-22 - sway)),
-        "skirt_f": turn(forward(-2 + sway)), "skirt_b": turn(forward(2 + sway * 1.5)),
-        "skirt_l": turn((Y, sway)), "skirt_r": turn((Y, sway)),
-        "hair_1": turn(forward(2 + sway)), "hair_2": turn(forward(3 + sway * 1.5)),
-        "foot_l": turn(forward(18)), "foot_r": turn(forward(18)),
-        "thigh_r": turn(forward(-10)), "shin_r": turn(forward(24)),
-    }
+REST_FRAME = {}
+for side, sign in (("l", 1), ("r", -1)):
+    REST_FRAME[side] = frame_of(ARM[side][3], (sign * -math.sin(0.75), 0, -math.cos(0.75)))
+
+# Arm shapes for the wearer's right arm: upper arm, forearm, fingers, palm. The left arm mirrors x.
+SEAL = ((-0.42, -0.30, -0.85), (0.50, -0.72, 0.48), (0.22, -0.30, 0.93), (0.80, 0.50, -0.10))       # sword fingers upright before the chest (剑诀)
+BEHIND = ((-0.42, 0.45, -0.79), (0.66, 0.68, -0.30), (0.85, 0.30, -0.35), (0.10, 1.0, 0.0))          # hand resting behind the back (负手)
+POINT = ((-0.30, -0.86, -0.18), (0.10, -0.99, 0.06), (0.05, -1.0, 0.04), (0.10, 0, -1.0))             # sword fingers thrust ahead
+DRAWN = ((-0.80, 0.42, -0.38), (0.30, -0.85, 0.30), (0.25, -0.95, 0.15), (0.6, 0.1, -0.8))            # pulled back beside the shoulder
+TRAIL = ((-0.52, 0.62, -0.58), (-0.36, 0.86, -0.36), (-0.30, 0.90, -0.30), (0.3, -0.2, -0.9))         # streaming behind
+SPREAD = ((-0.78, -0.02, -0.62), (-0.86, -0.24, -0.44), (-0.90, -0.30, -0.20), (0.1, -0.3, -0.95))    # held out for balance
+GUARD = ((-0.40, -0.55, -0.73), (0.18, -0.90, 0.30), (0.15, -0.70, 0.70), (0.5, 0.5, -0.4))           # reaching ahead while backing off
+HOLD = ((-0.55, -0.15, -0.82), (0.55, -0.80, 0.10), (0.35, -0.90, 0.20), (0.95, 0.1, -0.1))           # one half of a ball held between the palms
+PUSH = ((-0.22, -0.92, -0.20), (0.10, -0.98, 0.12), (0.10, -0.62, 0.78), (0.0, -0.85, -0.50))         # palm pushed ahead
+ACROSS = ((-0.10, -0.62, -0.62), (0.82, -0.40, 0.34), (0.70, -0.25, 0.66), (0.2, 0.9, -0.2))          # drawn across to the other shoulder
+FLICK = ((-0.62, -0.68, -0.22), (-0.42, -0.90, 0.12), (-0.40, -0.90, 0.05), (0.2, 0.0, -1.0))         # flung open to the outside
+FLUNG = ((-0.78, -0.50, -0.10), (-0.55, -0.74, 0.30), (-0.50, -0.70, 0.40), (0.0, 0.0, -1.0))         # thrown forward by a blow
+LIMP = ((-0.62, -0.30, -0.70), (-0.40, -0.55, -0.73), (-0.20, -0.50, -0.84), (0.6, 0.2, -0.6))
 
 
-def idle():
+def blend(a, b, t):
+    return tuple(tuple(x + (y - x) * t for x, y in zip(u, v)) for u, v in zip(a, b))
+
+
+def pose_of(hips=(), spine=(), chest=(), head=(), right=SEAL, left=BEHIND, flow=(0, 0, 0), sag=0.0,
+            cloth=(), hem=(), hair=(), hair_tip=(), knee=(10, 16), knee_l=(0, 6), ripple=0.0):
+    """cloth, hem and hair are total rotations in character space. flow pushes the sleeves (opposite to the motion)."""
+    pose = {}
+    base = turn(*hips)
+    trunk = base @ turn(*spine)
+    upper = trunk @ turn(*chest)
+    pose["hips"], pose["spine"], pose["chest"], pose["head"] = base, turn(*spine), turn(*chest), upper.inverted() @ turn(*head)
+    for side, shape in (("r", right), ("l", left)):
+        mirror = 1 if side == "r" else -1
+        directions = [Vector((mirror * x, y, z)) for x, y, z in shape]
+        fall = Vector(flow) * 0.7 + Vector((0, 0, -1))
+        parent = upper
+        for name, along, down in (("upperarm_", directions[0], fall), ("forearm_", directions[1], fall), ("hand_", directions[2], directions[3])):
+            total = (frame_of(along, down) @ REST_FRAME[side].transposed()).to_quaternion()
+            pose[name + side] = parent.inverted() @ total
+            parent = total
+            if name == "forearm_":
+                bag = (frame_of(along, Vector(flow) * 1.5 + Vector((sag, 0, -1))) @ REST_FRAME[side].transposed()).to_quaternion()
+                pose["sleeve_" + side] = total.inverted() @ bag
+    skirt, low = turn(*cloth), turn(*hem)
+    # The legs ride with the skirt, so they can never come through it.
+    for side, (thigh, shin) in (("r", knee), ("l", knee_l)):
+        leg = skirt @ turn(forward(-thigh))
+        pose["thigh_" + side] = base.inverted() @ leg
+        lower = low.slerp(skirt, 0.5) @ turn(forward(shin - thigh))
+        pose["shin_" + side] = leg.inverted() @ lower
+        pose["foot_" + side] = turn(forward(24))
+    for name, phase in (("skirt_f", 0.0), ("skirt_l", 1.4), ("skirt_b", 2.8), ("skirt_r", 4.2)):
+        wave = 2.2 * math.sin(ripple + phase), 5.0 * math.sin(ripple + phase - 1.1)
+        axis = X if name[-1] in "fb" else Y
+        top = skirt @ turn((axis, wave[0]))
+        pose[name] = base.inverted() @ top
+        pose[name + "2"] = top.inverted() @ low @ turn((axis, wave[1]))
+    skull = turn(*head)
+    pose["hair_1"] = skull.inverted() @ turn(*hair)
+    pose["hair_2"] = turn(*hair).inverted() @ turn(*hair_tip)
+    return pose
+
+
+def loop(length, make, lift=0.02, beats=8):
     keys = []
-    for i in range(5):
-        a = math.pi * i / 2
-        pose = base_pose(2.5 * math.sin(a))
-        pose["chest"] = turn(forward(-1.2 * math.cos(a)))
-        keys.append((1 + 18 * i, pose, (0, 0, 0.025 * math.sin(a))))
+    for i in range(beats + 1):
+        a = 2 * math.pi * i / beats
+        keys.append((1 + round(length * i / beats), make(a), (0, 0, lift * math.sin(a))))
     return keys
 
 
-def flying(lean, side_lean=0):
-    keys = []
-    for i in range(5):
-        a = math.pi * i / 2
-        s = 3 * math.sin(a)
-        back = lean * 0.9
-        pose = base_pose(s)
-        pose["hips"] = turn(forward(lean), (Y, side_lean))
-        pose["head"] = turn(forward(-lean * 0.6), (Y, -side_lean * 0.4))
-        pose["upperarm_l"] = turn(arm_down("l", 24), forward(back + s))
-        pose["upperarm_r"] = turn(arm_down("r", 24), forward(back - s))
-        pose["forearm_l"] = turn(forward(-10))
-        pose["forearm_r"] = turn(forward(-10))
-        pose["skirt_f"] = turn(forward(lean * 0.35 + s))
-        pose["skirt_b"] = turn(forward(lean * 0.95 + s * 1.6))
-        pose["skirt_l"] = turn(forward(lean * 0.6 - s), (Y, side_lean))
-        pose["skirt_r"] = turn(forward(lean * 0.6 + s), (Y, side_lean))
-        pose["thigh_l"] = turn(forward(lean * 0.3))
-        pose["thigh_r"] = turn(forward(lean * 0.1))
-        pose["hair_1"] = turn(forward(lean * 1.1 + s))
-        pose["hair_2"] = turn(forward(lean * 0.7 + s * 2))
-        keys.append((1 + 10 * i, pose, (0, 0, 0.015 * math.sin(a))))
-    return keys
+def idle(a=0.0):
+    s, late = math.sin(a), math.sin(a - 0.9)
+    return pose_of(chest=(forward(-1.5 * s),), head=(forward(1.0 * s),), right=blend(SEAL, POINT, 0.03 + 0.03 * s),
+                   cloth=(forward(2 + 2 * s), (Y, 1.5 * late)), hem=(forward(4 + 4 * late), (Y, 3 * late)),
+                   hair=(forward(3 + 2 * s),), hair_tip=(forward(6 + 5 * late),), sag=0.10 * late, ripple=a)
+
+
+def fly(a):
+    s, late = math.sin(a), math.sin(a - 0.9)
+    return pose_of(hips=(forward(36 + s),), spine=(forward(-5),), chest=(forward(-6), (Z, 8)), head=(forward(8),),
+                   right=POINT, left=TRAIL, flow=(0, 1.1 + 0.25 * s, 0.1 * late),
+                   cloth=(forward(48 + 2 * s),), hem=(forward(62 + 6 * late),), hair=(forward(58 + 5 * s),), hair_tip=(forward(72 + 10 * late),),
+                   knee=(6, 14), knee_l=(0, 4), ripple=a)
+
+
+def fly_back(a):
+    s, late = math.sin(a), math.sin(a - 0.9)
+    return pose_of(hips=(forward(-14 + s),), spine=(forward(6),), chest=(forward(6),), head=(forward(2),),
+                   right=SEAL, left=GUARD, flow=(0, -0.7 - 0.2 * s, 0),
+                   cloth=(forward(-20 + 2 * s),), hem=(forward(-30 + 5 * late),), hair=(forward(-1 + 2 * s),), hair_tip=(forward(-2 + 4 * late),),
+                   knee=(8, 20), knee_l=(0, 8), ripple=a)
+
+
+def fly_side(direction):
+    """direction: +1 toward the wearer's left, -1 toward the right. The body leans into the motion and the cloth trails."""
+    def make(a):
+        s, late = math.sin(a), math.sin(a - 0.9)
+        return pose_of(hips=(forward(7), (Y, direction * (15 + s))), spine=((Y, -direction * 3),), chest=((Z, direction * 10), (Y, -direction * 3)), head=((Y, direction * 3), forward(2)),
+                       right=SEAL if direction < 0 else blend(SEAL, GUARD, 0.35), left=SPREAD if direction < 0 else BEHIND, flow=(-direction * (0.9 + 0.2 * s), 0.15, 0.05 * late),
+                       cloth=(forward(10), (Y, direction * (27 + 2 * s))), hem=(forward(14 + 3 * late), (Y, direction * (40 + 6 * late))),
+                       hair=(forward(8), (Y, direction * (20 + 4 * s))), hair_tip=(forward(12), (Y, direction * (34 + 9 * late))),
+                       knee=(12, 26), knee_l=(2, 10), ripple=a)
+    return make
+
+
+STILL = (0, 0, 0)
 
 
 def cast():
-    rest = base_pose()
-    wind = base_pose()
-    wind.update({"chest": turn((Z, -22)), "upperarm_r": turn(arm_down("r", 10), forward(-35)), "forearm_r": turn(forward(-95)),
-                 "upperarm_l": turn(arm_down("l", 25), forward(12))})
-    strike = base_pose()
-    strike.update({"chest": turn((Z, 18), forward(6)), "upperarm_r": turn(arm_down("r", 47), forward(-92)), "forearm_r": turn(forward(-4)),
-                   "upperarm_l": turn(arm_down("l", 20), forward(28)), "skirt_b": turn(forward(12)), "hair_1": turn(forward(10))})
-    return [(1, rest, (0, 0, 0)), (6, wind, (0, 0.03, 0)), (11, strike, (0, -0.05, 0)), (19, strike, (0, -0.05, 0)), (30, rest, (0, 0, 0))]
+    """A sword strike: the hand draws back to the shoulder, then the sword fingers thrust ahead."""
+    wind = pose_of(hips=(forward(-3), (Z, -10)), chest=((Z, -22), forward(-3)), head=(forward(2),), right=DRAWN, left=GUARD,
+                   cloth=(forward(-2),), hem=(forward(-6),), hair=(forward(0),), hair_tip=(forward(-4),), flow=(0, -0.3, 0))
+    strike = pose_of(hips=(forward(9), (Z, 8)), chest=((Z, 24), forward(7)), head=(forward(4),), right=POINT, left=TRAIL,
+                     cloth=(forward(14),), hem=(forward(26),), hair=(forward(20),), hair_tip=(forward(38),), flow=(0, 0.8, 0), knee=(16, 30))
+    settle = pose_of(hips=(forward(6), (Z, 6)), chest=((Z, 18), forward(5)), head=(forward(3),), right=POINT, left=TRAIL,
+                     cloth=(forward(6),), hem=(forward(8),), hair=(forward(8),), hair_tip=(forward(10),), flow=(0, 0.2, 0), knee=(14, 26))
+    return [(1, idle(), STILL), (5, wind, (0, 0.03, 0)), (9, strike, (0, -0.07, 0.01)), (17, settle, (0, -0.06, 0)), (30, idle(), STILL)]
+
+
+def spell():
+    """Qi gathers between the palms at the waist and both hands push it out."""
+    gather = pose_of(hips=(forward(-4),), chest=(forward(4),), head=(forward(9),), right=HOLD, left=HOLD,
+                     cloth=(forward(-3),), hem=(forward(-9),), hair=(forward(4),), hair_tip=(forward(2),), flow=(0, -0.2, 0.2), knee=(14, 30), knee_l=(6, 18))
+    push = pose_of(hips=(forward(11),), chest=(forward(8),), head=(forward(4),), right=PUSH, left=PUSH,
+                   cloth=(forward(18),), hem=(forward(34),), hair=(forward(28),), hair_tip=(forward(50),), flow=(0, 1.0, 0.1), knee=(18, 34))
+    settle = pose_of(hips=(forward(7),), chest=(forward(6),), head=(forward(3),), right=PUSH, left=PUSH,
+                     cloth=(forward(8),), hem=(forward(10),), hair=(forward(10),), hair_tip=(forward(14),), flow=(0, 0.3, 0), knee=(16, 30))
+    return [(1, idle(), STILL), (6, gather, (0, 0.03, -0.03)), (10, push, (0, -0.08, 0.02)), (18, settle, (0, -0.07, 0)), (32, idle(), STILL)]
+
+
+def talisman():
+    """A quick flick from the opposite shoulder."""
+    wind = pose_of(chest=((Z, 20),), head=(forward(2),), right=ACROSS, cloth=(forward(2),), hem=(forward(0),), hair=(forward(2),), hair_tip=(forward(0),), flow=(0.3, 0, 0))
+    flick = pose_of(hips=(forward(4),), chest=((Z, -14), forward(4)), head=(forward(3),), right=FLICK, cloth=(forward(6), (Y, 4)), hem=(forward(12), (Y, 9)),
+                    hair=(forward(8), (Y, 6)), hair_tip=(forward(14), (Y, 12)), flow=(0.7, 0.5, 0))
+    return [(1, idle(), STILL), (4, wind, STILL), (8, flick, (0, -0.03, 0)), (14, flick, (0, -0.03, 0)), (24, idle(), STILL)]
 
 
 def hit():
-    rest, hurt = base_pose(), base_pose()
-    hurt.update({"spine": turn(forward(-16)), "chest": turn(forward(-14), (Z, 12)), "head": turn(forward(20)),
-                 "upperarm_l": turn(arm_down("l", 5), forward(-40)), "upperarm_r": turn(arm_down("r", 8), forward(-30)),
-                 "skirt_f": turn(forward(-24)), "skirt_b": turn(forward(-10)), "hair_1": turn(forward(-6))})
-    return [(1, rest, (0, 0, 0)), (4, hurt, (0, 0.10, 0)), (16, rest, (0, 0, 0))]
+    hurt = pose_of(hips=(forward(-12),), spine=(forward(-10),), chest=(forward(12), (Z, 14)), head=(forward(-10),), right=FLUNG, left=FLUNG,
+                   cloth=(forward(-26),), hem=(forward(-40),), hair=(forward(-14),), hair_tip=(forward(-24),), flow=(0, -0.9, 0), knee=(20, 34), knee_l=(10, 26))
+    return [(1, idle(), STILL), (4, hurt, (0, 0.12, 0)), (16, idle(), STILL)]
 
 
 def defeat():
-    fall = base_pose()
-    fall.update({"hips": turn(forward(-62)), "spine": turn(forward(18)), "chest": turn(forward(12)), "head": turn(forward(-28)),
-                 "upperarm_l": turn(arm_down("l", -12), forward(-22)), "upperarm_r": turn(arm_down("r", -20), forward(-14)),
-                 "thigh_l": turn(forward(-24)), "shin_l": turn(forward(34)), "thigh_r": turn(forward(-8)), "shin_r": turn(forward(20)),
-                 "skirt_f": turn(forward(-14)), "hair_1": turn(forward(22)), "hair_2": turn(forward(14))})
-    return [(1, base_pose(), (0, 0, 0)), (12, hit()[1][1], (0, 0.12, 0)), (40, fall, (0, 0.25, -0.35)), (60, fall, (0, 0.25, -0.40))]
+    fall = pose_of(hips=(forward(-58),), spine=(forward(14),), chest=(forward(12),), head=(forward(-52),), right=LIMP, left=SPREAD,
+                   cloth=(forward(-40),), hem=(forward(-22),), hair=(forward(-18),), hair_tip=(forward(-6),), knee=(26, 44), knee_l=(10, 26))
+    return [(1, idle(), STILL), (8, hit()[1][1], (0, 0.12, 0)), (36, fall, (0, 0.25, -0.35)), (60, fall, (0, 0.25, -0.40))]
 
 
-CLIPS = {"Idle": idle(), "Fly": flying(38), "FlyBack": flying(-16), "FlyLeft": flying(6, 18), "FlyRight": flying(6, -18),
-         "Cast": cast(), "Hit": hit(), "Defeat": defeat()}
+CLIPS = {"Idle": loop(90, idle, 0.025), "Fly": loop(40, fly, 0.015), "FlyBack": loop(48, fly_back), "FlyLeft": loop(48, fly_side(1)), "FlyRight": loop(48, fly_side(-1)),
+         "Cast": cast(), "Spell": spell(), "Talisman": talisman(), "Hit": hit(), "Defeat": defeat()}
 actions = {name: clip(name, keys) for name, keys in CLIPS.items()}
 
 os.makedirs(os.path.dirname(OUTPUT), exist_ok=True)
@@ -682,11 +772,13 @@ print("triangles", sum(len(p.vertices) - 2 for p in body.data.polygons), "bones"
 
 if PREVIEW:
     os.makedirs(PREVIEW, exist_ok=True)
-    shots = [("front", "Idle", 1, (1.3, -3.6, 1.35)), ("back", "Idle", 1, (-1.6, 3.4, 1.5)), ("fly", "Fly", 11, (3.6, -1.2, 1.4)), ("cast", "Cast", 15, (2.6, -2.6, 1.5))]
-    for name, action, frame, camera in shots:
-        rig.animation_data.action = actions[action]
-        bpy.context.scene.frame_set(frame)
-        c.render(os.path.join(PREVIEW, name + ".png"), camera, (0, 0, 0.92), (640, 820), 60)
+    views = {"front": (1.5, -3.5, 1.35), "side": (3.8, -0.4, 1.2), "back": (-1.6, 3.4, 1.5)}
+    for name, frames in (("Idle", (1,)), ("Fly", (11,)), ("FlyBack", (13,)), ("FlyLeft", (13,)), ("FlyRight", (13, 37)), ("Cast", (5, 9)), ("Spell", (6, 10)), ("Talisman", (4, 8)), ("Hit", (4,)), ("Defeat", (36,))):
+        for frame in frames:
+            for view, camera in views.items():
+                rig.animation_data.action = actions[name]
+                bpy.context.scene.frame_set(frame)
+                c.render(os.path.join(PREVIEW, "%s_%02d_%s.png" % (name, frame, view)), camera, (0, 0, 0.92), (360, 460), 60)
     c.render(os.path.join(PREVIEW, "face.png"), (0.35, -1.1, 1.68), (0, 0, 1.62), (640, 640), 70)
     c.render(os.path.join(PREVIEW, "hand.png"), (1.0, -0.9, 0.95), (0.40, 0, 0.98), (640, 640), 80)
     for obj in [o for o in bpy.context.scene.objects if o.name.startswith("_preview")]:
