@@ -15,14 +15,10 @@ namespace Mindsea.Game
         InputFrame Read(Arena world, int side);
     }
 
-    /// <summary>Faces the opponent and keeps the main key held. All judgement lives in its techniques.</summary>
+    /// <summary>The same agent that fights in the engine's own tests.</summary>
     public sealed class AgentControl : IPilotControl
     {
-        public InputFrame Read(Arena world, int side)
-        {
-            Vector3 toFoe = (world.B[1 - side].P - world.B[side].P).ToUnity();
-            return new InputFrame { Aim = toFoe.normalized.ToCore(), Held = true };
-        }
+        public InputFrame Read(Arena world, int side) => AgentPilot.Read(world, side);
     }
 
     public sealed class PlayerControl : IPilotControl
@@ -56,6 +52,7 @@ namespace Mindsea.Game
             frame.Move = Vector3.ClampMagnitude(stick, 1).ToCore();
             frame.Held = mouse.leftButton.isPressed;
             frame.Alt = mouse.rightButton.isPressed;
+            frame.Cast = keys.eKey.isPressed;
             return frame;
         }
 

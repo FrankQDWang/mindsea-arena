@@ -43,7 +43,7 @@ namespace Mindsea.Game
             canvas.planeDistance = 0.5f;
         }
 
-        // Strafes left and right, rises now and then, and strikes for two seconds out of three.
+        // Strafes left and right, rises now and then, and strikes for two seconds out of three, and casts.
         void Update()
         {
             if (!play) return;
@@ -51,6 +51,7 @@ namespace Mindsea.Game
             var keys = new KeyboardState(t % 6 < 3 ? Key.D : Key.A);
             if (t % 9 < 2) keys.Set(Key.W, true);
             if (t % 5 < 1) keys.Set(Key.Space, true);
+            if (t % 4 < 0.2f) keys.Set(Key.E, true);
             InputSystem.QueueStateEvent(Keyboard.current, keys);
             InputSystem.QueueStateEvent(Mouse.current, new MouseState().WithButton(MouseButton.Left, t % 3 < 2));
         }

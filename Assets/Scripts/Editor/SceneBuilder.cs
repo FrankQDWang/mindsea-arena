@@ -37,6 +37,10 @@ namespace Mindsea.Game.Editor
             battle.lightSword = Weapon("LightSword", 1);
             battle.heavySword = Weapon("HeavySword", 1.8f);
             battle.sparks = Effect("Sparks");
+            battle.spellBody = Effect("SpellBody");
+            battle.spellCast = Effect("SpellCast");
+            battle.spellBurst = Effect("SpellBurst");
+            battle.talismanTrigger = Effect("TalismanTrigger");
             PrefabUtility.InstantiatePrefab(Effect("Mist"));
             battle.view = View();
             battle.hud = new GameObject("Hud").AddComponent<BattleHud>();
