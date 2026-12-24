@@ -96,6 +96,9 @@ namespace Mindsea.Art.Editor
                 spin.y = i == 0 ? 5.5f : -7f;
                 spin.z = i == 0 ? 0.4f : 0.9f;
             }
+            // The body itself is only a few pixels wide in the watch view: the halo and the comet tail are what people follow.
+            Loop(root, "Halo", "Glow", 1, 7.5f, 1.3f);
+            Comet(root, "Tail", 0.55f, 2.6f);
             ParticleSystem motes = Add(root, "Motes", "Glow", 1.6f);
             ParticleSystem.MainModule main = motes.main;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
@@ -260,6 +263,24 @@ namespace Mindsea.Art.Editor
             Fade(system, 0);
             if (flat) system.GetComponent<ParticleSystemRenderer>().alignment = ParticleSystemRenderSpace.Local;
             return system;
+        }
+
+        /// <summary>Puffs of light left behind along the path, shrinking as they fade.</summary>
+        static void Comet(GameObject root, string name, float seconds, float size)
+        {
+            ParticleSystem system = Add(root, name, "Glow", 1.6f);
+            ParticleSystem.MainModule main = system.main;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = seconds;
+            main.startSpeed = 0;
+            main.startSize = size;
+            main.maxParticles = 300;
+            ParticleSystem.EmissionModule emission = system.emission;
+            emission.rateOverTime = 0;
+            emission.rateOverDistance = 7;
+            NoShape(system);
+            Grow(system, AnimationCurve.Linear(0, 1, 1, 0.15f));
+            Fade(system, 0, 0.7f);
         }
 
         static void Streaks(GameObject root, string name, int count, float angle, float slow, float fast, Color color, float gravity)
