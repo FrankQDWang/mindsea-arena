@@ -108,6 +108,7 @@ namespace Mindsea.Game
             if (keys == null) return;
             if (keys.escapeKey.wasPressedThisFrame) Cursor.lockState = CursorLockMode.None;
             else if (!watch && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) Cursor.lockState = CursorLockMode.Locked;
+            if (keys.qKey.wasPressedThisFrame) view.Locked = !view.Locked;
             if (keys.rKey.wasPressedThisFrame) Restart();
             if (keys.tabKey.wasPressedThisFrame) { watch = !watch; Restart(); }
         }
@@ -161,7 +162,7 @@ namespace Mindsea.Game
             }
             for (int i = 2; i < at.Length; i++)
                 if (weapons[i]) weapons[i].Show(at[i], World.B[i].Velocity.ToUnity(), World.B[i % 2].Velocity.ToUnity(), input[i % 2].Aim.ToUnity());
-            if (watch) view.Watch(at[0], at[1]); else view.Follow(at[0]);
+            if (watch) view.Watch(at[0], at[1]); else view.Follow(at[0], at[1]);
             hud.Show(World, player?.Focus ?? 0);
         }
     }
