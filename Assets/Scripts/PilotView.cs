@@ -46,7 +46,7 @@ namespace Mindsea.Game
         }
 
         /// <summary>"Cast" for a sword strike, "Spell" or "Talisman" for those.</summary>
-        public void Cast(string state = "Cast") { OneShot(animator.HasState(0, Animator.StringToHash(state)) ? state : "Cast", 0.75f); }
+        public void Cast(string state = "Cast") { OneShot(state, state == "Spell" ? 1 : 0.75f); }
         public void Hit() { OneShot("Hit", 0.45f); }
 
         public void Defeat()

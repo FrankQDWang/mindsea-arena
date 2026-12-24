@@ -249,6 +249,7 @@ namespace Mindsea.Game
                 Effects.Tint(spells[side], qiColors[side]);
             }
             spells[side].transform.position = at[index];
+            if (body.Velocity.Length() > 1) spells[side].transform.rotation = Quaternion.LookRotation(body.Velocity.ToUnity());
         }
 
         void Finish()
