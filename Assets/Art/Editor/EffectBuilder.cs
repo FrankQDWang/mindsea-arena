@@ -11,7 +11,7 @@ namespace Mindsea.Art.Editor
     /// Every effect points its push direction along +Z. The game tints a particle system by setting
     /// its start colour; systems whose name starts with "Fixed" keep their own.
     /// </summary>
-    public static class EffectBuilder
+    public static partial class EffectBuilder
     {
         const string Root = "Assets/Art/Effects/";
         static readonly Color Qi = new Color(0.4f, 0.95f, 1f);
@@ -35,6 +35,7 @@ namespace Mindsea.Art.Editor
             SpellBurst();
             TalismanTrigger();
             Mist();
+            Looks();
             foreach (string path in Directory.GetFiles(Root + "Materials", "*.mat")) Normalize(path);
             AssetDatabase.SaveAssets();
             Debug.Log("Effects rebuilt");
@@ -57,11 +58,10 @@ namespace Mindsea.Art.Editor
         static void SwordGlow()
         {
             var root = new GameObject("SwordGlow");
-            float[] along = { 0.55f, 0.3f, 0.05f, -0.2f };
-            for (int i = 0; i < along.Length; i++)
+            for (int i = 0; i < 8; i++)
             {
-                ParticleSystem halo = Loop(root, "Halo " + i, "Glow", 1, 0.62f, 1.6f);
-                halo.transform.localPosition = new Vector3(0, 0, along[i]);
+                ParticleSystem halo = Loop(root, "Halo " + i, "Soft", 1, 0.46f, 1.6f);
+                halo.transform.localPosition = new Vector3(0, 0, 0.62f - 0.12f * i);
             }
             Save(root);
         }
@@ -79,9 +79,15 @@ namespace Mindsea.Art.Editor
         static void SpellBody()
         {
             var root = new GameObject("SpellBody");
-            ParticleSystem core = Loop(root, "Core", "Glow", 1, 2.6f, 1.4f);
-            Pulse(core, 0.92f, 1.08f);
-            SetColor(Loop(root, "Fixed Heart", "Glow", 1, 1.1f, 1.5f), new Color(0.95f, 1f, 1f));
+            // The body itself is only a few pixels wide in the watch view: the halo and the comet tail are what people follow.
+            Loop(root, "Halo", "Glow", 1, 7.5f, 1.3f);
+            QiHeart(root);
+            Save(root);
+        }
+
+        static void QiHeart(GameObject root)
+        {
+            Heart(root);
             for (int i = 0; i < 2; i++)
             {
                 ParticleSystem swirl = Loop(root, "Swirl " + i, null, 1, 1f - 0.22f * i, 1.5f);
@@ -96,8 +102,6 @@ namespace Mindsea.Art.Editor
                 spin.y = i == 0 ? 5.5f : -7f;
                 spin.z = i == 0 ? 0.4f : 0.9f;
             }
-            // The body itself is only a few pixels wide in the watch view: the halo and the comet tail are what people follow.
-            Loop(root, "Halo", "Glow", 1, 7.5f, 1.3f);
             Comet(root, "Tail", 0.55f, 2.6f);
             ParticleSystem motes = Add(root, "Motes", "Glow", 1.6f);
             ParticleSystem.MainModule main = motes.main;
@@ -112,12 +116,17 @@ namespace Mindsea.Art.Editor
             shape.shapeType = ParticleSystemShapeType.Sphere;
             shape.radius = 0.8f;
             Fade(motes);
-            Save(root);
         }
 
         static void SpellCast()
         {
             var root = new GameObject("SpellCast");
+            CastCircle(root);
+            Save(root);
+        }
+
+        static void CastCircle(GameObject root)
+        {
             ParticleSystem circle = Flash(root, "Circle", "SpellCircle", 0.55f, 2.4f, 0.35f, 1.4f, true);
             ParticleSystem.RotationOverLifetimeModule spin = circle.rotationOverLifetime;
             spin.enabled = true;
@@ -135,24 +144,35 @@ namespace Mindsea.Art.Editor
             shape.radius = 1.3f;
             shape.radiusThickness = 0.2f;
             Fade(gather);
-            Save(root);
         }
 
         /// <summary>Sized for the drafted 3 m burst.</summary>
         static void SpellBurst()
         {
             var root = new GameObject("SpellBurst");
+            QiBurst(root);
+            Save(root);
+        }
+
+        static void QiBurst(GameObject root)
+        {
             Flash(root, "Wave", "Shockwave", 0.40f, 6.6f, 0.08f, 1f);
             Flash(root, "Wave Flat", "Shockwave", 0.50f, 6.6f, 0.05f, 1f, true).transform.localRotation = Quaternion.Euler(90, 0, 0);
             Flash(root, "Flash", "Glow", 0.16f, 4.5f, 0.5f, 1f);
             Streaks(root, "Shards", 60, 180, 6, 14, Qi, 0);
             Puffs(root, "Fixed Dust", 14, 0.9f, 1.4f, 2.4f, 3.2f);
-            Save(root);
         }
 
         static void TalismanTrigger()
         {
             var root = new GameObject("TalismanTrigger");
+            Slip(root, "");
+            Save(root);
+        }
+
+        /// <summary>The slip appears, its ink lights up and qi shoots out along +Z. suffix picks the paper.</summary>
+        static void Slip(GameObject root, string suffix)
+        {
             // The glowing ink floats just off both faces, because the caster sees the back of the slip.
             foreach (string part in new[] { "Fixed Paper", "Ink Front", "Ink Back" })
             {
@@ -162,7 +182,7 @@ namespace Mindsea.Art.Editor
                 renderer.renderMode = ParticleSystemRenderMode.Mesh;
                 renderer.mesh = ModelMesh("Talisman");
                 renderer.alignment = ParticleSystemRenderSpace.Local;
-                renderer.sharedMaterial = glow ? Blended("TalismanInk", 2) : Paper();
+                renderer.sharedMaterial = glow ? Blended("TalismanInk" + suffix, 2) : Paper(suffix);
                 ParticleSystem.MainModule main = slip.main;
                 main.loop = false;
                 main.startLifetime = 0.5f;
@@ -179,7 +199,6 @@ namespace Mindsea.Art.Editor
             Flash(root, "Flash", "Glow", 0.2f, 1.4f, 0.3f, 1f);
             Streaks(root, "Push", 22, 9, 7, 13, Qi, 0);
             Flash(root, "Wave", "Shockwave", 0.3f, 1.7f, 0.1f, 1f, true);
-            Save(root);
         }
 
         /// <summary>Slow cloud sea around and below the stage. Place it at the stage's origin.</summary>
@@ -400,9 +419,9 @@ namespace Mindsea.Art.Editor
             return material;
         }
 
-        static UnityEngine.Material Paper()
+        static UnityEngine.Material Paper(string suffix)
         {
-            UnityEngine.Material material = Unlit("TalismanPaper", "TalismanPaper", 1);
+            UnityEngine.Material material = Unlit("TalismanPaper" + suffix, "TalismanPaper" + suffix, 1);
             material.SetFloat("_Cull", (float)CullMode.Off);
             return material;
         }

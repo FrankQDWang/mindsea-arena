@@ -20,6 +20,19 @@
 - 除 `Cultivator` 外，FBX 的根节点自带 -90° 的 X 旋转。摆放模型时放在一个空物体下面，转动空物体，不要直接覆盖模型自己的旋转。
 - 模型的材质按导入时的渲染管线生成。先设好 URP 再导入；如果材质变成了 `Standard`，再刷新一次资源即可。
 
+## 可选外观
+
+创造出来的兵器、法术和符咒可以各选一种外观。清单和写法在 `Assets/Art/Resources/Looks/Looks.txt`，创作 Agent 从里面挑名字。
+
+- 预制体在 `Assets/Art/Resources/Looks/<类别>/<外观名>.prefab`，类别是 `light` `heavy` `spell-body` `spell-cast` `spell-burst` `talisman`，由 `Assets/Art/Editor/LookBuilder.cs` 生成。加新外观时，`LookBuilder.cs` 和 `Looks.txt` 一起改。
+- 外观只改变形状，长度和默认的一样，因为规则里的碰撞半径不变。颜色一律来自客户端染色，用来分清双方。
+- 兵器外观只有剑身，`SwordTrail` 和 `SwordGlow` 由客户端照常挂上。法术和符咒的用法与同类默认特效相同。
+- `掌` 有正反面，灵团要朝飞行方向转动。
+- 剑的模型由 `ArtSource/swords.py` 生成，新外观放在 `Assets/Art/Models/Looks/`。
+
+![十一种兵器外观](images/looks-swords.png)
+![六种法术和五种符咒外观](images/looks-spells.png)
+
 ## 特效
 
 贴图由 `ArtSource/effects.py` 生成，放在 `Assets/Art/Effects/Textures/`。除 `TalismanPaper` 外都是白色加透明通道，由游戏染成双方的灵力颜色。
@@ -32,6 +45,9 @@
 | `SpellCircle` | 凝聚法术时的法阵 |
 | `TalismanPaper` `TalismanInk` | 符纸，以及触发时单独发光的符文 |
 | `Mist` | 雾气，2 × 2 共四种 |
+| `Flame` `Bolt` | 火舌和闪电，2 × 2 共四种 |
+| `Swoosh` `Frost` `Palm` | 风团、冰晶、手掌 |
+| `Soft` | 没有亮心的柔光，几个排在一起能连成一片 |
 
 预制体放在 `Assets/Art/Effects/`，由 `Assets/Art/Editor/EffectBuilder.cs` 生成。要改效果就改这个脚本，再运行菜单 `MindSea/Rebuild Effects`。客户端按碰撞和事件数据触发：
 

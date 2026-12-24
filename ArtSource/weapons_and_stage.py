@@ -21,12 +21,9 @@ PREVIEW = os.path.abspath(args[1]) if len(args) > 1 else None
 c.reset_scene()
 random.seed(7)
 
-# The game scene has nothing for metal to reflect, so full metallic blades turn black. A faint glow keeps them visible from afar.
-STEEL = c.material("Steel", (0.80, 0.87, 0.92), 0.3, 0.2, 0.45)
-IRON = c.material("DarkIron", (0.20, 0.23, 0.29), 0.45, 0.2, 0.35)
-GOLD = c.material("Gold", (0.80, 0.58, 0.22), 0.3, 0.9)
-GRIP = c.material("Grip", (0.16, 0.05, 0.05), 0.8)
-RUNE = c.material("Rune", (0.25, 0.85, 0.95), 0.4, 0, 3.0)
+import swords  # after the reset, because it creates materials
+from swords import BRONZE, GOLD, JADE, RUNE  # noqa: E402
+
 STONE = c.material("Stone", (0.42, 0.44, 0.45), 0.92)
 STONE_DARK = c.material("StoneDark", (0.25, 0.27, 0.29), 0.95)
 ROCK = c.material("Rock", (0.23, 0.26, 0.28), 0.97)
@@ -34,91 +31,8 @@ MOSS = c.material("Moss", (0.17, 0.27, 0.15), 1.0)
 LEAF = c.material("Pine", (0.07, 0.17, 0.12), 0.95)
 BARK = c.material("Bark", (0.16, 0.10, 0.07), 0.95)
 STONE_WARM = c.material("StoneWarm", (0.47, 0.45, 0.41), 0.92)
-BRONZE = c.material("Bronze", (0.34, 0.27, 0.16), 0.5, 0.7)
 GRASS = c.material("Grass", (0.24, 0.36, 0.17), 1.0)
 LANTERN = c.material("Lantern", (1.0, 0.62, 0.28), 0.6, 0, 2.5)
-JADE = c.material("Jade", (0.30, 0.62, 0.45), 0.25)
-
-
-def along(y, half_width, half_thick):
-    """Diamond cross-section of a blade at position y."""
-    return [Vector((half_width, y, 0)), Vector((0, y, half_thick)), Vector((-half_width, y, 0)), Vector((0, y, -half_thick))]
-
-
-def round_at(y, r, n=16, squash=1.0):
-    return c.ellipse((0, y, 0), (r, 0, 0), (0, 0, r * squash), n)
-
-
-def wrapped_grip(y0, y1, r, squash, turns):
-    """A grip with cord wound around it."""
-    core = c.loft("grip", [round_at(y0, r * 0.94, 14, squash), round_at((y0 + y1) / 2, r * 1.06, 14, squash), round_at(y1, r * 0.92, 14, squash)], GRIP)
-    path, steps = [], turns * 10
-    for i in range(steps + 1):
-        a, t = 2 * math.pi * turns * i / steps, i / steps
-        q = r * (0.94 + 0.12 * math.sin(math.pi * t))
-        path.append((q * math.cos(a), y0 + (y1 - y0) * t, q * squash * math.sin(a)))
-    return [core, c.tube("cord", path, [r * 0.17] * len(path), GOLD, 5, (0, 1, 0), False)]
-
-
-def light_sword():
-    def section(y, w, h):  # shallow groove either side of the ridge
-        return [Vector((x * w, y, z * h)) for x, z in ((1, 0), (0.55, 0.62), (0.22, 0.55), (0, 1), (-0.22, 0.55), (-0.55, 0.62),
-                                                      (-1, 0), (-0.55, -0.62), (-0.22, -0.55), (0, -1), (0.22, -0.55), (0.55, -0.62))]
-    blade = c.loft("blade", [section(*row) for row in ((0.17, 0.0175, 0.0050), (0.13, 0.0165, 0.0048), (-0.20, 0.0150, 0.0044), (-0.48, 0.0135, 0.0036),
-                                                       (-0.58, 0.0115, 0.0030), (-0.63, 0.0070, 0.0022), (-0.66, 0.0008, 0.0006))], STEEL, smooth=False)
-    # Qi channel along the ridge: keeps a thin flying sword visible
-    channel = c.loft("channel", [[Vector((x * w, y, z)) for x, z in ((1, 0), (0, h), (-1, 0), (0, -h))] for y, w, h in ((0.12, 0.0008, 0.0050), (0.09, 0.0026, 0.0056), (-0.40, 0.0020, 0.0048), (-0.52, 0.0005, 0.0032))], RUNE, smooth=False)
-    collar = c.loft("collar", [round_at(y, r, 16, 0.55) for y, r in ((0.150, 0.0175), (0.156, 0.0205), (0.172, 0.0215))], GOLD)
-    guard = c.loft("guard", [c.ellipse((x, 0.186 - bend, 0), (0, h, 0), (0, 0, d), 14) for x, bend, h, d in
-                             ((-0.066, 0.026, 0.004, 0.005), (-0.060, 0.024, 0.0095, 0.0085), (-0.048, 0.013, 0.0085, 0.0085), (-0.030, 0.004, 0.0125, 0.011), (0, 0.0, 0.019, 0.0135),
-                              (0.030, 0.004, 0.0125, 0.011), (0.048, 0.013, 0.0085, 0.0085), (0.060, 0.024, 0.0095, 0.0085), (0.066, 0.026, 0.004, 0.005))], GOLD)
-    gem = c.ellipsoid("gem", (0, 0.186, 0), (0.009, 0.011, 0.0165), JADE, 14, 8)
-    pommel = c.loft("pommel", [round_at(y, r, 16, 0.75) for y, r in ((0.306, 0.011), (0.312, 0.017), (0.326, 0.0195), (0.338, 0.014), (0.343, 0.006))], GOLD)
-    knot = c.ellipsoid("knot", (0, 0.362, 0), (0.0085, 0.010, 0.0085), JADE, 12, 8)
-    cord = c.loft("tassel_cord", [round_at(0.34, 0.002, 6), round_at(0.385, 0.002, 6)], GRIP)
-    strands = [c.loft("tassel_top", [round_at(y, r, 12) for y, r in ((0.380, 0.004), (0.386, 0.0085), (0.402, 0.0085))], GOLD)]
-    for i in range(9):
-        a, q = 2 * math.pi * i / 8, 0.0055 if i < 8 else 0.0
-        x, z = q * math.cos(a), q * math.sin(a)
-        strands.append(c.tube("strand", [(x, 0.398, z), (x * 1.5, 0.44, z * 1.5), (x * 1.8 + 0.003 * math.sin(i), 0.500 + 0.012 * (i % 3), z * 1.8)], [0.0030, 0.0036, 0.0018], GRIP, 6))
-    return c.join("LightSword", [blade, channel, collar, guard, gem, *wrapped_grip(0.200, 0.306, 0.0130, 0.8, 9), pommel, knot, cord, *strands])
-
-
-GLYPHS = (  # strokes on a 1 x 1 cell, seal-script flavoured
-    ((-0.5, 0.45, 0.5, 0.45), (0, 0.45, 0, -0.5), (-0.4, 0.0, 0.4, 0.0), (-0.5, -0.5, 0.5, -0.5)),
-    ((-0.5, 0.5, -0.5, -0.2), (0.5, 0.5, 0.5, -0.2), (-0.5, -0.2, 0.5, -0.2), (0, 0.5, 0, -0.5)),
-    ((0, 0.5, -0.5, 0.05), (0, 0.5, 0.5, 0.05), (-0.35, -0.12, 0.35, -0.12), (-0.5, -0.5, 0, -0.12), (0.5, -0.5, 0, -0.12)),
-    ((-0.5, 0.5, 0.5, 0.5), (-0.5, 0.5, -0.5, -0.5), (0.5, 0.5, 0.5, -0.5), (-0.2, 0.15, 0.2, 0.15), (-0.2, -0.2, 0.2, -0.2)),
-)
-
-
-def heavy_sword():
-    outline = [(0.205, 0.046), (0.185, 0.054), (0.15, 0.062), (-0.20, 0.068), (-0.55, 0.074), (-0.70, 0.070), (-0.775, 0.030), (-0.80, 0.004)]
-    section = ((1, 0.0015), (0.80, 0.0125), (0.62, 0.0170), (0.40, 0.0170), (0.36, 0.0140))
-    rows = []
-    for y, w in outline:
-        thin = 1 if y > -0.60 else max(0.25, 1 + (y + 0.60) * 3.2)
-        half = [(x * w, z * thin) for x, z in section]
-        top = half + [(-x, z) for x, z in reversed(half)]
-        rows.append([Vector((x, y, z)) for x, z in top] + [Vector((x, y, -z)) for x, z in reversed(top)])
-    parts = [c.loft("blade", rows, IRON, smooth=False)]
-    for face in (1, -1):
-        for i, glyph in enumerate(GLYPHS):
-            for x0, y0, x1, y1 in glyph:
-                a = Vector((face * x0 * 0.034, -0.40 + 0.135 * i + y0 * 0.075, face * 0.0142))
-                b = Vector((face * x1 * 0.034, -0.40 + 0.135 * i + y1 * 0.075, face * 0.0142))
-                along_ = (b - a).normalized()
-                parts.append(c.tube("rune", [a - along_ * 0.002, b + along_ * 0.002], [(0.0026, 0.0016)] * 2, RUNE, 6, along_.cross(Vector((0, 0, 1)))))
-    parts.append(c.box("collar", (0, 0.186, 0), (0.122, 0.054, 0.044), GOLD, 0.006))
-    parts.append(c.loft("guard", [c.ellipse((x, 0.225 + lift, 0), (0, h, 0), (0, 0, d), 12) for x, lift, h, d in
-                                  ((-0.108, -0.030, 0.006, 0.010), (-0.100, -0.026, 0.019, 0.022), (-0.078, -0.008, 0.017, 0.022), (-0.045, 0.0, 0.025, 0.028), (0, 0.0, 0.031, 0.033),
-                                   (0.045, 0.0, 0.025, 0.028), (0.078, -0.008, 0.017, 0.022), (0.100, -0.026, 0.019, 0.022), (0.108, -0.030, 0.006, 0.010))], GOLD))
-    parts.append(c.ellipsoid("gem", (0, 0.225, 0), (0.016, 0.018, 0.038), RUNE, 14, 8))
-    parts += wrapped_grip(0.252, 0.485, 0.0195, 1.0, 12)
-    parts.append(c.loft("pommel", [round_at(y, r, 16) for y, r in ((0.483, 0.018), (0.492, 0.026), (0.505, 0.026), (0.512, 0.016))], GOLD))
-    ring_path = [(0.030 * math.sin(a), 0.543 - 0.030 * math.cos(a), 0) for a in (2 * math.pi * i / 20 for i in range(21))]
-    parts.append(c.tube("pommel_ring", ring_path, [0.0065] * 21, GOLD, 8, (0, 0, 1), False))
-    return c.join("HeavySword", parts)
 
 
 def rock(name, center, radii, mat, seed, rough=0.32, flat_top=None, detail=(26, 16)):
@@ -372,7 +286,7 @@ def peaks():
 
 
 os.makedirs(MODELS, exist_ok=True)
-objects = {"LightSword": light_sword(), "HeavySword": heavy_sword()}
+objects = {"LightSword": swords.light_sword(), "HeavySword": swords.heavy_sword()}
 objects["HeavySword"].location.x = 0.45
 if PREVIEW:
     os.makedirs(PREVIEW, exist_ok=True)
