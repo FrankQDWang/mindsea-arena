@@ -23,7 +23,7 @@ namespace Mindsea.Game
         public bool watch;
         public float startDistance = 12;
         public Color[] robes = { new Color(0.09f, 0.27f, 0.33f), new Color(0.36f, 0.08f, 0.07f) };
-        public Color[] qiColors = { new Color(0.4f, 0.95f, 1f), new Color(1f, 0.55f, 0.25f) };
+        public Color[] qiColors = { new Color(0.15f, 0.8f, 1f), new Color(1f, 0.38f, 0.1f) };
 
         public Arena World { get; private set; }
 
@@ -83,7 +83,7 @@ namespace Mindsea.Game
             previous = World.B.Select(b => b == null ? Vector3.zero : b.P.ToUnity()).ToArray();
             view.Face((World.B[1].P - World.B[0].P).ToUnity());
             hud.Begin(this);
-            Cursor.lockState = watch ? CursorLockMode.None : CursorLockMode.Locked;
+            view.MouseCaptured = !watch;
         }
 
         void Update()
@@ -106,11 +106,19 @@ namespace Mindsea.Game
         {
             Keyboard keys = Keyboard.current;
             if (keys == null) return;
-            if (keys.escapeKey.wasPressedThisFrame) Cursor.lockState = CursorLockMode.None;
-            else if (!watch && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) Cursor.lockState = CursorLockMode.Locked;
+            if (keys.escapeKey.wasPressedThisFrame) view.MouseCaptured = false;
+            else if (!watch && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) view.MouseCaptured = true;
             if (keys.qKey.wasPressedThisFrame) view.Locked = !view.Locked;
             if (keys.rKey.wasPressedThisFrame) Restart();
             if (keys.tabKey.wasPressedThisFrame) { watch = !watch; Restart(); }
+            if (keys.zKey.wasPressedThisFrame) { playerLoadout = Next(playerLoadout); Restart(); }
+            if (keys.xKey.wasPressedThisFrame) { agentLoadout = Next(agentLoadout); Restart(); }
+        }
+
+        static string Next(string loadout)
+        {
+            string[] all = Directory.GetDirectories(LoadoutRoot).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+            return all[(Array.IndexOf(all, loadout) + 1) % all.Length];
         }
 
         void Advance()
@@ -162,7 +170,7 @@ namespace Mindsea.Game
             }
             for (int i = 2; i < at.Length; i++)
                 if (weapons[i]) weapons[i].Show(at[i], World.B[i].Velocity.ToUnity(), World.B[i % 2].Velocity.ToUnity(), input[i % 2].Aim.ToUnity());
-            if (watch) view.Watch(at[0], at[1]); else view.Follow(at[0], at[1]);
+            if (watch) view.Watch(at[0], at[1], World.Tick == 0); else view.Follow(at[0], at[1], World.Laws.Pillars);
             hud.Show(World, player?.Focus ?? 0);
         }
     }

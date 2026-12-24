@@ -3,23 +3,33 @@ using UnityEngine.InputSystem;
 
 namespace Mindsea.Game
 {
-    /// <summary>Over-the-shoulder camera for the player, slow orbit around both pilots when watching.</summary>
+    /// <summary>Over-the-shoulder camera for the player, side view of both pilots when watching.</summary>
     [RequireComponent(typeof(Camera))]
     public sealed class BattleCamera : MonoBehaviour
     {
         public float sensitivity = 0.12f;
         public Vector3 shoulder = new Vector3(0.9f, 0.75f, -4.2f);
-        public float orbitSpeed = 8;
+        public float watchRadius = 15;  // inside the ring of pillars, so none stands in front of the view
         public float lockSharpness = 9;
         public Vector2 lockLead = new Vector2(24, 16);  // how far the mouse can aim off a locked opponent, degrees
         public float leadReturn = 1.2f;
 
         public float Yaw { get; private set; }
         public bool Locked { get; set; } = true;
+        /// <summary>True while the mouse belongs to the battle: hidden, and turning the view.</summary>
+        public bool MouseCaptured
+        {
+            get => captured;
+            set { captured = value; Cursor.lockState = value ? CursorLockMode.Locked : CursorLockMode.None; }
+        }
+
+        bool captured;
         float pitch = 8;
         Vector2 lead;
 
         public Ray CenterRay => new Ray(transform.position, transform.forward);
+
+        void OnApplicationFocus(bool focused) { if (!focused) MouseCaptured = false; }
 
         public void Face(Vector3 direction)
         {
@@ -32,9 +42,9 @@ namespace Mindsea.Game
         /// Locked, the view keeps turning toward the opponent and the mouse aims ahead of them, so
         /// leading a moving target is still up to the player. Unlocked, the mouse turns the view.
         /// </summary>
-        public void Follow(Vector3 pilot, Vector3 foe)
+        public void Follow(Vector3 pilot, Vector3 foe, Pillar[] pillars)
         {
-            Vector2 mouse = Mouse.current != null && Cursor.lockState == CursorLockMode.Locked
+            Vector2 mouse = Mouse.current != null && MouseCaptured
                 ? Mouse.current.delta.ReadValue() * sensitivity : Vector2.zero;
             if (Locked)
             {
@@ -54,16 +64,38 @@ namespace Mindsea.Game
             }
             pitch = Mathf.Clamp(pitch, -80, 80);
             Quaternion rotation = Quaternion.Euler(pitch, Yaw, 0);
-            Place(pilot + rotation * shoulder, rotation);
+            Place(pilot + rotation * shoulder * Clear(pilot, rotation * shoulder, pillars), rotation);
         }
 
-        public void Watch(Vector3 a, Vector3 b)
+        /// <summary>Stands to the side of the line between the pilots, so both stay in view.</summary>
+        public void Watch(Vector3 a, Vector3 b, bool cut)
         {
-            Yaw += orbitSpeed * Time.unscaledDeltaTime;
-            Vector3 middle = (a + b) / 2;
-            float distance = Mathf.Clamp((a - b).magnitude * 0.9f + 6, 9, 24);
-            Quaternion rotation = Quaternion.Euler(16, Yaw, 0);
-            Place(middle - rotation * Vector3.forward * distance, rotation);
+            Vector3 middle = (a + b) / 2, line = Vector3.ProjectOnPlane(b - a, Vector3.up);
+            Vector3 side = Vector3.Cross(Vector3.up, line).normalized;
+            if (side == Vector3.zero) side = Vector3.ProjectOnPlane(transform.position - middle, Vector3.up).normalized;
+            if (!cut && Vector3.Dot(side, transform.position - middle) < 0) side = -side;
+            float distance = (b - a).magnitude * 0.62f + 3.5f;
+            Vector3 goal = middle + side * distance;
+            Vector2 flat = Vector2.ClampMagnitude(new Vector2(goal.x, goal.z), watchRadius);
+            goal = new Vector3(flat.x, middle.y + 0.8f + distance * 0.18f, flat.y);
+
+            float move = cut ? 1 : 1 - Mathf.Exp(-1.6f * Time.deltaTime), turn = cut ? 1 : 1 - Mathf.Exp(-5 * Time.deltaTime);
+            Vector3 position = Vector3.Lerp(transform.position, goal, move);
+            Place(position, Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(middle - position), turn));
+            Yaw = transform.eulerAngles.y;
+        }
+
+        // How much of the way from the pilot to the camera is free of pillars, 0 to 1.
+        static float Clear(Vector3 pilot, Vector3 offset, Pillar[] pillars)
+        {
+            float free = 1;
+            foreach (Pillar pillar in pillars)
+            {
+                float half = pillar.Height / 2;
+                Vector3 center = pillar.Foot.ToUnity() + Vector3.up * half;
+                free = Mathf.Min(free, Arena.Contact((pilot - center).ToCore(), offset.ToCore(), pillar.Radius + 0.3f, half));
+            }
+            return Mathf.Max(free, 0.15f);
         }
 
         void Place(Vector3 position, Quaternion rotation)

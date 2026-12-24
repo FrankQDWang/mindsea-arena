@@ -34,8 +34,8 @@ namespace Mindsea.Game.Editor
             AnimatorController motions = Motions();
             var battle = new GameObject("Battle").AddComponent<Battle>();
             for (int side = 0; side < 2; side++) battle.pilots[side] = Pilot(side, motions);
-            battle.lightSword = Weapon("LightSword", 0.10f);
-            battle.heavySword = Weapon("HeavySword", 0.22f);
+            battle.lightSword = Weapon("LightSword", 0.22f);
+            battle.heavySword = Weapon("HeavySword", 0.42f);
             battle.sparks = Sparks();
             battle.view = View();
             battle.hud = new GameObject("Hud").AddComponent<BattleHud>();
@@ -140,10 +140,10 @@ namespace Mindsea.Game.Editor
             var root = new GameObject(name).AddComponent<WeaponView>();
             Model(name, root.transform);
             root.trail = root.gameObject.AddComponent<TrailRenderer>();
-            root.trail.time = 0.35f;
+            root.trail.time = 0.45f;
             root.trail.minVertexDistance = 0.08f;
             root.trail.widthCurve = AnimationCurve.Linear(0, trailWidth, 1, 0);
-            root.trail.sharedMaterial = Glow();
+            root.trail.sharedMaterial = Glow("Trail", BlendMode.OneMinusSrcAlpha);
             root.trail.shadowCastingMode = ShadowCastingMode.Off;
             root.gameObject.SetActive(false);
             return root;
@@ -171,25 +171,22 @@ namespace Mindsea.Game.Editor
             var renderer = system.GetComponent<ParticleSystemRenderer>();
             renderer.renderMode = ParticleSystemRenderMode.Stretch;
             renderer.velocityScale = 0.06f;
-            renderer.sharedMaterial = Glow();
+            renderer.sharedMaterial = Glow("Sparks", BlendMode.One);
             return system;
         }
 
-        static UnityEngine.Material Glow()
+        static UnityEngine.Material Glow(string name, BlendMode over)
         {
-            const string path = Generated + "/Glow.mat";
-            var material = AssetDatabase.LoadAssetAtPath<UnityEngine.Material>(path);
-            if (material) return material;
-            material = new UnityEngine.Material(Shader.Find("Universal Render Pipeline/Particles/Unlit"));
-            material.SetColor("_BaseColor", Color.white * 2);
+            var material = new UnityEngine.Material(Shader.Find("Universal Render Pipeline/Particles/Unlit"));
+            material.SetColor("_BaseColor", new Color(1.6f, 1.6f, 1.6f, 1));
             material.SetFloat("_Surface", 1);
-            material.SetFloat("_Blend", 2);
+            material.SetFloat("_Blend", over == BlendMode.One ? 2 : 0);
             material.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-            material.SetInt("_DstBlend", (int)BlendMode.One);
+            material.SetInt("_DstBlend", (int)over);
             material.SetInt("_ZWrite", 0);
             material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             material.renderQueue = (int)RenderQueue.Transparent;
-            AssetDatabase.CreateAsset(material, path);
+            AssetDatabase.CreateAsset(material, Generated + "/" + name + ".mat");
             return material;
         }
 

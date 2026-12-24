@@ -44,8 +44,8 @@ namespace Mindsea.Game
             title.text = subtitle.text = "";
             crosshair.SetActive(!battle.watch);
             help.text = battle.watch
-                ? "观战中    Tab 亲自上场    R 重来"
-                : "WASD 移动    空格 上升    Shift 下降    鼠标左键 出手    1 / 2 换兵器    Q 锁定 / 自由视角    Tab 观战    R 重来";
+                ? "观战中    Tab 亲自上场    Z / X 换双方配置    R 重来"
+                : "WASD 移动    空格 上升    Shift 下降    鼠标左键 出手    1 / 2 换兵器    Q 锁定 / 自由视角    Z / X 换双方配置    Tab 观战    R 重来";
         }
 
         public void Show(Arena world, int focus)

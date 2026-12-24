@@ -1,6 +1,8 @@
 #if UNITY_EDITOR
 using System.IO;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace Mindsea.Game
 {
@@ -13,6 +15,7 @@ namespace Mindsea.Game
     {
         public string folder;
         public int frames = 900, width = 1280, height = 720;
+        public bool play;
         public System.Action done;
         RenderTexture target;
         Texture2D image;
@@ -22,6 +25,13 @@ namespace Mindsea.Game
         void Start()
         {
             Time.captureFramerate = 30;
+            if (play)
+            {
+                InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+                InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+                InputSystem.AddDevice<Keyboard>().MakeCurrent();
+                InputSystem.AddDevice<Mouse>().MakeCurrent();
+            }
             lens = Camera.main;
             target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
             image = new Texture2D(width, height, TextureFormat.RGB24, false);
@@ -31,6 +41,18 @@ namespace Mindsea.Game
             canvas.renderMode = RenderMode.ScreenSpaceCamera;
             canvas.worldCamera = lens;
             canvas.planeDistance = 0.5f;
+        }
+
+        // Strafes left and right, rises now and then, and strikes for two seconds out of three.
+        void Update()
+        {
+            if (!play) return;
+            float t = Time.time;
+            var keys = new KeyboardState(t % 6 < 3 ? Key.D : Key.A);
+            if (t % 9 < 2) keys.Set(Key.W, true);
+            if (t % 5 < 1) keys.Set(Key.Space, true);
+            InputSystem.QueueStateEvent(Keyboard.current, keys);
+            InputSystem.QueueStateEvent(Mouse.current, new MouseState().WithButton(MouseButton.Left, t % 3 < 2));
         }
 
         void LateUpdate()

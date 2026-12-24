@@ -48,7 +48,7 @@ namespace Mindsea.Game
             Mouse mouse = Mouse.current;
             Vector3 pilot = world.B[side].P.ToUnity();
             var frame = new InputFrame { Aim = AimFrom(pilot, world.B[1 - side].P.ToUnity()).ToCore(), Focus = Focus };
-            if (keys == null || mouse == null || Cursor.lockState != CursorLockMode.Locked) return frame;
+            if (keys == null || mouse == null || !view.MouseCaptured) return frame;
 
             Quaternion heading = Quaternion.Euler(0, view.Yaw, 0);
             Vector3 stick = heading * new Vector3(Axis(keys.dKey.isPressed, keys.aKey.isPressed), 0, Axis(keys.wKey.isPressed, keys.sKey.isPressed));
