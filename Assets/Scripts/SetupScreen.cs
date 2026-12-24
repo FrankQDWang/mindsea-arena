@@ -145,6 +145,7 @@ namespace Mindsea.Game
             Choice(bar, 140, -16, Feel.Names, () => match.feel, i => match.feel = i);
             start = Ui.Button(bar, Bottom, new Vector2(0, 50), new Vector2(592, 78), "开始", 34, () => battle.Begin());
             start.image.color = Ui.Chosen;
+            Ui.Button(transform, Top, new Vector2(0, -60), new Vector2(200, 46), "战斗记录", 21, PickBattle);
             Text own = Ui.Label(bar, Bottom, new Vector2(0, 12), new Vector2(600, 28), 16, TextAnchor.MiddleCenter);
             own.color = Ui.Faint;
             own.text = "你和 Agent 新写的配置放在 个人文件夹/MindSea/Loadouts，回到这里就能选";
@@ -170,6 +171,20 @@ namespace Mindsea.Game
             {
                 Title = k.Name, Note = k.Note, Cost = k.Parts.Sum(p => p.Cost), Chosen = k.Name == build.Name, Take = () => build.Use(k),
             }));
+        }
+
+        void PickBattle()
+        {
+            var saved = BattleRecord.List(60).Select(b => new Option
+            {
+                Title = b.Value.Sides[0].Name + " 对 " + b.Value.Sides[1].Name + "    " + (b.Value.Winner == "" ? "平局" : b.Value.Winner == "a" ? "我方胜" : "对手胜"),
+                // A fight only runs the same under the laws it was fought with.
+                Broken = !b.Value.LawsVersion.StartsWith(Laws.Draft02.Version.Split('+')[0]),
+                Note = System.IO.Path.GetFileName(b.Key).Substring(0, 13).Insert(13, ":") + System.IO.Path.GetFileName(b.Key).Substring(13, 2) + "    " + b.Value.Seconds.ToString("0") + " 秒"
+                    + (b.Value.LawsVersion.StartsWith(Laws.Draft02.Version.Split('+')[0]) ? "" : "    规则已经更新，不能重放"),
+                Take = () => battle.Replay(b.Key, b.Value),
+            }).ToArray();
+            Pick(saved.Length == 0 ? "还没有战斗记录" : "选一场重放", saved);
         }
 
         void PickPart(Build build, int slot)
@@ -214,7 +229,7 @@ namespace Mindsea.Game
             for (int i = 0; i < all.Length; i++)
             {
                 Option option = all[i];
-                Button row = Ui.Button(content, Top, new Vector2(0, -i * 86), new Vector2(812, 78), option.Title, 23, () => { option.Take(); ClosePicker(); Changed(); });
+                Button row = Ui.Button(content, Top, new Vector2(0, -i * 86), new Vector2(812, 78), option.Title, 23, () => { option.Take(); ClosePicker(); if (Open) Changed(); });
                 row.interactable = !option.Broken;
                 if (option.Chosen) row.image.color = Ui.Chosen;
                 Text title = row.GetComponentInChildren<Text>();

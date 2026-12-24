@@ -58,7 +58,7 @@ namespace Mindsea.Game
                 if (chosen.Length == 0) return "空手";
                 var whole = new Build();
                 whole.Use(Library.FindKit(chosen[0].Source));
-                return whole.parts.SequenceEqual(parts) && whole.targets.SequenceEqual(targets) ? chosen[0].Source : "自配";
+                return whole.parts.Select(p => p ?? "").SequenceEqual(parts.Select(p => p ?? "")) && whole.targets.SequenceEqual(targets) ? chosen[0].Source : "自配";
             }
         }
 

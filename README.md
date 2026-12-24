@@ -35,6 +35,19 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 
 场景由 `Assets/Scripts/Editor/SceneBuilder.cs` 生成，要改场景就改这个脚本。
 
+## 战斗记录
+
+每场打完的对战（训练除外）存成 `~/MindSea/Battles/<时间 我方 对 对手>/`，在配装界面点“战斗记录”可以重放：
+
+| 文件 | 内容 |
+| --- | --- |
+| `battle.json` | 谁胜、伤害来源、受伤时刻、擦过次数、符咒触发时刻、灵力状况，以及每个零件来自哪套配置的哪个文件。字段名与 mindsea-core 的 `duel --json` 相同 |
+| `trace.csv` | 每 0.1 秒一行的位置、速度、生命和灵力，列与 `duel --trace` 相同 |
+| `a/` `b/` | 双方当时用的功法原文 |
+| `inputs.csv` | 每一步的按键，供游戏内重放 |
+
+分析时以 `trace.csv` 为准。游戏外用 .NET 重新计算 `inputs.csv` 会因浮点舍入不同而逐渐偏离，实测 31 秒后双方位置和血量已经对不上。
+
 ## 模型
 
 模型由 `ArtSource/` 里的 Blender 脚本生成，修改脚本后重新导出，不直接改 FBX：

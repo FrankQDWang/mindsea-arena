@@ -39,6 +39,14 @@ namespace Mindsea.Game
         }
     }
 
+    /// <summary>Presses what was pressed in a saved fight.</summary>
+    public sealed class ReplayControl : IPilotControl
+    {
+        readonly InputFrame[] frames;
+        public ReplayControl(InputFrame[] frames) { this.frames = frames; }
+        public InputFrame Read(Arena world, int side) => world.Tick < frames.Length ? frames[world.Tick] : default;
+    }
+
     /// <summary>Presses nothing. A body technique may still move it.</summary>
     public sealed class IdleControl : IPilotControl
     {

@@ -8,9 +8,11 @@ namespace Mindsea.Game.Editor
 {
     /// <summary>
     /// Films a battle from the command line, without -quit:
-    /// Unity -batchmode -projectPath . -executeMethod Mindsea.Game.Editor.FilmCommand.Run -film folder [-frames 900] [-pair 听风,镇岳] [-play] [-opponent Agent|Partner|Dummy] [-level 0..2] [-setup]
+    /// Unity -batchmode -projectPath . -executeMethod Mindsea.Game.Editor.FilmCommand.Run -film folder [-frames 900] [-pair 听风,镇岳] [-play] [-opponent Agent|Partner|Dummy] [-level 0..2] [-setup] [-replay] [-save]
     /// With -play, scripted key and mouse events play side A through the real controls. With -setup, the film
     /// shows the screen before the fight instead and clicks through it.
+    /// With -replay, it shows the newest saved fight again.
+    /// Filmed fights are not added to the player's own records unless -save is given.
     /// </summary>
     public static class FilmCommand
     {
@@ -39,9 +41,16 @@ namespace Mindsea.Game.Editor
                 var film = new GameObject("Film").AddComponent<Film>();
                 film.play = Given("-play");
                 battle.match.playing = film.play;
+                battle.keepRecords = Given("-save");
                 battle.match.opponent = (Opponent)Enum.Parse(typeof(Opponent), Argument("-opponent", "Agent"));
                 battle.match.level = int.Parse(Argument("-level", "2"));
-                if (Given("-setup")) battle.Choose(); else battle.Begin();
+                if (Given("-replay"))
+                {
+                    var newest = BattleRecord.List(1)[0];
+                    battle.Replay(newest.Key, newest.Value);
+                }
+                else if (Given("-setup")) battle.Choose();
+                else battle.Begin();
                 film.setup = Given("-setup");
                 film.folder = Argument("-film", "Recordings");
                 film.frames = int.Parse(Argument("-frames", "900"));

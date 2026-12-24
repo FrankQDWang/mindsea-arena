@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -22,14 +23,17 @@ namespace Mindsea.Game
         public PilotView[] pilots = new PilotView[2];
         public WeaponView lightSword, heavySword;
         public GameObject sparks, spellBody, spellCast, spellBurst, talismanTrigger;
-        public Match match = new Match();
+        public Match match = new Match();       // what the setup screen edits
+        public Match Shown { get; private set; }   // what the fight on stage was set up with
         public float startDistance = 12;
+        public bool keepRecords = true;
         public Color[] robes = { new Color(0.09f, 0.27f, 0.33f), new Color(0.36f, 0.08f, 0.07f) };
         public Color[] qiColors = { new Color(0.15f, 0.8f, 1f), new Color(1f, 0.38f, 0.1f) };
 
         public Arena World { get; private set; }
 
         public int TalismanCount(int side) => loadouts[side].Talismans.Length;
+        public string NameOf(int side) => side == 1 && Shown.opponent == Opponent.Partner ? "陪练" : loadouts[side].Name;
         bool Playing => player != null;
 
         readonly Loadout[] loadouts = new Loadout[2];
@@ -42,6 +46,9 @@ namespace Mindsea.Game
         PlayerControl player;
         Vector3[] previous;
         SetupScreen setup;
+        BattleRecord record;
+        string replay;          // folder of the saved fight on stage, or null
+        BattleReport replayed;
         float pending, ready;
         float lastHit, roundDamage, sinceHit;
         bool over;
@@ -66,33 +73,65 @@ namespace Mindsea.Game
         /// <summary>Shows the chosen weapons beside both pilots, standing still.</summary>
         public void Preview()
         {
-            if (match.builds.All(b => b.Problem(Laws.Draft02) == null)) Restart();
+            if (match.builds.Any(b => b.Problem(Laws.Draft02) != null)) return;
+            replay = null;
+            Restart();
         }
 
         public void Begin()
         {
             if (match.builds.Any(b => b.Problem(Laws.Draft02) != null)) return;
             PlayerPrefs.SetString(SavedMatch, JsonUtility.ToJson(match));
+            replay = null;
+            Enter();
+        }
+
+        /// <summary>Shows a saved fight again.</summary>
+        public void Replay(string folder, BattleReport report)
+        {
+            replay = folder;
+            replayed = report;
+            Enter();
+        }
+
+        void Enter()
+        {
             setup.Hide();
             hud.gameObject.SetActive(true);
             Restart();
             hud.Begin(this);
-            hud.Message("准备", "");
+            hud.Message(replay != null ? "重放" : "准备", "");
             ready = ReadySeconds;
             view.MouseCaptured = Playing;
         }
 
         void Restart()
         {
-            loadouts[0] = match.builds[0].ToLoadout();
-            loadouts[1] = match.opponent == Opponent.Agent ? match.builds[1].ToLoadout()
-                : match.opponent == Opponent.Partner ? match.builds[1].ToHarmless() : new Loadout("木桩", new Weapon[0]);
-            World = new Arena(Feel.Apply(match.feel), loadouts[0], loadouts[1]);
+            if (replay != null)
+            {
+                Shown = JsonUtility.FromJson<Match>(JsonUtility.ToJson(replayed.Choices));
+                Shown.playing = false;
+                for (int side = 0; side < 2; side++) loadouts[side] = BattleRecord.ReadLoadout(replay, side, replayed.Sides[side].Name);
+            }
+            else
+            {
+                Shown = match;
+                loadouts[0] = match.builds[0].ToLoadout();
+                loadouts[1] = match.opponent == Opponent.Agent ? match.builds[1].ToLoadout()
+                    : match.opponent == Opponent.Partner ? match.builds[1].ToHarmless() : new Loadout("木桩", new Weapon[0]);
+            }
+            World = new Arena(Feel.Apply(Shown.feel), loadouts[0], loadouts[1]);
             Spawn.Place(World, setup.Open ? PreviewDistance : startDistance);
-            player = match.playing ? new PlayerControl(view) : null;
-            control[0] = match.playing ? (IPilotControl)player : new AgentControl(AgentControl.Levels.Length - 1);
-            control[1] = match.Training ? (IPilotControl)new IdleControl() : new AgentControl(match.level);
+            player = Shown.playing ? new PlayerControl(view) : null;
+            control[0] = Shown.playing ? (IPilotControl)player : new AgentControl(AgentControl.Levels.Length - 1);
+            control[1] = Shown.Training ? (IPilotControl)new IdleControl() : new AgentControl(Shown.level);
+            if (replay != null)
+            {
+                InputFrame[][] frames = BattleRecord.ReadInputs(replay);
+                for (int side = 0; side < 2; side++) control[side] = new ReplayControl(frames[side]);
+            }
             input[0] = input[1] = default;
+            record = setup.Open || replay != null || Shown.Training ? null : new BattleRecord(World, loadouts, Shown, startDistance);
             wasHeld[0] = wasHeld[1] = false;
             pending = 0;
             lastHit = roundDamage = sinceHit = 0;
@@ -108,7 +147,7 @@ namespace Mindsea.Game
                     w = Instantiate(World.B[i].Material == Mindsea.Material.HeavySword ? heavySword : lightSword, World.B[i].P.ToUnity(), Quaternion.identity, transform);
                     w.gameObject.SetActive(true);
                     string kind = World.B[i].Material.Id;
-                    w.Restart(qiColors[i % 2], Effects.Look(kind, match.builds[i % 2].WeaponLook(i / 2), null));
+                    w.Restart(qiColors[i % 2], Effects.Look(kind, Shown.builds[i % 2].WeaponLook(i / 2), null));
                 }
                 weapons.Add(w);
             }
@@ -150,6 +189,12 @@ namespace Mindsea.Game
             Draw(over ? 1 : pending / Arena.Dt);
         }
 
+        void Again()
+        {
+            if (replay != null) Replay(replay, replayed);
+            else Begin();
+        }
+
         void HandleKeys()
         {
             Keyboard keys = Keyboard.current;
@@ -163,7 +208,7 @@ namespace Mindsea.Game
                 else if (!playing) hud.Message(ready > 0 ? "准备" : "", "");
             }
             if (keys.qKey.wasPressedThisFrame) view.Locked = !view.Locked;
-            if (keys.rKey.wasPressedThisFrame) Begin();
+            if (keys.rKey.wasPressedThisFrame) Again();
             if (keys.tabKey.wasPressedThisFrame) Choose();
         }
 
@@ -176,7 +221,9 @@ namespace Mindsea.Game
                 if (input[side].Held && !wasHeld[side]) pilots[side].Cast();
                 wasHeld[side] = input[side].Held;
             }
+            record?.Before(World, input[0], input[1]);
             World.Step(input[0], input[1]);
+            record?.After(World);
             float hurt = 0;
 
             for (int i = 0; i < World.ImpactCount; i++)
@@ -189,7 +236,7 @@ namespace Mindsea.Game
                     Effects.Burst(sparks, hit.Point.ToUnity(), hit.Normal.ToUnity(), qiColors[pilotContact ? hit.Other % 2 : hit.Body % 2]);
             }
             for (int i = 0; i < World.EventCount; i++) Show(World.Events[i]);
-            if (match.Training) Train(hurt);
+            if (Shown.Training) Train(hurt);
             else if (World.Finished) Finish();
         }
 
@@ -207,7 +254,7 @@ namespace Mindsea.Game
             }
             for (int side = 0; side < 2; side++)
                 if (sinceHit > HealAfter || World.HP[side] <= 0) World.HP[side] = World.Laws.Life;
-            if (World.Finished) Begin();
+            if (World.Finished) Again();
         }
 
         void Show(WorldEvent e)
@@ -218,15 +265,15 @@ namespace Mindsea.Game
                 case EventKind.Cast:
                     previous[e.Body] = at;
                     pilots[e.Side].Cast("Spell");
-                    Effects.Burst(Effects.Look("spell-cast", match.builds[e.Side].SpellLook, spellCast), at, direction, qiColors[e.Side]);
+                    Effects.Burst(Effects.Look("spell-cast", Shown.builds[e.Side].SpellLook, spellCast), at, direction, qiColors[e.Side]);
                     break;
                 case EventKind.Burst:
-                    Effects.Burst(Effects.Look("spell-burst", match.builds[e.Side].SpellLook, spellBurst), at, direction, qiColors[e.Side]);
+                    Effects.Burst(Effects.Look("spell-burst", Shown.builds[e.Side].SpellLook, spellBurst), at, direction, qiColors[e.Side]);
                     break;
                 case EventKind.Talisman:
                     talismansUsed[e.Side, e.Index]++;
                     pilots[e.Side].Cast("Talisman");
-                    Effects.Burst(Effects.Look("talisman", match.builds[e.Side].TalismanLook(e.Index), talismanTrigger), at, direction, qiColors[e.Side]);
+                    Effects.Burst(Effects.Look("talisman", Shown.builds[e.Side].TalismanLook(e.Index), talismanTrigger), at, direction, qiColors[e.Side]);
                     break;
             }
         }
@@ -244,7 +291,7 @@ namespace Mindsea.Game
             }
             if (!spells[side])
             {
-                spells[side] = Instantiate(Effects.Look("spell-body", match.builds[side].SpellLook, spellBody), at[index], Quaternion.identity, transform);
+                spells[side] = Instantiate(Effects.Look("spell-body", Shown.builds[side].SpellLook, spellBody), at[index], Quaternion.identity, transform);
                 spells[side].transform.localScale = Vector3.one * body.Radius;
                 Effects.Tint(spells[side], qiColors[side]);
             }
@@ -259,8 +306,16 @@ namespace Mindsea.Game
             float a = World.HP[0], b = World.HP[1];
             if (a <= 0) pilots[0].Defeat();
             if (b <= 0) pilots[1].Defeat();
-            string title = Mathf.Abs(a - b) <= 0.01f ? "平局" : !Playing ? match.builds[a > b ? 0 : 1].Name + " 胜" : a > b ? "胜" : "败";
-            hud.Message(title, "R 再来一场    Tab 换配置");
+            string title = Mathf.Abs(a - b) <= 0.01f ? "平局" : !Playing ? loadouts[a > b ? 0 : 1].Name + " 胜" : a > b ? "胜" : "败";
+            if (record != null)
+            {
+                record.Finish(World);
+                try { if (keepRecords) record.Save(); }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Debug.LogWarning("战斗记录没有存下来：" + e.Message); }
+            }
+            BattleReport report = record?.Report ?? replayed;
+            hud.Message(title, "");
+            hud.Result(report, replay != null);
         }
 
         void Draw(float t)
