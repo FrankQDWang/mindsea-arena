@@ -9,7 +9,7 @@
 | 文件 | 约定 |
 | --- | --- |
 | `Cultivator.fbx` | 高约 1.8 米，原点在脚底，Unity 中面朝 +Z。动作：`Idle` `Fly` `FlyBack` `FlyLeft` `FlyRight`（循环），`Cast` `Hit` `Defeat`（单次）。`Robe` 材质用来区分双方颜色，手部骨骼为 `hand_l` `hand_r` |
-| `LightSword.fbx` `HeavySword.fbx` | 剑尖朝 +Z，原点在重心 |
+| `LightSword.fbx` `HeavySword.fbx` | 剑尖朝 +Z，原点在重心。场景里没有可供金属反射的东西，剑身金属度要低，否则会发黑 |
 | `Stage.fbx` | 台面 y = 0，半径 18 米。8 根石柱的位置、半径和高度必须与 mindsea-core 的 `Laws.Draft02` 一致，否则会撞到看不见的东西。柱身半径不超过 0.6 米。松树、石灯等高出台面的东西，放在修士能到达的 36 米见方范围之外 |
 | `Peaks.fbx` | 只作远景 |
 | `Talisman.fbx` | 符纸，宽 9 厘米、高 24 厘米，直立，正面朝 +Z，用 `TalismanPaper` 贴图 |
@@ -38,6 +38,7 @@
 | 预制体 | 何时用 | 用法 |
 | --- | --- | --- |
 | `SwordTrail` | 飞剑飞行 | 挂在飞剑下，设置 `startColor` 和透明的 `endColor` |
+| `SwordGlow` | 常驻在每把飞剑上 | 挂在飞剑下，染成所属一方的灵力颜色，让静止的飞剑在远处也看得清 |
 | `Sparks` | 飞剑碰撞 | +Z 朝撞击法线 |
 | `SpellBody` | 灵团存在期间 | 按半径 1 米制作，缩放到灵团半径，跟随灵团 |
 | `SpellCast` | 凝聚法术 | +Z 朝施法方向 |
@@ -45,6 +46,6 @@
 | `TalismanTrigger` | 触发符箓 | +Z 朝推力方向 |
 | `Mist` | 常驻 | 放在舞台原点 |
 
-染色时设置每个粒子系统的 `main.startColor`。名字以 `Fixed` 开头的保持自己的颜色，不要染。除 `SpellBody` 和 `Mist` 外都只播放一次，播完由客户端回收。
+染色时设置每个粒子系统的 `main.startColor`。名字以 `Fixed` 开头的保持自己的颜色，不要染。除 `SwordTrail`、`SwordGlow`、`SpellBody` 和 `Mist` 外都只播放一次，播完由客户端回收。
 
 ![特效在 Unity 里的画面](images/effects-preview.png)

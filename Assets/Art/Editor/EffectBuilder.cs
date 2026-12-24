@@ -28,12 +28,14 @@ namespace Mindsea.Art.Editor
                 importer.SaveAndReimport();
             }
             SwordTrail();
+            SwordGlow();
             Sparks();
             SpellBody();
             SpellCast();
             SpellBurst();
             TalismanTrigger();
             Mist();
+            foreach (string path in Directory.GetFiles(Root + "Materials", "*.mat")) Normalize(path);
             AssetDatabase.SaveAssets();
             Debug.Log("Effects rebuilt");
         }
@@ -48,6 +50,19 @@ namespace Mindsea.Art.Editor
             trail.widthCurve = new AnimationCurve(new Keyframe(0, 0.6f), new Keyframe(0.15f, 1), new Keyframe(1, 0.25f));
             trail.sharedMaterial = Blended("SwordTrail", 2.2f);
             trail.shadowCastingMode = ShadowCastingMode.Off;
+            Save(root);
+        }
+
+        /// <summary>A soft halo along the blade, so a sword at rest stands out from the pale stage and shows whose it is.</summary>
+        static void SwordGlow()
+        {
+            var root = new GameObject("SwordGlow");
+            float[] along = { 0.55f, 0.3f, 0.05f, -0.2f };
+            for (int i = 0; i < along.Length; i++)
+            {
+                ParticleSystem halo = Loop(root, "Halo " + i, "Glow", 1, 0.62f, 1.6f);
+                halo.transform.localPosition = new Vector3(0, 0, along[i]);
+            }
             Save(root);
         }
 
@@ -386,6 +401,16 @@ namespace Mindsea.Art.Editor
             material.SetColor("_BaseColor", new Color(gamma, gamma, gamma, 1));
             EditorUtility.SetDirty(material);
             return material;
+        }
+
+        /// <summary>Applies the shader's own derived settings now, so Unity does not rewrite the file on a later save.</summary>
+        static void Normalize(string path)
+        {
+            var material = AssetDatabase.LoadAssetAtPath<UnityEngine.Material>(path);
+            var editor = (MaterialEditor)UnityEditor.Editor.CreateEditor(material);
+            editor.customShaderGUI.ValidateMaterial(material);
+            Object.DestroyImmediate(editor);
+            EditorUtility.SetDirty(material);
         }
 
         static void Save(GameObject root)

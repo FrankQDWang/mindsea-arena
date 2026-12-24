@@ -21,8 +21,9 @@ PREVIEW = os.path.abspath(args[1]) if len(args) > 1 else None
 c.reset_scene()
 random.seed(7)
 
-STEEL = c.material("Steel", (0.72, 0.78, 0.82), 0.22, 0.95)
-IRON = c.material("DarkIron", (0.10, 0.11, 0.13), 0.45, 0.9)
+# The game scene has nothing for metal to reflect, so full metallic blades turn black. A faint glow keeps them visible from afar.
+STEEL = c.material("Steel", (0.80, 0.87, 0.92), 0.3, 0.2, 0.45)
+IRON = c.material("DarkIron", (0.20, 0.23, 0.29), 0.45, 0.2, 0.35)
 GOLD = c.material("Gold", (0.80, 0.58, 0.22), 0.3, 0.9)
 GRIP = c.material("Grip", (0.16, 0.05, 0.05), 0.8)
 RUNE = c.material("Rune", (0.25, 0.85, 0.95), 0.4, 0, 3.0)
