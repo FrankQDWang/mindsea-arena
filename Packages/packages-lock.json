@@ -5,7 +5,7 @@
       "depth": 0,
       "source": "git",
       "dependencies": {},
-      "hash": "c87750f1c6b48ca95a6a90ddba2112a9f65fde60"
+      "hash": "f4289047a0b92a3225f851dd1d1ac7f5a53d916f"
     },
     "com.unity.burst": {
       "version": "2.0.0",

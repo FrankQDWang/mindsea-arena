@@ -48,8 +48,8 @@ namespace Mindsea.Game
             training.text = "";
             result.SetActive(false);
             help.text = !battle.Shown.playing
-                ? "观战中    Tab 换配置    R 重来"
-                : "WASD 移动    空格 上升    Shift 下降    鼠标左键 出手    E 施法    1 / 2 换兵器    Q 锁定 / 自由视角    Tab 换配置    R 重来    Esc 暂停";
+                ? "观战中    Tab 换配置    R 重来    M 静音"
+                : "WASD 移动    空格 上升    Shift 下降    鼠标左键 出手    E 施法    1 / 2 换兵器    Q 锁定 / 自由视角    Tab 换配置    R 重来    M 静音    Esc 暂停";
         }
 
         public void Show(Arena world, int[,] talismansUsed)

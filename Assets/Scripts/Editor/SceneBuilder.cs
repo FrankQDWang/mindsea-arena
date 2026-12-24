@@ -43,6 +43,9 @@ namespace Mindsea.Game.Editor
             battle.talismanTrigger = Effect("TalismanTrigger");
             PrefabUtility.InstantiatePrefab(Effect("Mist"));
             battle.view = View();
+            var sounds = new GameObject("Sounds").AddComponent<Sounds>();
+            sounds.clips = AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/Sound" }).Select(id => AssetDatabase.LoadAssetAtPath<AudioClip>(AssetDatabase.GUIDToAssetPath(id)))
+                .Select(clip => new Sounds.Named { name = clip.name, clip = clip }).OrderBy(c => c.name).ToArray();
             battle.hud = new GameObject("Hud").AddComponent<BattleHud>();
 
             EditorSceneManager.SaveScene(scene, ScenePath);

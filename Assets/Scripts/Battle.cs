@@ -164,6 +164,7 @@ namespace Mindsea.Game
 
         void Update()
         {
+            if (Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame) Sounds.ToggleMute();
             if (!setup.Open) HandleKeys();
             if (setup.Open)
             {
@@ -218,7 +219,11 @@ namespace Mindsea.Game
             for (int side = 0; side < 2; side++)
             {
                 input[side] = control[side].Read(World, side);
-                if (input[side].Held && !wasHeld[side]) pilots[side].Cast();
+                if (input[side].Held && !wasHeld[side])
+                {
+                    pilots[side].Cast();
+                    Sounds.Play("Launch", World.B[side].P.ToUnity(), 0.7f);
+                }
                 wasHeld[side] = input[side].Held;
             }
             record?.Before(World, input[0], input[1]);
@@ -235,6 +240,7 @@ namespace Mindsea.Game
                 if (hit.Speed > 3 && (!pilotContact || hit.Damage > 0))
                     Effects.Burst(sparks, hit.Point.ToUnity(), hit.Normal.ToUnity(), qiColors[pilotContact ? hit.Other % 2 : hit.Body % 2]);
             }
+            for (int i = 0; i < World.ImpactCount; i++) Sound(World.Impacts[i]);
             for (int i = 0; i < World.EventCount; i++) Show(World.Events[i]);
             if (Shown.Training) Train(hurt);
             else if (World.Finished) Finish();
@@ -257,6 +263,17 @@ namespace Mindsea.Game
             if (World.Finished) Again();
         }
 
+        static void Sound(Impact hit)
+        {
+            Vector3 at = hit.Point.ToUnity();
+            if (hit.Body < 2)
+            {
+                if (hit.Damage > 0.5f) Sounds.Play("Wound", at, 0.4f + hit.Damage / 40);
+            }
+            else if (hit.Speed > 3)
+                Sounds.Play(hit.Other < 0 ? "Stone" : "Clash" + UnityEngine.Random.Range(1, 4), at, hit.Speed / 22);
+        }
+
         void Show(WorldEvent e)
         {
             Vector3 at = e.Point.ToUnity(), direction = e.Direction.ToUnity();
@@ -265,14 +282,17 @@ namespace Mindsea.Game
                 case EventKind.Cast:
                     previous[e.Body] = at;
                     pilots[e.Side].Cast("Spell");
+                    Sounds.Play("Cast", at, 0.9f);
                     Effects.Burst(Effects.Look("spell-cast", Shown.builds[e.Side].SpellLook, spellCast), at, direction, qiColors[e.Side]);
                     break;
                 case EventKind.Burst:
+                    Sounds.Play("Burst", at);
                     Effects.Burst(Effects.Look("spell-burst", Shown.builds[e.Side].SpellLook, spellBurst), at, direction, qiColors[e.Side]);
                     break;
                 case EventKind.Talisman:
                     talismansUsed[e.Side, e.Index]++;
                     pilots[e.Side].Cast("Talisman");
+                    Sounds.Play("Talisman", at, 0.8f);
                     Effects.Burst(Effects.Look("talisman", Shown.builds[e.Side].TalismanLook(e.Index), talismanTrigger), at, direction, qiColors[e.Side]);
                     break;
             }
@@ -303,6 +323,7 @@ namespace Mindsea.Game
         {
             over = true;
             view.MouseCaptured = false;
+            Sounds.Play("Gong", 0.7f);
             float a = World.HP[0], b = World.HP[1];
             if (a <= 0) pilots[0].Defeat();
             if (b <= 0) pilots[1].Defeat();

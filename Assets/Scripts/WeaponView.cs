@@ -8,6 +8,7 @@ namespace Mindsea.Game
         public TrailRenderer trail;
         public GameObject model;
         const float FlyingSpeed = 6;
+        AudioSource flight;
 
         public void Restart(Color qi, GameObject look)
         {
@@ -16,6 +17,7 @@ namespace Mindsea.Game
                 Destroy(model);
                 model = Instantiate(look, transform, false);
             }
+            flight = Sounds.Flight(gameObject);
             trail.startColor = qi;
             trail.endColor = new Color(qi.r, qi.g, qi.b, 0);
             trail.Clear();
@@ -30,6 +32,7 @@ namespace Mindsea.Game
             if (direction.sqrMagnitude > 1e-4f)
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direction), 1 - Mathf.Exp(-18 * Time.deltaTime));
             trail.emitting = flying;
+            Sounds.SetSpeed(flight, (velocity - pilotVelocity).magnitude);
         }
     }
 }
