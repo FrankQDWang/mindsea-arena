@@ -7,6 +7,13 @@ namespace Mindsea.Game
     {
         const float LongestEffect = 3;
 
+        /// <summary>The prefab of a named look, or the standard one if there is no such look.</summary>
+        public static GameObject Look(string kind, string name, GameObject standard)
+        {
+            GameObject found = string.IsNullOrEmpty(name) ? null : Resources.Load<GameObject>("Looks/" + kind + "/" + name);
+            return found ? found : standard;
+        }
+
         /// <summary>Plays a one-shot effect facing a direction, then removes it.</summary>
         public static void Burst(GameObject prefab, Vector3 at, Vector3 forward, Color qi)
         {

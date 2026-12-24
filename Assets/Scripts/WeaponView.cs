@@ -6,10 +6,16 @@ namespace Mindsea.Game
     public sealed class WeaponView : MonoBehaviour
     {
         public TrailRenderer trail;
+        public GameObject model;
         const float FlyingSpeed = 6;
 
-        public void Restart(Color qi)
+        public void Restart(Color qi, GameObject look)
         {
+            if (look)
+            {
+                Destroy(model);
+                model = Instantiate(look, transform, false);
+            }
             trail.startColor = qi;
             trail.endColor = new Color(qi.r, qi.g, qi.b, 0);
             trail.Clear();

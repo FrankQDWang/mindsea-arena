@@ -45,7 +45,8 @@ namespace Mindsea.Game
             return local.z > 0 ? "Fly" : "FlyBack";
         }
 
-        public void Cast() { OneShot("Cast", 0.75f); }
+        /// <summary>"Cast" for a sword strike, "Spell" or "Talisman" for those.</summary>
+        public void Cast(string state = "Cast") { OneShot(state, state == "Spell" ? 1 : 0.75f); }
         public void Hit() { OneShot("Hit", 0.45f); }
 
         public void Defeat()

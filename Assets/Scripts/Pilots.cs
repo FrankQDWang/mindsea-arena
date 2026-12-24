@@ -15,10 +15,45 @@ namespace Mindsea.Game
         InputFrame Read(Arena world, int side);
     }
 
-    /// <summary>The same agent that fights in the engine's own tests.</summary>
+    /// <summary>
+    /// The engine's agent, which holds the main key all the time, slowed down for the lower levels: it waits
+    /// before the first strike, strikes in turns, and casts late or never. What a strike does is still up to
+    /// the technique, so a technique that ignores the key fights the same at every level.
+    /// </summary>
     public sealed class AgentControl : IPilotControl
     {
-        public InputFrame Read(Arena world, int side) => AgentPilot.Read(world, side);
+        public static readonly string[] Levels = { "入门", "普通", "高手" };
+        static readonly float[] FirstStrike = { 4, 2, 0 }, FirstCast = { float.PositiveInfinity, 6, 0 };
+        static readonly float[] Turn = { 6, 3.5f, 1 }, Strike = { 0.7f, 1.4f, 1 };
+        readonly int level;
+
+        public AgentControl(int level) { this.level = level; }
+
+        public InputFrame Read(Arena world, int side)
+        {
+            InputFrame frame = AgentPilot.Read(world, side);
+            float time = world.Tick * Arena.Dt - FirstStrike[level];
+            frame.Held = time >= 0 && time % Turn[level] < Strike[level];
+            frame.Cast &= world.Tick * Arena.Dt >= FirstCast[level];
+            return frame;
+        }
+    }
+
+    /// <summary>Presses what was pressed in a saved fight.</summary>
+    public sealed class ReplayControl : IPilotControl
+    {
+        readonly InputFrame[] frames;
+        public ReplayControl(InputFrame[] frames) { this.frames = frames; }
+        public InputFrame Read(Arena world, int side) => world.Tick < frames.Length ? frames[world.Tick] : default;
+    }
+
+    /// <summary>Presses nothing. A body technique may still move it.</summary>
+    public sealed class IdleControl : IPilotControl
+    {
+        public InputFrame Read(Arena world, int side)
+        {
+            return new InputFrame { Aim = (world.B[1 - side].P - world.B[side].P) };
+        }
     }
 
     public sealed class PlayerControl : IPilotControl

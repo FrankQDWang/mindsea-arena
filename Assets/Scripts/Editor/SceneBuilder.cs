@@ -72,6 +72,9 @@ namespace Mindsea.Game.Editor
                 pipeline.supportsHDR = true;
                 AssetDatabase.CreateAsset(pipeline, path);
             }
+            pipeline.mainLightShadowmapResolution = 4096;
+            pipeline.shadowCascadeCount = 4;
+            EditorUtility.SetDirty(pipeline);
             GraphicsSettings.defaultRenderPipeline = pipeline;
             QualitySettings.renderPipeline = pipeline;
         }
@@ -143,7 +146,7 @@ namespace Mindsea.Game.Editor
         static WeaponView Weapon(string name, float trailWidth)
         {
             var root = new GameObject(name).AddComponent<WeaponView>();
-            Model(name, root.transform);
+            root.model = Model(name, root.transform);
             root.trail = ((GameObject)PrefabUtility.InstantiatePrefab(Effect("SwordTrail"), root.transform)).GetComponent<TrailRenderer>();
             root.trail.widthMultiplier *= trailWidth;
             PrefabUtility.InstantiatePrefab(Effect("SwordGlow"), root.transform);

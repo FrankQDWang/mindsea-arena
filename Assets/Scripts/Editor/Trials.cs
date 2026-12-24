@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Linq;
 using System.Text;
 using UnityEditor;
@@ -13,19 +12,27 @@ namespace Mindsea.Game.Editor
         [MenuItem("MindSea/Run Loadout Trials")]
         public static void Run()
         {
-            string[] names = Directory.GetDirectories(Battle.LoadoutRoot).Select(Path.GetFileName).OrderBy(n => n).ToArray();
+            Library.Scan();
+            string[] names = Library.Kits.Where(k => k.Complete).Select(k => k.Name).ToArray();
             var report = new StringBuilder("Trials\n");
             foreach (string a in names) foreach (string b in names) report.AppendLine(Fight(a, b));
             Debug.Log(report.ToString());
+        }
+
+        static Loadout Load(string kit)
+        {
+            var build = new Build();
+            build.Use(Library.FindKit(kit));
+            return build.ToLoadout();
         }
 
         static string Fight(string a, string b)
         {
             try
             {
-                var world = new Arena(Laws.Draft02, Battle.Load(a), Battle.Load(b));
+                var world = new Arena(Laws.Draft02, Load(a), Load(b));
                 Spawn.Place(world, 12);
-                var control = new AgentControl();
+                var control = new AgentControl(AgentControl.Levels.Length - 1);
                 int contacts = 0, wounds = 0;
                 float fastest = 0;
                 while (!world.Finished)

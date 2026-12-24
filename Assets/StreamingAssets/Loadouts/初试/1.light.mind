@@ -1,6 +1,5 @@
 mindsea/2
-# 按住主键：沿准星直线疾飞，飞行中跟着准星修正
-# 松开：回到右肩旁
+# 轻剑：按住主键沿准星疾飞，松开收回右肩旁
 reach dot home aim
 along scale aim reach
 off sub home along

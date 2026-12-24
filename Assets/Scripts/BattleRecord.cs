@@ -1,0 +1,315 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using UnityEngine;
+using V = System.Numerics.Vector3;
+
+namespace Mindsea.Game
+{
+    // Field names shared with the engine's own duel report keep that report's names.
+    [Serializable] public sealed class Wound { public float Time; public string By; public float Damage; }
+
+    [Serializable]
+    public sealed class WeaponReport
+    {
+        public string File, From;       // From: the kit file it was taken from, to know what to improve
+        public int Hits, NearMisses;    // a near miss passes within 2 m of the foe, faster than 3 m/s
+        public float Damage, ClosestMiss = -1, OutOfControl;
+    }
+
+    [Serializable]
+    public sealed class SideReport
+    {
+        public string Name, PlayedBy, BodyFrom, SpellFrom;
+        public float Life, SelfDamage, SpellDamage, AverageQi, OutOfQi;
+        public int Casts;
+        public List<Wound> Wounds = new List<Wound>();
+        public List<WeaponReport> Weapons = new List<WeaponReport>();
+        public List<TalismanReport> Talismans = new List<TalismanReport>();
+    }
+
+    [Serializable] public sealed class TalismanReport { public string File, From; public List<float> Times = new List<float>(); }
+
+    [Serializable] public sealed class LawValue { public string Name; public float Value; }
+
+    [Serializable]
+    public sealed class BattleReport
+    {
+        public string LawsVersion, Winner;
+        public LawValue[] LawOverrides;     // fields of Laws.Draft02 that the player's movement choice changed
+        public int Ticks;
+        public bool Finished;           // false when time ran out
+        public float Seconds, Distance, AverageDistance;
+        public SideReport[] Sides = { new SideReport(), new SideReport() };
+        public Match Choices;
+    }
+
+    /// <summary>
+    /// Watches one fight and writes it down, for the player, for an agent that improves the techniques,
+    /// and for watching it again. Reads the world and never changes it.
+    /// </summary>
+    public sealed class BattleRecord
+    {
+        public static string Root => Path.Combine(Path.GetDirectoryName(Library.Own), "Battles");
+        const string ReportFile = "battle.json", InputFile = "inputs.csv", TraceFile = "trace.csv";
+
+        public readonly BattleReport Report = new BattleReport();
+        readonly Loadout[] loadouts;
+        readonly StringBuilder inputs = new StringBuilder("aim.x,aim.y,aim.z,move.x,move.y,move.z,held,alt,focus,cast,(the same for side b)\n");
+        readonly StringBuilder trace = new StringBuilder();
+        readonly float[] life = new float[2], last, near;
+        readonly int weaponEnd;
+        double apart;
+
+        public BattleRecord(Arena world, Loadout[] loadouts, Match match, float distance)
+        {
+            this.loadouts = loadouts;
+            weaponEnd = 2 + 2 * world.WeaponSlots;
+            last = new float[weaponEnd];
+            near = Enumerable.Repeat(float.NaN, weaponEnd).ToArray();
+            Report.LawsVersion = world.Laws.Version;
+            Report.Distance = distance;
+            Report.LawOverrides = match.feel == 1 ? new LawValue[0] : new[]
+            {
+                new LawValue { Name = nameof(Laws.PilotAcceleration), Value = world.Laws.PilotAcceleration },
+                new LawValue { Name = nameof(Laws.PilotDrag), Value = world.Laws.PilotDrag },
+            };
+            Report.Choices = JsonUtility.FromJson<Match>(JsonUtility.ToJson(match));
+            for (int side = 0; side < 2; side++)
+            {
+                life[side] = world.HP[side];
+                SideReport report = Report.Sides[side];
+                Build build = match.builds[side];
+                report.Name = loadouts[side].Name;
+                report.PlayedBy = side == 0 && match.playing ? "人" : "Agent（" + AgentControl.Levels[side == 0 ? AgentControl.Levels.Length - 1 : match.level] + "）";
+                report.BodyFrom = build[2]?.Id ?? "";
+                report.SpellFrom = build[3]?.Id ?? "";
+                string[] weapons = Enumerable.Range(0, 2).Select(i => build[i]).Where(p => p != null).Select(p => p.Id).ToArray();
+                string[] talismans = Enumerable.Range(4, 2).Select(i => build[i]).Where(p => p != null).Select(p => p.Id).ToArray();
+                for (int i = 0; i < loadouts[side].Weapons.Length; i++) report.Weapons.Add(new WeaponReport { File = WeaponFile(loadouts[side], i), From = weapons.ElementAtOrDefault(i) });
+                for (int i = 0; i < loadouts[side].Talismans.Length; i++) report.Talismans.Add(new TalismanReport { File = TalismanFile(loadouts[side], i), From = talismans.ElementAtOrDefault(i) });
+            }
+        }
+
+        static string WeaponFile(Loadout loadout, int i) => i + 1 + "." + loadout.Weapons[i].Material.Id + ".mind";
+
+        static string TalismanFile(Loadout loadout, int i)
+        {
+            int target = loadout.Talismans[i].Target;
+            return "talisman" + (i + 1) + "." + (target == Talisman.Self ? "self" : target == Talisman.Spell ? "spell" : target.ToString()) + ".mind";
+        }
+
+        /// <summary>Call with the inputs right before every step.</summary>
+        public void Before(Arena world, InputFrame a, InputFrame b)
+        {
+            Write(inputs, a);
+            inputs.Append(',');
+            Write(inputs, b);
+            inputs.Append('\n');
+            if (world.Tick % 6 == 0) Trace(world);
+        }
+
+        /// <summary>Call right after every step.</summary>
+        public void After(Arena world)
+        {
+            float time = Round(world.Tick * Arena.Dt);
+            for (int i = 0; i < world.ImpactCount; i++)
+            {
+                Impact hit = world.Impacts[i];
+                if (hit.Damage <= 0) continue;
+                float damage = Mathf.Min(hit.Damage, life[hit.Body]);
+                life[hit.Body] -= damage;
+                int from = hit.Other & 1;
+                bool spell = hit.Other >= weaponEnd;
+                SideReport attacker = Report.Sides[from];
+                WeaponReport weapon = spell ? null : attacker.Weapons[hit.Other / 2 - 1];
+                Report.Sides[hit.Body].Wounds.Add(new Wound { Time = time, By = (from == 0 ? "a/" : "b/") + (spell ? "spell.mind" : weapon.File), Damage = Round(damage) });
+                if (from == hit.Body) attacker.SelfDamage += damage;
+                else if (spell) attacker.SpellDamage += damage;
+                else
+                {
+                    weapon.Hits++;
+                    weapon.Damage += damage;
+                    near[hit.Other] = float.NaN;
+                    last[hit.Other] = 0;    // leaving after a hit is not a miss
+                }
+            }
+            for (int i = 0; i < world.EventCount; i++)
+            {
+                WorldEvent e = world.Events[i];
+                if (e.Kind == EventKind.Cast) Report.Sides[e.Side].Casts++;
+                if (e.Kind == EventKind.Talisman) Report.Sides[e.Side].Talismans[e.Index].Times.Add(time);
+            }
+            for (int k = 2; k < weaponEnd; k++) if (world.B[k] != null) Follow(world, k);
+            for (int side = 0; side < 2; side++)
+            {
+                Report.Sides[side].AverageQi += world.Qi[side] / world.Laws.Qi;
+                if (world.Qi[side] < 0.05f * world.Laws.Qi) Report.Sides[side].OutOfQi++;
+            }
+            apart += (world.B[0].P - world.B[1].P).Length();
+        }
+
+        void Follow(Arena world, int k)
+        {
+            WeaponReport weapon = Report.Sides[k & 1].Weapons[k / 2 - 1];
+            Body blade = world.B[k], foe = world.B[1 - (k & 1)];
+            float distance = (blade.P - foe.P).Length();
+            if (distance < last[k]) near[k] = distance;
+            else
+            {
+                if (near[k] < 2 && (blade.Velocity - foe.Velocity).Length() > 3)
+                {
+                    weapon.NearMisses++;
+                    if (weapon.ClosestMiss < 0 || near[k] < weapon.ClosestMiss) weapon.ClosestMiss = Round(near[k], 100);
+                }
+                near[k] = float.NaN;
+            }
+            last[k] = distance;
+            if ((blade.P - world.B[k & 1].P).Length() > world.Laws.LinkRange || world.Qi[k & 1] <= 0) weapon.OutOfControl++;
+        }
+
+        /// <summary>Completes the report. Write it to disk with Save.</summary>
+        public void Finish(Arena world)
+        {
+            Report.Ticks = world.Tick;
+            Report.Seconds = Round(world.Tick * Arena.Dt);
+            Report.AverageDistance = Round((float)(apart / world.Tick));
+            Report.Finished = world.HP[0] <= 0 || world.HP[1] <= 0;
+            float lead = world.HP[0] - world.HP[1];
+            Report.Winner = Mathf.Abs(lead) <= 0.01f ? "" : lead > 0 ? "a" : "b";
+            for (int side = 0; side < 2; side++)
+            {
+                SideReport report = Report.Sides[side];
+                report.Life = world.HP[side];       // exact, so a replay can be checked against it
+                report.SelfDamage = Round(report.SelfDamage);
+                report.SpellDamage = Round(report.SpellDamage);
+                report.AverageQi = Round(report.AverageQi / world.Tick, 100);
+                report.OutOfQi = Round(report.OutOfQi / world.Tick, 100);
+                foreach (WeaponReport weapon in report.Weapons)
+                {
+                    weapon.Damage = Round(weapon.Damage);
+                    weapon.OutOfControl = Round(weapon.OutOfControl / world.Tick, 100);
+                }
+            }
+        }
+
+        /// <summary>Writes the fight to its own folder under Root and returns the path.</summary>
+        public string Save()
+        {
+            string name = DateTime.Now.ToString("yyyy-MM-dd HHmmss ") + Report.Sides[0].Name + " 对 " + Report.Sides[1].Name;
+            string draft = Path.Combine(Root, "." + name), folder = Path.Combine(Root, name);
+            for (int side = 0; side < 2; side++)
+            {
+                string kit = Path.Combine(draft, side == 0 ? "a" : "b");
+                Directory.CreateDirectory(kit);
+                foreach (KeyValuePair<string, string> file in Files(loadouts[side])) File.WriteAllText(Path.Combine(kit, file.Key), file.Value);
+            }
+            File.WriteAllText(Path.Combine(draft, ReportFile), JsonUtility.ToJson(Report, true));
+            File.WriteAllText(Path.Combine(draft, InputFile), inputs.ToString());
+            File.WriteAllText(Path.Combine(draft, TraceFile), trace.ToString());
+            Directory.Move(draft, folder);      // so nobody ever reads half a fight
+            return folder;
+        }
+
+        static IEnumerable<KeyValuePair<string, string>> Files(Loadout loadout)
+        {
+            for (int i = 0; i < loadout.Weapons.Length; i++) yield return Pair(WeaponFile(loadout, i), loadout.Weapons[i].Technique);
+            if (loadout.Body != null) yield return Pair("body.mind", loadout.Body);
+            if (loadout.Spell != null) yield return Pair("spell.mind", loadout.Spell);
+            for (int i = 0; i < loadout.Talismans.Length; i++) yield return Pair(TalismanFile(loadout, i), loadout.Talismans[i].Script);
+        }
+
+        static KeyValuePair<string, string> Pair(string name, string text) => new KeyValuePair<string, string>(name, text);
+
+        // The same columns as the engine's own trace.
+        void Trace(Arena world)
+        {
+            if (world.Tick == 0)
+            {
+                trace.Append('t');
+                for (int side = 0; side < 2; side++)
+                {
+                    string who = side == 0 ? "a" : "b";
+                    trace.Append($",{who}.hp,{who}.qi,{who}.incoming");
+                    foreach (int k in Bodies(world, side))
+                    {
+                        string body = who + "." + (k < 2 ? "pilot" : k < weaponEnd ? k / 2 + "." + world.B[k].Material.Id : "spell");
+                        foreach (string axis in new[] { "x", "y", "z", "vx", "vy", "vz" }) trace.Append(',').Append(body).Append('.').Append(axis);
+                    }
+                }
+                trace.Append('\n');
+            }
+            Number(trace, world.Tick * Arena.Dt);
+            for (int side = 0; side < 2; side++)
+            {
+                Number(trace.Append(','), world.HP[side]);
+                Number(trace.Append(','), world.Qi[side]);
+                trace.Append(world.Echo[side].Valid ? ",1" : ",0");
+                foreach (int k in Bodies(world, side))
+                {
+                    Body body = world.B[k];
+                    if (body == null) { trace.Append(",,,,,,"); continue; }
+                    foreach (float x in new[] { body.P.X, body.P.Y, body.P.Z, body.Velocity.X, body.Velocity.Y, body.Velocity.Z }) Number(trace.Append(','), x);
+                }
+            }
+            trace.Append('\n');
+        }
+
+        IEnumerable<int> Bodies(Arena world, int side)
+        {
+            yield return side;
+            for (int slot = 1; slot <= loadouts[side].Weapons.Length; slot++) yield return side + 2 * slot;
+            if (world.SpellIndex(side) >= 0) yield return world.SpellIndex(side);
+        }
+
+        static void Number(StringBuilder to, float x) => to.Append(x.ToString("0.###", CultureInfo.InvariantCulture));
+        static float Round(float x, int parts = 10) => Mathf.Round(x * parts) / parts;
+
+        // Nine digits bring back the same float, which an exact replay needs.
+        static void Write(StringBuilder to, InputFrame f)
+        {
+            foreach (float x in new[] { f.Aim.X, f.Aim.Y, f.Aim.Z, f.Move.X, f.Move.Y, f.Move.Z }) to.Append(x.ToString("G9", CultureInfo.InvariantCulture)).Append(',');
+            to.Append(f.Held ? "1," : "0,").Append(f.Alt ? "1," : "0,").Append(f.Focus).Append(f.Cast ? ",1" : ",0");
+        }
+
+        // Reading back ---------------------------------------------------------------------
+
+        /// <summary>Saved fights, newest first. One that cannot be read is left out.</summary>
+        public static List<KeyValuePair<string, BattleReport>> List(int most)
+        {
+            var found = new List<KeyValuePair<string, BattleReport>>();
+            if (!Directory.Exists(Root)) return found;
+            foreach (string folder in Directory.GetDirectories(Root).Where(d => !Path.GetFileName(d).StartsWith(".")).OrderByDescending(d => d, StringComparer.Ordinal).Take(most))
+            {
+                try { found.Add(new KeyValuePair<string, BattleReport>(folder, JsonUtility.FromJson<BattleReport>(File.ReadAllText(Path.Combine(folder, ReportFile))))); }
+                catch (Exception e) when (e is IOException || e is ArgumentException) { }
+            }
+            return found;
+        }
+
+        public static Loadout ReadLoadout(string folder, int side, string name)
+        {
+            return Loadout.FromFiles(name, Directory.GetFiles(Path.Combine(folder, side == 0 ? "a" : "b"))
+                .Select(f => new KeyValuePair<string, string>(Path.GetFileName(f), File.ReadAllText(f))));
+        }
+
+        public static InputFrame[][] ReadInputs(string folder)
+        {
+            string[][] rows = File.ReadLines(Path.Combine(folder, InputFile)).Skip(1).Select(l => l.Split(',')).ToArray();
+            return new[] { rows.Select(r => Read(r, 0)).ToArray(), rows.Select(r => Read(r, 10)).ToArray() };
+        }
+
+        static InputFrame Read(string[] row, int at)
+        {
+            float F(int i) => float.Parse(row[at + i], NumberStyles.Float, CultureInfo.InvariantCulture);
+            return new InputFrame
+            {
+                Aim = new V(F(0), F(1), F(2)), Move = new V(F(3), F(4), F(5)),
+                Held = row[at + 6] == "1", Alt = row[at + 7] == "1", Focus = int.Parse(row[at + 8]), Cast = row[at + 9] == "1",
+            };
+        }
+    }
+}

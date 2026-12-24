@@ -1,5 +1,5 @@
 mindsea/2
-# 绕着对手游走，保持约 7 米；有东西飞来就横向避开它的航线
+# 绕对手游走，保持约七米，来剑时侧闪
 across cross up foe
 circle unit across
 dist len foe
