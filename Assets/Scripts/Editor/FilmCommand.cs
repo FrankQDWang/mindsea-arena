@@ -39,6 +39,7 @@ namespace Mindsea.Game.Editor
                 film.play = Array.IndexOf(Environment.GetCommandLineArgs(), "-play") >= 0;
                 battle.watch = !film.play;
                 battle.Restart();
+                battle.view.MouseCaptured = film.play;
                 film.folder = Argument("-film", "Recordings");
                 film.frames = int.Parse(Argument("-frames", "900"));
                 film.done = () => EditorApplication.Exit(0);

@@ -17,7 +17,7 @@ namespace Mindsea.Game
         public BattleHud hud;
         public PilotView[] pilots = new PilotView[2];
         public WeaponView lightSword, heavySword;
-        public ParticleSystem sparks;
+        public GameObject sparks;
         public string playerLoadout = "初试";
         public string agentLoadout = "听风";
         public bool watch;
@@ -83,7 +83,8 @@ namespace Mindsea.Game
             previous = World.B.Select(b => b == null ? Vector3.zero : b.P.ToUnity()).ToArray();
             view.Face((World.B[1].P - World.B[0].P).ToUnity());
             hud.Begin(this);
-            view.MouseCaptured = !watch;
+            view.MouseCaptured = false;
+            if (!watch) hud.Message("识海", "点击鼠标开始");
         }
 
         void Update()
@@ -92,7 +93,8 @@ namespace Mindsea.Game
             if (World == null) return;
             player?.Poll((World.B.Length - 2) / 2);
 
-            pending += Mathf.Min(Time.deltaTime, 0.1f);
+            // The player's battle runs only while the mouse is captured, so Esc or leaving the window pauses it.
+            if (watch || view.MouseCaptured) pending += Mathf.Min(Time.deltaTime, 0.1f);
             while (pending >= Arena.Dt)
             {
                 pending -= Arena.Dt;
@@ -106,8 +108,14 @@ namespace Mindsea.Game
         {
             Keyboard keys = Keyboard.current;
             if (keys == null) return;
-            if (keys.escapeKey.wasPressedThisFrame) view.MouseCaptured = false;
-            else if (!watch && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) view.MouseCaptured = true;
+            if (!watch && !over && World != null)
+            {
+                bool playing = view.MouseCaptured;
+                if (playing && keys.escapeKey.wasPressedThisFrame) view.MouseCaptured = false;
+                else if (!playing && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) view.MouseCaptured = true;
+                if (view.MouseCaptured) hud.Message("", "");
+                else if (World.Tick > 0) hud.Message("暂停", "点击鼠标继续");
+            }
             if (keys.qKey.wasPressedThisFrame) view.Locked = !view.Locked;
             if (keys.rKey.wasPressedThisFrame) Restart();
             if (keys.tabKey.wasPressedThisFrame) { watch = !watch; Restart(); }
@@ -137,20 +145,16 @@ namespace Mindsea.Game
                 Impact hit = World.Impacts[i];
                 bool pilotContact = hit.Body < 2;
                 if (pilotContact && hit.Damage > 0) pilots[hit.Body].Hit();
-                if (hit.Speed > 3 && (!pilotContact || hit.Damage > 0)) Spark(hit);
+                if (hit.Speed > 3 && (!pilotContact || hit.Damage > 0))
+                    Effects.Burst(sparks, hit.Point.ToUnity(), hit.Normal.ToUnity(), qiColors[pilotContact ? hit.Other % 2 : hit.Body % 2]);
             }
             if (World.Finished) Finish();
-        }
-
-        void Spark(Impact hit)
-        {
-            sparks.transform.SetPositionAndRotation(hit.Point.ToUnity(), Quaternion.LookRotation(hit.Normal.ToUnity()));
-            sparks.Emit(Mathf.Clamp(Mathf.RoundToInt(hit.Speed * 1.5f), 6, 50));
         }
 
         void Finish()
         {
             over = true;
+            view.MouseCaptured = false;
             float a = World.HP[0], b = World.HP[1];
             if (a <= 0) pilots[0].Defeat();
             if (b <= 0) pilots[1].Defeat();

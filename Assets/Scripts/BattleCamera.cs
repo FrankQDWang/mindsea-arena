@@ -74,14 +74,18 @@ namespace Mindsea.Game
             Vector3 side = Vector3.Cross(Vector3.up, line).normalized;
             if (side == Vector3.zero) side = Vector3.ProjectOnPlane(transform.position - middle, Vector3.up).normalized;
             if (!cut && Vector3.Dot(side, transform.position - middle) < 0) side = -side;
-            float distance = (b - a).magnitude * 0.62f + 3.5f;
+            // Far enough to hold both pilots from any angle, because they circle faster than the camera does.
+            // Where the ring leaves too little room, the rest of the distance is taken as height.
+            float distance = (b - a).magnitude * 0.7f + 3.5f;
             Vector3 goal = middle + side * distance;
             Vector2 flat = Vector2.ClampMagnitude(new Vector2(goal.x, goal.z), watchRadius);
-            goal = new Vector3(flat.x, middle.y + 0.8f + distance * 0.18f, flat.y);
+            float level = new Vector2(flat.x - middle.x, flat.y - middle.z).magnitude;
+            float height = Mathf.Max(distance * 0.25f, Mathf.Sqrt(Mathf.Max(0, distance * distance - level * level)));
+            goal = new Vector3(flat.x, middle.y + height, flat.y);
 
             float move = cut ? 1 : 1 - Mathf.Exp(-1.6f * Time.deltaTime), turn = cut ? 1 : 1 - Mathf.Exp(-5 * Time.deltaTime);
             Vector3 position = Vector3.Lerp(transform.position, goal, move);
-            Place(position, Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(middle - position), turn));
+            Place(position, Quaternion.Slerp(transform.rotation, Quaternion.LookRotation((a - position).normalized + (b - position).normalized), turn));
             Yaw = transform.eulerAngles.y;
         }
 
