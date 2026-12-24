@@ -1,0 +1,168 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Mindsea.Game
+{
+    /// <summary>
+    /// Runs one battle: steps the rules engine at its own fixed rate and draws the state in between.
+    /// The engine alone decides movement, contact, qi and damage.
+    /// </summary>
+    public sealed class Battle : MonoBehaviour
+    {
+        public BattleCamera view;
+        public BattleHud hud;
+        public PilotView[] pilots = new PilotView[2];
+        public WeaponView lightSword, heavySword;
+        public ParticleSystem sparks;
+        public string playerLoadout = "初试";
+        public string agentLoadout = "听风";
+        public bool watch;
+        public float startDistance = 12;
+        public Color[] robes = { new Color(0.09f, 0.27f, 0.33f), new Color(0.36f, 0.08f, 0.07f) };
+        public Color[] qiColors = { new Color(0.4f, 0.95f, 1f), new Color(1f, 0.55f, 0.25f) };
+
+        public Arena World { get; private set; }
+
+        readonly IPilotControl[] control = new IPilotControl[2];
+        readonly InputFrame[] input = new InputFrame[2];
+        readonly bool[] wasHeld = new bool[2];
+        readonly List<WeaponView> weapons = new List<WeaponView>();
+        PlayerControl player;
+        Vector3[] previous;
+        float pending;
+        bool over;
+
+        public static string LoadoutRoot => Path.Combine(Application.streamingAssetsPath, "Loadouts");
+
+        public static Loadout Load(string name)
+        {
+            return Loadout.FromFiles(name, Directory.GetFiles(Path.Combine(LoadoutRoot, name))
+                .Select(f => new KeyValuePair<string, string>(Path.GetFileName(f), File.ReadAllText(f))));
+        }
+
+        void Start() { Restart(); }
+
+        public void Restart()
+        {
+            try
+            {
+                World = new Arena(Laws.Draft02, Load(playerLoadout), Load(agentLoadout));
+            }
+            catch (Exception e) when (e is FormatException || e is IOException)
+            {
+                World = null;
+                hud.Message("功法无法使用", e.Message);
+                return;
+            }
+            Spawn.Place(World, startDistance);
+            player = watch ? null : new PlayerControl(view);
+            control[0] = watch ? new AgentControl() : player;
+            control[1] = new AgentControl();
+            wasHeld[0] = wasHeld[1] = false;
+            pending = 0;
+            over = false;
+
+            foreach (WeaponView w in weapons) if (w) Destroy(w.gameObject);
+            weapons.Clear();
+            for (int i = 0; i < World.B.Length; i++)
+            {
+                WeaponView w = null;
+                if (i >= 2 && World.B[i] != null)
+                {
+                    w = Instantiate(World.B[i].Material == Mindsea.Material.HeavySword ? heavySword : lightSword, World.B[i].P.ToUnity(), Quaternion.identity, transform);
+                    w.gameObject.SetActive(true);
+                    w.Restart(qiColors[i % 2]);
+                }
+                weapons.Add(w);
+            }
+            for (int side = 0; side < 2; side++) pilots[side].Restart(robes[side]);
+            previous = World.B.Select(b => b == null ? Vector3.zero : b.P.ToUnity()).ToArray();
+            view.Face((World.B[1].P - World.B[0].P).ToUnity());
+            hud.Begin(this);
+            Cursor.lockState = watch ? CursorLockMode.None : CursorLockMode.Locked;
+        }
+
+        void Update()
+        {
+            HandleKeys();
+            if (World == null) return;
+            player?.Poll((World.B.Length - 2) / 2);
+
+            pending += Mathf.Min(Time.deltaTime, 0.1f);
+            while (pending >= Arena.Dt)
+            {
+                pending -= Arena.Dt;
+                if (over) continue;
+                Advance();
+            }
+            Draw(over ? 1 : pending / Arena.Dt);
+        }
+
+        void HandleKeys()
+        {
+            Keyboard keys = Keyboard.current;
+            if (keys == null) return;
+            if (keys.escapeKey.wasPressedThisFrame) Cursor.lockState = CursorLockMode.None;
+            else if (!watch && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) Cursor.lockState = CursorLockMode.Locked;
+            if (keys.rKey.wasPressedThisFrame) Restart();
+            if (keys.tabKey.wasPressedThisFrame) { watch = !watch; Restart(); }
+        }
+
+        void Advance()
+        {
+            for (int i = 0; i < World.B.Length; i++) if (World.B[i] != null) previous[i] = World.B[i].P.ToUnity();
+            for (int side = 0; side < 2; side++)
+            {
+                input[side] = control[side].Read(World, side);
+                if (input[side].Held && !wasHeld[side]) pilots[side].Cast();
+                wasHeld[side] = input[side].Held;
+            }
+            World.Step(input[0], input[1]);
+
+            for (int i = 0; i < World.ImpactCount; i++)
+            {
+                Impact hit = World.Impacts[i];
+                bool pilotContact = hit.Body < 2;
+                if (pilotContact && hit.Damage > 0) pilots[hit.Body].Hit();
+                if (hit.Speed > 3 && (!pilotContact || hit.Damage > 0)) Spark(hit);
+            }
+            if (World.Finished) Finish();
+        }
+
+        void Spark(Impact hit)
+        {
+            sparks.transform.SetPositionAndRotation(hit.Point.ToUnity(), Quaternion.LookRotation(hit.Normal.ToUnity()));
+            sparks.Emit(Mathf.Clamp(Mathf.RoundToInt(hit.Speed * 1.5f), 6, 50));
+        }
+
+        void Finish()
+        {
+            over = true;
+            float a = World.HP[0], b = World.HP[1];
+            if (a <= 0) pilots[0].Defeat();
+            if (b <= 0) pilots[1].Defeat();
+            string title = Mathf.Abs(a - b) <= 0.01f ? "平局" : watch ? (a > b ? playerLoadout : agentLoadout) + " 胜" : a > b ? "胜" : "败";
+            hud.Message(title, "R 再来一场    Tab 切换亲自上场 / 观战");
+        }
+
+        void Draw(float t)
+        {
+            var at = new Vector3[World.B.Length];
+            for (int i = 0; i < at.Length; i++) if (World.B[i] != null) at[i] = Vector3.Lerp(previous[i], World.B[i].P.ToUnity(), t);
+            for (int side = 0; side < 2; side++)
+            {
+                Body b = World.B[side];
+                Vector3 facing = side == 0 && player != null ? input[0].Aim.ToUnity() : at[1 - side] - at[side];
+                pilots[side].Show(at[side], b.Radius + b.HalfHeight, b.Velocity.ToUnity(), facing);
+            }
+            for (int i = 2; i < at.Length; i++)
+                if (weapons[i]) weapons[i].Show(at[i], World.B[i].Velocity.ToUnity(), World.B[i % 2].Velocity.ToUnity(), input[i % 2].Aim.ToUnity());
+            if (watch) view.Watch(at[0], at[1]); else view.Follow(at[0]);
+            hud.Show(World, player?.Focus ?? 0);
+        }
+    }
+}

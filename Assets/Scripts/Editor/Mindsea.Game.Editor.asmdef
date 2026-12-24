@@ -1,0 +1,6 @@
+{
+  "name": "Mindsea.Game.Editor",
+  "rootNamespace": "Mindsea.Game.Editor",
+  "references": ["Mindsea.Core", "Mindsea.Game", "Unity.RenderPipelines.Core.Runtime", "Unity.RenderPipelines.Universal.Runtime"],
+  "includePlatforms": ["Editor"]
+}

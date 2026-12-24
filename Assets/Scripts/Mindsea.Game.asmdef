@@ -1,0 +1,6 @@
+{
+  "name": "Mindsea.Game",
+  "rootNamespace": "Mindsea.Game",
+  "references": ["Mindsea.Core", "Unity.InputSystem", "UnityEngine.UI"],
+  "autoReferenced": true
+}
