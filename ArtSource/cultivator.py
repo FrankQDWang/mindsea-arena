@@ -470,7 +470,7 @@ def disc(cx, cz, r, side):
 
 
 for sign in (-1, 1):
-    part(c.ellipsoid("ear", (sign * 0.079, 0.006, 1.645), (0.009, 0.017, 0.028), SKIN, 12, 8), head)
+    part(c.ellipsoid("ear", (sign * 0.073, 0.002, 1.645), (0.009, 0.017, 0.028), SKIN, 12, 8), head)
     painted("eye_white", lid_low, lid_top, EYE_IN, EYE_OUT, EYE_WHITE, 0.0006, sign, 20)
     cx, cz, r = 0.0318, 1.6590, 0.0070
     low, top = disc(cx, cz, r, -1), disc(cx, cz, r, 1)
@@ -531,7 +531,7 @@ def hair_weights(p):
 
 tail = [(1.70, 0.070, 0.070, 0.030), (1.62, 0.090, 0.074, 0.030), (1.54, 0.102, 0.072, 0.026), (1.46, 0.122, 0.074, 0.022), (1.36, 0.142, 0.072, 0.019),
         (1.24, 0.146, 0.064, 0.016), (1.13, 0.140, 0.048, 0.012), (1.05, 0.136, 0.020, 0.006)]
-part(c.loft("hair_back", [c.ellipse((0, y - 0.004, z), (w * 0.90, 0, 0), (0, d * 0.8, 0), 20) for z, y, w, d in tail[:-1]], HAIR), hair_weights)
+part(c.loft("hair_back", [c.ellipse((0, y - 0.004, z), (w * 0.90, 0, 0), (0, d * 0.8, 0), 20) for z, y, w, d in [(1.725, 0.060, 0.030, 0.012)] + tail[:-1]], HAIR), hair_weights)
 for k in range(9):  # separate locks over the core, ending at different heights
     u = (k - 4) / 4
     depth_shift = 0.018 * (1 - u * u) if k % 2 == 0 else 0.006 * (1 - u * u)
@@ -544,16 +544,17 @@ for k in range(9):  # separate locks over the core, ending at different heights
         hi, lo = next((a, b) for a, b in zip(tail, tail[1:]) if z >= b[0] - 1e-6)
         f = max(0, (hi[0] - z) / (hi[0] - lo[0]))
         y, w, d = (a + (b - a) * f for a, b in zip(hi[1:], lo[1:]))
-        points.append(Vector((u * max(w, 0.040) * 0.90 + 0.004 * math.sin(5 * t + k), y + d * 0.35 + depth_shift, z)))
-        size = min(1, 0.55 + 2.5 * t) * (1 - lerp01(t, 0.62, 1.0) ** 1.6 * 0.88)
+        points.append(Vector((u * max(w, 0.040) * min(0.90, 0.45 + 3.2 * t) + 0.004 * math.sin(5 * t + k), y + d * 0.35 + depth_shift, z)))
+        size = min(1, 0.20 + 5 * t) * (1 - lerp01(t, 0.62, 1.0) ** 1.6 * 0.88)
         radii.append((0.0185 * size, 0.0140 * size))
     part(c.tube("hair_lock", points, radii, HAIR, 8, round_end=False), hair_weights)
 for sign in (-1, 1):  # hair ribbons from the crown
     pts = c.smooth_path([(sign * 0.012, 0.062, 1.785), (sign * 0.020, 0.112, 1.755), (sign * 0.030, 0.146, 1.64), (sign * 0.036, 0.176, 1.48), (sign * 0.050, 0.186, 1.30), (sign * 0.058, 0.184, 1.14)], 4)
     part(c.ribbon("hair_ribbon", pts, [Vector((0.0075 + 0.0002 * i, sign * 0.002, 0)) for i in range(len(pts))], SASH, 0.003), hair_weights)
 for sign in (-1, 1):
-    pts = [Vector((sign * (0.074 + 0.012 * math.sin(i * 0.5)), -0.052 - 0.006 * i, 1.70 - 0.038 * i)) for i in range(8)]
-    part(c.loft("lock", [c.ellipse(p, (0.0075 * (1 - i / 9), 0, 0), (0, 0.013 * (1 - i / 9), 0), 8) for i, p in enumerate(pts)], HAIR), head)
+    # Side locks grow out of the hairline at the temple and swing free below the jaw.
+    pts = c.smooth_path([(sign * 0.050, -0.052, 1.735), (sign * 0.071, -0.058, 1.705), (sign * 0.080, -0.060, 1.660), (sign * 0.079, -0.064, 1.605), (sign * 0.073, -0.074, 1.545), (sign * 0.078, -0.088, 1.480), (sign * 0.072, -0.094, 1.430)], 4)
+    part(c.tube("lock", pts, [(0.0062 * min(1, 0.25 + 4 * t) * (1 - 0.88 * t ** 2.2), 0.0125 * min(1, 0.25 + 4 * t) * (1 - 0.9 * t ** 1.8)) for t in (i / (len(pts) - 1) for i in range(len(pts)))], HAIR, 9), head)
 
 if ELDER:  # moustache and a long beard
     for sign in (-1, 1):
@@ -844,6 +845,7 @@ if PREVIEW:
     rig.animation_data.action = actions["Idle"]
     bpy.context.scene.frame_set(1)
     c.render(os.path.join(PREVIEW, "face.png"), (0.35, -1.1, 1.68), (0, 0, 1.62), (640, 640), 70)
+    c.render(os.path.join(PREVIEW, "face_back.png"), (0.75, 0.85, 1.75), (0, 0, 1.60), (640, 640), 70)
     c.render(os.path.join(PREVIEW, "hand.png"), (1.0, -0.9, 0.95), (0.40, 0, 0.98), (640, 640), 80)
     for obj in [o for o in bpy.context.scene.objects if o.name.startswith("_preview")]:
         bpy.data.objects.remove(obj)
