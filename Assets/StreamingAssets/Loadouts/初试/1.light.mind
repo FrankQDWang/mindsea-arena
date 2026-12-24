@@ -1,0 +1,23 @@
+mindsea/2
+# 按住主键：沿准星直线疾飞，飞行中跟着准星修正
+# 松开：回到右肩旁
+reach dot home aim
+along scale aim reach
+off sub home along
+tight num 6
+steer scale off tight
+speed num 24
+rush scale aim speed
+strike add rush steer
+right cross up aim
+arm num 0.9
+shoulder scale right arm
+spot add home shoulder
+ease num 3
+back scale spot ease
+follow add back pilot
+want select held strike follow
+error sub want vel
+gain num 12
+force scale error gain
+push force
