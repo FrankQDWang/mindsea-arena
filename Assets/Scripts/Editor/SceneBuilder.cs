@@ -142,6 +142,7 @@ namespace Mindsea.Game.Editor
             Model(name, root.transform);
             root.trail = ((GameObject)PrefabUtility.InstantiatePrefab(Effect("SwordTrail"), root.transform)).GetComponent<TrailRenderer>();
             root.trail.widthMultiplier *= trailWidth;
+            PrefabUtility.InstantiatePrefab(Effect("SwordGlow"), root.transform);
             root.gameObject.SetActive(false);
             return root;
         }

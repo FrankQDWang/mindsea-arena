@@ -13,6 +13,7 @@ namespace Mindsea.Game
             trail.startColor = qi;
             trail.endColor = new Color(qi.r, qi.g, qi.b, 0);
             trail.Clear();
+            Effects.Tint(gameObject, qi);
         }
 
         public void Show(Vector3 position, Vector3 velocity, Vector3 pilotVelocity, Vector3 aim)
