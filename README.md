@@ -35,6 +35,10 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 
 场景由 `Assets/Scripts/Editor/SceneBuilder.cs` 生成，要改场景就改这个脚本。
 
+## 声音
+
+音效由 `SoundSource/sounds.py` 合成，改动后重新运行 `python3 SoundSource/sounds.py Assets/Sound`（需要 numpy）。游戏里按 M 静音。
+
 ## 战斗记录
 
 每场打完的对战（训练除外）存成 `~/MindSea/Battles/<时间 我方 对 对手>/`，在配装界面点“战斗记录”可以重放：

@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System.IO;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
@@ -8,7 +9,7 @@ namespace Mindsea.Game
 {
     /// <summary>
     /// Editor only. Saves every frame of a battle as an image at a fixed frame rate, so a battle can be
-    /// filmed without a window. Added by the "Film" editor command.
+    /// filmed without a window. The sound goes to sound.f32 (stereo, 32-bit float) instead of the speakers. Added by the "Film" editor command.
     /// </summary>
     [DefaultExecutionOrder(1000)]
     public sealed class Film : MonoBehaviour
@@ -21,6 +22,7 @@ namespace Mindsea.Game
         Texture2D image;
         Camera lens;
         int saved;
+        FileStream sound;
 
         void Start()
         {
@@ -32,6 +34,9 @@ namespace Mindsea.Game
                 InputSystem.AddDevice<Keyboard>().MakeCurrent();
                 InputSystem.AddDevice<Mouse>().MakeCurrent();
             }
+            Sounds.Muted = false;
+            AudioRenderer.Start();
+            sound = File.Create(Path.Combine(folder, "sound.f32"));
             lens = Camera.main;
             target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
             image = new Texture2D(width, height, TextureFormat.RGB24, false);
@@ -80,7 +85,20 @@ namespace Mindsea.Game
             image.ReadPixels(new Rect(0, 0, width, height), 0, 0);
             RenderTexture.active = null;
             File.WriteAllBytes(Path.Combine(folder, saved.ToString("00000") + ".jpg"), image.EncodeToJPG(92));
-            if (++saved == frames) done?.Invoke();
+            RecordSound();
+            if (++saved < frames) return;
+            sound.Dispose();
+            AudioRenderer.Stop();
+            done?.Invoke();
+        }
+
+        void RecordSound()
+        {
+            using (var samples = new NativeArray<float>(AudioRenderer.GetSampleCountForCaptureFrame() * 2, Allocator.Temp))
+            {
+                AudioRenderer.Render(samples);
+                sound.Write(samples.Reinterpret<byte>(4).ToArray(), 0, samples.Length * 4);
+            }
         }
     }
 }

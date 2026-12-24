@@ -84,7 +84,7 @@ namespace Mindsea.Game
             Navigation none = button.navigation;
             none.mode = Navigation.Mode.None;
             button.navigation = none;
-            button.onClick.AddListener(() => pressed());
+            button.onClick.AddListener(() => { Sounds.Play("Click", 0.5f); pressed(); });
             Text label = Label(back.transform, new Vector2(0.5f, 0.5f), Vector2.zero, size - new Vector2(16, 0), fontSize, TextAnchor.MiddleCenter);
             label.text = text;
             return button;
