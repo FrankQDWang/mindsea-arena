@@ -46,7 +46,7 @@ namespace Mindsea.Art.Editor
             trail.minVertexDistance = 0.08f;
             trail.widthMultiplier = 0.32f;
             trail.widthCurve = new AnimationCurve(new Keyframe(0, 0.6f), new Keyframe(0.15f, 1), new Keyframe(1, 0.25f));
-            trail.sharedMaterial = Additive("SwordTrail", 2.2f);
+            trail.sharedMaterial = Blended("SwordTrail", 2.2f);
             trail.shadowCastingMode = ShadowCastingMode.Off;
             Save(root);
         }
@@ -54,7 +54,7 @@ namespace Mindsea.Art.Editor
         static void Sparks()
         {
             var root = new GameObject("Sparks");
-            Streaks(root, "Fixed Sparks", 28, 50, 3, 11, new Color(1f, 0.85f, 0.5f), 0.8f);
+            Streaks(root, "Fixed Sparks", 28, 50, 3, 11, new Color(1f, 0.7f, 0.36f), 0.8f);
             ParticleSystem flash = Flash(root, "Flash", "Glow", 0.12f, 0.9f, 0.2f, 1f);
             SetColor(flash, Qi);
             Save(root);
@@ -64,11 +64,12 @@ namespace Mindsea.Art.Editor
         static void SpellBody()
         {
             var root = new GameObject("SpellBody");
-            ParticleSystem core = Loop(root, "Core", "Glow", 1, 3.2f, 2.5f);
+            ParticleSystem core = Loop(root, "Core", "Glow", 1, 2.6f, 1.4f);
             Pulse(core, 0.92f, 1.08f);
+            SetColor(Loop(root, "Fixed Heart", "Glow", 1, 1.1f, 1.5f), new Color(0.95f, 1f, 1f));
             for (int i = 0; i < 2; i++)
             {
-                ParticleSystem swirl = Loop(root, "Swirl " + i, null, 1, 1f - 0.22f * i, 1.6f);
+                ParticleSystem swirl = Loop(root, "Swirl " + i, null, 1, 1f - 0.22f * i, 1.5f);
                 var renderer = swirl.GetComponent<ParticleSystemRenderer>();
                 renderer.renderMode = ParticleSystemRenderMode.Mesh;
                 renderer.mesh = ModelMesh("SpellSwirl");
@@ -80,7 +81,7 @@ namespace Mindsea.Art.Editor
                 spin.y = i == 0 ? 5.5f : -7f;
                 spin.z = i == 0 ? 0.4f : 0.9f;
             }
-            ParticleSystem motes = Add(root, "Motes", "Glow", 3);
+            ParticleSystem motes = Add(root, "Motes", "Glow", 1.6f);
             ParticleSystem.MainModule main = motes.main;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.25f, 0.6f);
@@ -99,12 +100,12 @@ namespace Mindsea.Art.Editor
         static void SpellCast()
         {
             var root = new GameObject("SpellCast");
-            ParticleSystem circle = Flash(root, "Circle", "SpellCircle", 0.55f, 2.4f, 0.35f, 1f, true);
+            ParticleSystem circle = Flash(root, "Circle", "SpellCircle", 0.55f, 2.4f, 0.35f, 1.4f, true);
             ParticleSystem.RotationOverLifetimeModule spin = circle.rotationOverLifetime;
             spin.enabled = true;
             spin.z = 2.2f;
             Flash(root, "Flash", "Glow", 0.18f, 1.8f, 0.2f, 1f);
-            ParticleSystem gather = Add(root, "Gather", "Glow", 3);
+            ParticleSystem gather = Add(root, "Gather", "Glow", 1.6f);
             ParticleSystem.MainModule main = gather.main;
             main.loop = false;
             main.startLifetime = 0.35f;
@@ -127,27 +128,33 @@ namespace Mindsea.Art.Editor
             Flash(root, "Wave Flat", "Shockwave", 0.50f, 6.6f, 0.05f, 1f, true).transform.localRotation = Quaternion.Euler(90, 0, 0);
             Flash(root, "Flash", "Glow", 0.16f, 4.5f, 0.5f, 1f);
             Streaks(root, "Shards", 60, 180, 6, 14, Qi, 0);
-            Puffs(root, "Dust", 14, 0.9f, 1.4f, 2.4f, 3.2f);
+            Puffs(root, "Fixed Dust", 14, 0.9f, 1.4f, 2.4f, 3.2f);
             Save(root);
         }
 
         static void TalismanTrigger()
         {
             var root = new GameObject("TalismanTrigger");
-            foreach (bool glow in new[] { false, true })
+            // The glowing ink floats just off both faces, because the caster sees the back of the slip.
+            foreach (string part in new[] { "Fixed Paper", "Ink Front", "Ink Back" })
             {
-                ParticleSystem slip = Add(root, glow ? "Ink" : "Fixed Paper", null, 1);
+                bool glow = part != "Fixed Paper";
+                ParticleSystem slip = Add(root, part, null, 1);
                 var renderer = slip.GetComponent<ParticleSystemRenderer>();
                 renderer.renderMode = ParticleSystemRenderMode.Mesh;
                 renderer.mesh = ModelMesh("Talisman");
                 renderer.alignment = ParticleSystemRenderSpace.Local;
-                renderer.sharedMaterial = glow ? Additive("TalismanInk", 5) : Paper();
+                renderer.sharedMaterial = glow ? Blended("TalismanInk", 2) : Paper();
                 ParticleSystem.MainModule main = slip.main;
                 main.loop = false;
                 main.startLifetime = 0.5f;
                 main.startSpeed = 0;
-                main.startSize = glow ? 2.06f : 2f;
+                main.startSize = 3;
                 Burst(slip, 1);
+                NoShape(slip);
+                // Particles skip the root rotation Unity gives an imported model, so stand the slip up here.
+                slip.transform.localRotation = Quaternion.Euler(-90, 0, 0);
+                if (glow) slip.transform.localPosition = new Vector3(0, 0, part == "Ink Front" ? 0.012f : -0.012f);
                 Grow(slip, new AnimationCurve(new Keyframe(0, 0.4f), new Keyframe(0.15f, 1), new Keyframe(0.7f, 1), new Keyframe(1, 0)));
                 if (!glow) SetColor(slip, Color.white);
             }
@@ -162,8 +169,8 @@ namespace Mindsea.Art.Editor
         {
             var root = new GameObject("Mist");
             ParticleSystem mist = Add(root, "Fixed Clouds", null, 1);
-            mist.GetComponent<ParticleSystemRenderer>().sharedMaterial = Blended("Mist");
-            SetColor(mist, new Color(0.86f, 0.92f, 0.95f, 0.22f));
+            mist.GetComponent<ParticleSystemRenderer>().sharedMaterial = Blended("Mist", 1);
+            SetColor(mist, new Color(0.86f, 0.92f, 0.95f, 0.4f));
             ParticleSystem.MainModule main = mist.main;
             main.prewarm = true;
             main.duration = 30;
@@ -176,11 +183,11 @@ namespace Mindsea.Art.Editor
             emission.rateOverTime = 4;
             ParticleSystem.ShapeModule shape = mist.shape;
             shape.shapeType = ParticleSystemShapeType.Donut;
-            shape.radius = 62;
-            shape.donutRadius = 30;
+            shape.radius = 78;
+            shape.donutRadius = 34;
             shape.scale = new Vector3(1, 1, 0.12f);
             shape.rotation = new Vector3(90, 0, 0);
-            shape.position = new Vector3(0, -12, 0);
+            shape.position = new Vector3(0, -7, 0);
             ParticleSystem.VelocityOverLifetimeModule drift = mist.velocityOverLifetime;
             drift.enabled = true;
             drift.orbitalY = 0.01f;
@@ -203,7 +210,7 @@ namespace Mindsea.Art.Editor
             ParticleSystem.ShapeModule shape = system.shape;
             shape.enabled = true;
             var renderer = system.GetComponent<ParticleSystemRenderer>();
-            renderer.sharedMaterial = Additive(texture ?? "Glow", brightness);
+            renderer.sharedMaterial = Blended(texture ?? "Glow", brightness);
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.maxParticleSize = 5;
             return system;
@@ -226,7 +233,7 @@ namespace Mindsea.Art.Editor
         /// <summary>One particle that grows from `from` to full size and fades. Flat ones face +Z, the rest face the camera.</summary>
         static ParticleSystem Flash(GameObject root, string name, string texture, float seconds, float size, float from, float brightness, bool flat = false)
         {
-            ParticleSystem system = Add(root, name, texture, brightness * 2.5f);
+            ParticleSystem system = Add(root, name, texture, brightness * 1.8f);
             ParticleSystem.MainModule main = system.main;
             main.loop = false;
             main.startLifetime = seconds;
@@ -242,7 +249,7 @@ namespace Mindsea.Art.Editor
 
         static void Streaks(GameObject root, string name, int count, float angle, float slow, float fast, Color color, float gravity)
         {
-            ParticleSystem system = Add(root, name, "Spark", 4);
+            ParticleSystem system = Add(root, name, "Spark", 1.8f);
             SetColor(system, color);
             ParticleSystem.MainModule main = system.main;
             main.loop = false;
@@ -266,7 +273,7 @@ namespace Mindsea.Art.Editor
         static void Puffs(GameObject root, string name, int count, float seconds, float small, float large, float speed)
         {
             ParticleSystem system = Add(root, name, null, 1);
-            system.GetComponent<ParticleSystemRenderer>().sharedMaterial = Blended("Mist");
+            system.GetComponent<ParticleSystemRenderer>().sharedMaterial = Blended("Mist", 1);
             ParticleSystem.MainModule main = system.main;
             main.loop = false;
             main.startLifetime = new ParticleSystem.MinMaxCurve(seconds * 0.6f, seconds);
@@ -278,7 +285,8 @@ namespace Mindsea.Art.Editor
             shape.shapeType = ParticleSystemShapeType.Sphere;
             shape.radius = 0.4f;
             Sheet(system);
-            Fade(system, 0.1f, 0.45f);
+            SetColor(system, new Color(0.8f, 0.86f, 0.88f));
+            Fade(system, 0.1f, 0.4f);
         }
 
         static void SetColor(ParticleSystem system, Color color)
@@ -340,23 +348,14 @@ namespace Mindsea.Art.Editor
             return AssetDatabase.LoadAllAssetsAtPath("Assets/Art/Models/" + name + ".fbx").OfType<Mesh>().First();
         }
 
-        static UnityEngine.Material Additive(string texture, float brightness)
+        /// <summary>Alpha blended rather than additive: the stage is pale, and added light would wash both sides' colours out to white.</summary>
+        static UnityEngine.Material Blended(string texture, float brightness)
         {
-            return Transparent(texture, texture + " x" + brightness, brightness, BlendMode.One, 2);
-        }
-
-        static UnityEngine.Material Blended(string texture)
-        {
-            return Transparent(texture, texture + " Blended", 1, BlendMode.OneMinusSrcAlpha, 0);
-        }
-
-        static UnityEngine.Material Transparent(string texture, string name, float brightness, BlendMode destination, float blend)
-        {
-            UnityEngine.Material material = Unlit(texture, name, brightness);
+            UnityEngine.Material material = Unlit(texture, texture + " x" + brightness, brightness);
             material.SetFloat("_Surface", 1);
-            material.SetFloat("_Blend", blend);
+            material.SetFloat("_Blend", 0);
             material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-            material.SetFloat("_DstBlend", (float)destination);
+            material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
             material.SetFloat("_ZWrite", 0);
             material.SetFloat("_Cull", (float)CullMode.Off);
             material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
@@ -382,7 +381,9 @@ namespace Mindsea.Art.Editor
                 AssetDatabase.CreateAsset(material, path);
             }
             material.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(Root + "Textures/" + texture + ".png"));
-            material.SetColor("_BaseColor", new Color(brightness, brightness, brightness, 1));
+            // Color properties are converted from gamma, so give the gamma value of the linear brightness.
+            float gamma = Mathf.LinearToGammaSpace(brightness);
+            material.SetColor("_BaseColor", new Color(gamma, gamma, gamma, 1));
             EditorUtility.SetDirty(material);
             return material;
         }
