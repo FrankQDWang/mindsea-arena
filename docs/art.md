@@ -15,7 +15,10 @@
 | `Talisman.fbx` | 符纸，宽 9 厘米、高 24 厘米，直立，正面朝 +Z，用 `TalismanPaper` 贴图 |
 | `SpellSwirl.fbx` | 绕灵团的三条灵气带，按半径 1 米制作，使用时缩放到灵团半径 |
 
-以上朝向按导出设置推算，还没有在 Unity 里核对过。
+以上朝向、尺寸、石柱位置和动作循环都已在 Unity 6000.7.1f1 里核对过。两点注意：
+
+- 除 `Cultivator` 外，FBX 的根节点自带 -90° 的 X 旋转。摆放模型时放在一个空物体下面，转动空物体，不要直接覆盖模型自己的旋转。
+- 模型的材质按导入时的渲染管线生成。先设好 URP 再导入；如果材质变成了 `Standard`，再刷新一次资源即可。
 
 ## 特效
 
@@ -30,4 +33,18 @@
 | `TalismanPaper` `TalismanInk` | 符纸，以及触发时单独发光的符文 |
 | `Mist` | 雾气，2 × 2 共四种 |
 
-预制体放在 `Assets/Art/Effects/`，由客户端按碰撞和事件数据触发。等 Unity 编辑器装好后制作。
+预制体放在 `Assets/Art/Effects/`，由 `Assets/Art/Editor/EffectBuilder.cs` 生成。要改效果就改这个脚本，再运行菜单 `MindSea/Rebuild Effects`。客户端按碰撞和事件数据触发：
+
+| 预制体 | 何时用 | 用法 |
+| --- | --- | --- |
+| `SwordTrail` | 飞剑飞行 | 挂在飞剑下，设置 `startColor` 和透明的 `endColor` |
+| `Sparks` | 飞剑碰撞 | +Z 朝撞击法线 |
+| `SpellBody` | 灵团存在期间 | 按半径 1 米制作，缩放到灵团半径，跟随灵团 |
+| `SpellCast` | 凝聚法术 | +Z 朝施法方向 |
+| `SpellBurst` | 灵团炸开 | 按 3 米范围制作 |
+| `TalismanTrigger` | 触发符箓 | +Z 朝推力方向 |
+| `Mist` | 常驻 | 放在舞台原点 |
+
+染色时设置每个粒子系统的 `main.startColor`。名字以 `Fixed` 开头的保持自己的颜色，不要染。除 `SpellBody` 和 `Mist` 外都只播放一次，播完由客户端回收。
+
+![特效在 Unity 里的画面](images/effects-preview.png)
