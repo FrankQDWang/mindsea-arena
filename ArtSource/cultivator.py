@@ -1,6 +1,8 @@
 """Builds the rigged cultivator (修士) with its animations.
 
-Run: Blender --background --python ArtSource/cultivator.py -- <output.fbx> [preview_dir]
+Run: Blender --background --python ArtSource/cultivator.py -- <output.fbx> [preview_dir] [elder]
+"elder" builds the second fighter: white hair, beard, tall crown and a shoulder yoke, on the same bones,
+so both fighters share one set of clips.
 Blender space: Z up, the character faces -Y. Units are metres.
 """
 import math
@@ -15,6 +17,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as c
 
 args = sys.argv[sys.argv.index("--") + 1:]
+ELDER = "elder" in args
+args = [a for a in args if a != "elder"]
 OUTPUT = os.path.abspath(args[0])
 PREVIEW = os.path.abspath(args[1]) if len(args) > 1 else None
 
@@ -24,13 +28,14 @@ INNER = c.material("RobeInner", (0.80, 0.82, 0.78))
 TRIM = c.material("Trim", (0.86, 0.84, 0.76))
 SASH = c.material("Sash", (0.42, 0.10, 0.09))
 SKIN = c.material("Skin", (0.86, 0.64, 0.52), 0.6)
-HAIR = c.material("Hair", (0.025, 0.022, 0.03), 0.45)
+HAIR = c.material("Hair", (0.60, 0.62, 0.65) if ELDER else (0.025, 0.022, 0.03), 0.45)
 GOLD = c.material("Gold", (0.80, 0.58, 0.22), 0.3, 0.9)
 BOOT = c.material("Boot", (0.05, 0.05, 0.06))
 EYE = c.material("Eye", (0.02, 0.015, 0.02), 0.2)
 EYE_WHITE = c.material("EyeWhite", (0.88, 0.87, 0.84), 0.4)
 LIP = c.material("Lip", (0.66, 0.32, 0.29), 0.6)
 JADE = c.material("Jade", (0.30, 0.62, 0.45), 0.25)
+YOKE = c.material("Yoke", (0.075, 0.085, 0.125), 0.7)
 
 SEG = 72
 FRONT = -math.pi / 2
@@ -224,6 +229,46 @@ disc = [[centre + out * d + (across * math.cos(a) + Z_UP * math.sin(a)) * r for 
         for r, d in ((0.012, 0.004), (0.031, 0.004), (0.034, 0.0), (0.031, -0.004), (0.012, -0.004), (0.012, 0.004))]
 part(c.loft("pendant", disc, JADE, False, False), torso_weights)
 part(c.tube("pendant_tassel", [on_robe(hang, z, 0.024) for z in (0.852, 0.835, 0.80, 0.70)], [0.004, 0.009, 0.010, 0.013], SASH, 10, round_end=False), torso_weights)
+
+# Cloud scrolls embroidered above the hem, and a smaller row between them
+def scroll(angle, z, size, flip):
+    """A curling cloud (卷云): one spiral with a tail, laid on the robe."""
+    curve = []
+    for i in range(17):
+        t = i / 16
+        turn_ = 0.4 + 7.2 * t
+        q = size * (1 - 0.82 * t)
+        curve.append((q * math.cos(turn_), q * 0.72 * math.sin(turn_)))
+    curve = [(size * 2.3, -size * 0.55), (size * 1.6, -size * 0.10)] + curve
+    rx = profile_at(z)[0]
+    points = [on_robe(angle + flip * x / rx, z + y, 0.0035) for x, y in curve]
+    normal = robe_normal(angle, z)
+    return c.tube("scroll", points, [(0.0042 * (1 - 0.5 * i / len(points)), 0.0018) for i in range(len(points))], GOLD, 5, normal.cross(Z_UP), False)
+
+
+for k in range(14):
+    angle = FRONT + 0.62 + (2 * math.pi - 1.24) * k / 13
+    part(scroll(angle, 0.292 if k % 2 == 0 else 0.352, 0.036 if k % 2 == 0 else 0.026, 1 if k < 7 else -1), torso_weights)
+
+if ELDER:  # shoulder yoke (云肩) with lobed edges
+    def yoke_ring(t, lift):
+        ring_ = []
+        for i in range(96):
+            a = 2 * math.pi * i / 96
+            side = abs(math.cos(a)) ** 1.6
+            lobe = 0.5 + 0.5 * math.cos(8 * a)
+            drop = (0.150 + 0.050 * lobe) * (1 - side) + (0.052 + 0.010 * lobe) * side
+            z = 1.478 - drop * t
+            p = on_robe(a, z, 0.016 + 0.006 * t + lift)
+            p.x += math.copysign(0.030 * side * t, p.x)
+            ring_.append(p)
+        return ring_
+    yoke = c.loft("yoke", [yoke_ring(t, 0) for t in (0.0, 0.25, 0.5, 0.75, 1.0)], YOKE, False, False)
+    c.modify(yoke, "SOLIDIFY", thickness=0.007, offset=1)
+    part(yoke, torso_weights)
+    for t, lift in ((0.80, 0.0075), (1.0, 0.0045)):
+        edge = yoke_ring(t, lift)
+        part(c.tube("yoke_edge", edge + edge[:1], [0.0042 if t == 1.0 else 0.0022] * 97, GOLD, 6, (0, 0, 1), False), torso_weights)
 
 # Arms, A pose --------------------------------------------------------------
 ARM = {}
@@ -432,8 +477,8 @@ for sign in (-1, 1):
     painted("iris", lambda x: max(low(x), lid_low(x)), lambda x: min(top(x), lid_top(x)), cx - r, cx + r, EYE, 0.0012, sign, 16)
     glint = disc(cx - 0.0022, cz + 0.0026, 0.0015, -1), disc(cx - 0.0022, cz + 0.0026, 0.0015, 1)
     painted("glint", *glint, cx - 0.0037, cx - 0.0007, EYE_WHITE, 0.0018, sign, 6, 2)
-    painted("lash", lambda x: lid_top(x) - 0.0006, lambda x: lid_top(x) + 0.0006 + 0.0020 * eye_t(x) ** 0.6, EYE_IN + 0.0005, EYE_OUT + 0.0030, HAIR, 0.0016, sign, 20, 2)
-    painted("lower_lash", lambda x: lid_low(x) - 0.0005, lambda x: lid_low(x) + 0.0002, EYE_IN + 0.012, EYE_OUT, HAIR, 0.0010, sign, 14, 1)
+    painted("lash", lambda x: lid_top(x) - 0.0006, lambda x: lid_top(x) + 0.0006 + 0.0020 * eye_t(x) ** 0.6, EYE_IN + 0.0005, EYE_OUT + 0.0030, EYE, 0.0016, sign, 20, 2)
+    painted("lower_lash", lambda x: lid_low(x) - 0.0005, lambda x: lid_low(x) + 0.0002, EYE_IN + 0.012, EYE_OUT, EYE, 0.0010, sign, 14, 1)
     brow_t = lambda x: (x - 0.0135) / 0.038
     brow = lambda x: 1.6765 + 0.0085 * brow_t(x) - 0.0045 * brow_t(x) ** 3
     painted("brow", lambda x: brow(x) - 0.0026 * (1 - brow_t(x)) ** 0.6, lambda x: brow(x) + 0.0020 * (1 - brow_t(x) ** 2) ** 0.8 + 0.0002, 0.0135, 0.0515, HAIR, 0.0014, sign, 18, 2)
@@ -468,7 +513,13 @@ def hair_cap():
 
 part(hair_cap(), head)
 part(c.ellipsoid("bun", (0, 0.022, 1.802), (0.036, 0.036, 0.040), HAIR, 20, 12), head)
-part(c.loft("crown", [c.ellipse((0, 0.022, z), (r, 0, 0), (0, r, 0), 20) for z, r in ((1.770, 0.040), (1.782, 0.043), (1.800, 0.041))], GOLD), head)
+if ELDER:  # tall crown with a front plate
+    part(c.loft("crown", [c.ellipse((0, 0.022, z), (r, 0, 0), (0, r, 0), 24) for z, r in ((1.768, 0.043), (1.780, 0.047), (1.835, 0.043), (1.862, 0.034), (1.868, 0.020))], GOLD), head)
+    plate = [(0.0, 1.770), (0.030, 1.775), (0.034, 1.815), (0.018, 1.860), (0.0, 1.905), (-0.018, 1.860), (-0.034, 1.815), (-0.030, 1.775)]
+    part(c.loft("plate", [[Vector((x * q, -0.030 - lift, 1.835 + (z - 1.835) * q)) for x, z in plate] for q, lift in ((1.0, 0.0), (1.0, 0.005), (0.72, 0.009))], GOLD, smooth=False), head)
+    part(c.ellipsoid("crown_gem", (0, -0.040, 1.832), (0.010, 0.006, 0.014), JADE, 12, 8), head)
+else:
+    part(c.loft("crown", [c.ellipse((0, 0.022, z), (r, 0, 0), (0, r, 0), 20) for z, r in ((1.770, 0.040), (1.782, 0.043), (1.800, 0.041))], GOLD), head)
 part(c.loft("pin", [c.ellipse((x, 0.022, 1.792), (0, r, 0), (0, 0, r), 8) for x, r in ((-0.085, 0.0025), (0.07, 0.004), (0.092, 0.006))], GOLD), head)
 
 
@@ -503,6 +554,17 @@ for sign in (-1, 1):  # hair ribbons from the crown
 for sign in (-1, 1):
     pts = [Vector((sign * (0.074 + 0.012 * math.sin(i * 0.5)), -0.052 - 0.006 * i, 1.70 - 0.038 * i)) for i in range(8)]
     part(c.loft("lock", [c.ellipse(p, (0.0075 * (1 - i / 9), 0, 0), (0, 0.013 * (1 - i / 9), 0), 8) for i, p in enumerate(pts)], HAIR), head)
+
+if ELDER:  # moustache and a long beard
+    for sign in (-1, 1):
+        path = c.smooth_path([on_face(sign * 0.003, 1.6125, 0.001), on_face(sign * 0.015, 1.6085, 0.003), on_face(sign * 0.027, 1.597, 0.004), Vector((sign * 0.034, -0.084, 1.570)), Vector((sign * 0.033, -0.092, 1.530))], 4)
+        part(c.tube("moustache", path, [(0.0050 * (1 - 0.85 * i / len(path)), 0.0036 * (1 - 0.8 * i / len(path))) for i in range(len(path))], HAIR, 7), head)
+    for k in range(7):
+        u = (k - 3) / 3
+        end = 1.395 + 0.055 * abs(u) + (0.018 if k % 2 else 0)
+        start = on_face(u * 0.026, 1.572 + 0.012 * u * u, -0.002)
+        path = c.smooth_path([start, Vector((u * 0.031, start.y - 0.012, 1.540)), Vector((u * 0.026, start.y - 0.018, 1.480)), Vector((u * 0.010, start.y - 0.012, end))], 4)
+        part(c.tube("beard", path, [(0.0100 * math.sin(math.pi * (0.32 + 0.66 * i / len(path))), 0.0085 * math.sin(math.pi * (0.32 + 0.66 * i / len(path)))) for i in range(len(path))], HAIR, 8), head)
 
 # Rig ---------------------------------------------------------------------
 arm_data = bpy.data.armatures.new("CultivatorRig")
@@ -779,6 +841,8 @@ if PREVIEW:
                 rig.animation_data.action = actions[name]
                 bpy.context.scene.frame_set(frame)
                 c.render(os.path.join(PREVIEW, "%s_%02d_%s.png" % (name, frame, view)), camera, (0, 0, 0.92), (360, 460), 60)
+    rig.animation_data.action = actions["Idle"]
+    bpy.context.scene.frame_set(1)
     c.render(os.path.join(PREVIEW, "face.png"), (0.35, -1.1, 1.68), (0, 0, 1.62), (640, 640), 70)
     c.render(os.path.join(PREVIEW, "hand.png"), (1.0, -0.9, 0.95), (0.40, 0, 0.98), (640, 640), 80)
     for obj in [o for o in bpy.context.scene.objects if o.name.startswith("_preview")]:
@@ -786,4 +850,4 @@ if PREVIEW:
     rig.animation_data.action = actions["Idle"]
     bpy.context.scene.frame_set(1)
 
-c.export_fbx(OUTPUT, [rig, body], animations=True)
+c.export_fbx(OUTPUT, [rig, body], animations=not ELDER)  # the elder plays the clips of the first fighter
