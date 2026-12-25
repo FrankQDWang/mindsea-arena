@@ -387,7 +387,7 @@ for side in "lr":
 
 
 # Hair: strips of painted strands -------------------------------------------
-def strip(name, points, widths, normals, mat=HAIR, shade=1.0):
+def strip(name, points, widths, normals, mat=HAIR, shade=1.0, combed=False):
     rows, uvs = [], []
     last = len(points) - 1
     column = rng.randrange(4) / 4
@@ -399,7 +399,8 @@ def strip(name, points, widths, normals, mat=HAIR, shade=1.0):
         up = side.cross(ahead).normalized()
         w = widths(i / last)
         rows.append([q - side * w - up * w * 0.25, q + up * w * 0.12, q + side * w - up * w * 0.25])
-        uvs.append([(column + x, 1 - i / last) for x in (0.005, 0.125, 0.245)])
+        v = 0.10 + 0.80 * (i / last) ** 0.55 if combed else 1 - i / last      # combed hair begins with its fine ends, so no line shows on the forehead
+        uvs.append([(column + x, v) for x in (0.005, 0.125, 0.245)])
     obj = k.sheet(name, rows, uvs, mat)
     obj.data.color_attributes["Col"].data.foreach_set("color", [x for _ in range(len(obj.data.vertices)) for x in (shade, 1, 0, 1)])
     return obj
@@ -418,7 +419,9 @@ def on_skull(q, lift):
     return (hit[0] if hit[0] else q) + d * lift, d
 
 
-cap = body.shell("cap", lambda p, i: 0.0035, HAIR, lambda p, f: sum("scalp" in body.marks[i] for i in f) >= 3, cuts=0)
+edge = [i for i in scalp if any("scalp" not in body.marks[j] for f in shown if i in f for j in f)]
+inner = set(scalp) - set(edge)       # the rim itself is only painted on the skin
+cap = body.shell("cap", lambda p, i: 0.0035, HAIR, lambda p, f: all(i in inner for i in f), cuts=0)
 layer = cap.data.uv_layers.active.data
 for i in range(len(layer)):
     q = cap.data.vertices[cap.data.loops[i].vertex_index].co - skull
@@ -426,14 +429,13 @@ for i in range(len(layer)):
 cap.data.color_attributes["Col"].data.foreach_set("color", [x for _ in range(len(cap.data.vertices)) for x in (0.55, 1, 0, 1)])
 part(cap, HEAD)
 
-edge = [i for i in scalp if any("scalp" not in body.marks[j] for f in shown if i in f for j in f)]
 roots = sorted(edge, key=lambda i: math.atan2(body.points[i].x, body.points[i].y))
 picked = []
-for ring, count in ((0.0, 230), (0.10, 120), (0.50, 50)):
+for ring, count in ((0.0, 420), (0.10, 150), (0.50, 50)):
     for n in range(count):
         q = body.points[roots[int(n * len(roots) / count)]]
         # No straight edge: some hairs begin a little further in.
-        picked.append((q.lerp(TIE, ring + (rng.uniform(0, 0.07) if ring else rng.uniform(-0.035, 0.03))), ring))
+        picked.append((q.lerp(TIE, ring + (rng.uniform(0, 0.07) if ring else rng.uniform(-0.05, 0.06))), ring))
 for q, ring in picked:
     if ELDER and ring == 0 and q.y > skull.y + 0.02 and rng.random() < 0.5:
         continue
@@ -444,8 +446,8 @@ for q, ring in picked:
         spot, d = on_skull(at, 0.0030 + 0.007 * math.sin(math.pi * min(1, t * 1.1)) + ring * 0.005 + rng.uniform(0, 0.0025))
         points.append(spot.lerp(TIE, t ** 5))
         normals.append(d)
-    points[0] -= normals[0] * 0.006
-    part(strip("comb", points, lambda t: 0.0085 * (0.22 + 0.78 * lerp01(t, 0, 0.16)) * (1 - 0.40 * t), normals, shade=rng.uniform(0.6, 1.0)), HEAD)
+    points[0] -= normals[0] * 0.004
+    part(strip("comb", points, lambda t: 0.0082 * (1 - 0.35 * t), normals, shade=rng.uniform(0.75, 1.0), combed=True), HEAD)
 
 HAIR_BONES = [TIE + Vector((0, 0.02, 0.0)), Vector((0, skull.y + 0.17, CROWN_Z - 0.24)), Vector((0, skull.y + 0.185, CROWN_Z - 0.46)), Vector((0, skull.y + 0.17, CROWN_Z - 0.70))]
 
@@ -484,7 +486,7 @@ for obj in bun:
     part(obj, HEAD)
 for sign in (-1, 1):            # locks that have come loose: two long ones frame the face, thin ones hang before the ears
     for n in range(4 if not ELDER else 3):
-        q, d = on_skull(skull + Vector((sign * (0.034 + 0.004 * n), -0.080 + 0.004 * n, 0.060 - 0.004 * n)), 0.003)
+        q, d = on_skull(skull + Vector((sign * (0.034 + 0.004 * n), -0.058 + 0.004 * n, 0.072 - 0.004 * n)), 0.001)
         end = rng.uniform(0.25, 0.33) if not ELDER else rng.uniform(0.18, 0.26)
         points = [q + Vector((sign * (0.048 * math.sin(min(1, t * 2.6) * math.pi / 2) - 0.020 * t * t + 0.004 * math.sin(t * 7 + n)), -0.020 * math.sin(t * 3.0) + 0.012 * t, -end * t ** 1.25 + 0.010 * math.sin(min(1, t * 3) * math.pi))) for t in (i / 15 for i in range(16))]
         part(strip("lock", points, lambda t: 0.0062 * (0.55 + 0.7 * math.sin(math.pi * min(1, t * 1.2 + 0.1))) * (1 - 0.65 * t ** 3), (d + Vector((sign * 0.7, -0.6, 0))).normalized(), shade=rng.uniform(0.8, 1)), HEAD)
