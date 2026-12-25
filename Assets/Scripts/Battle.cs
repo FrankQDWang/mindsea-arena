@@ -519,6 +519,8 @@ namespace Mindsea.Game
             if (body.Velocity.Length() > 1) spells[side].transform.rotation = Quaternion.LookRotation(body.Velocity.ToUnity());
         }
 
+        const float FallSeconds = 1.3f;
+
         void Finish()
         {
             over = true;
@@ -539,7 +541,16 @@ namespace Mindsea.Game
             }
             BattleReport report = record?.Report ?? replayed;
             hud.Message(title, how);
-            if (Drill != null) ExplainDrill(winner == 0);
+            StartCoroutine(OpenResult(report, winner == 0, a <= 0 || b <= 0));
+        }
+
+        // The page with the result would cover the beaten pilot, so the fall is shown first.
+        System.Collections.IEnumerator OpenResult(BattleReport report, bool won, bool fell)
+        {
+            Arena fought = World;
+            if (fell) yield return new WaitForSeconds(FallSeconds);
+            if (World != fought) yield break;
+            if (Drill != null) ExplainDrill(won);
             else hud.Result(report, replay != null);
         }
 
