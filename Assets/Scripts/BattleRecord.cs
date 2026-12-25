@@ -64,7 +64,7 @@ namespace Mindsea.Game
         readonly StringBuilder trace = new StringBuilder();
         readonly StringBuilder events = new StringBuilder("t,side,event,what,amount,left\n");
         readonly InputFrame[] pressed = new InputFrame[2];
-        int holder = -1, saturated;
+        int holder = -1, jammed, saturated;
         readonly float[] life = new float[2], last, near;
         readonly int weaponEnd;
         double apart;
@@ -188,6 +188,8 @@ namespace Mindsea.Game
             }
             if (world.SaturatedTicks != saturated) Note(world, 0, "physics,saturated");
             saturated = world.SaturatedTicks;
+            if (world.JammedTicks != jammed) Note(world, 0, "physics,jammed");
+            jammed = world.JammedTicks;
             for (int k = 2; k < weaponEnd; k++) if (world.B[k] != null) Follow(world, k);
             for (int side = 0; side < 2; side++)
             {

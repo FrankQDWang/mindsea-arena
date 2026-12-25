@@ -109,7 +109,7 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 | `talisman` | 哪张符触发，`left` 是剩余次数 |
 | `hurt` | 被谁的哪件东西打伤，`amount` 是伤害，`left` 是剩余生命 |
 | `vein` | 开始或不再独占灵脉 |
-| `physics` | 这一步的碰撞太密，物理没有算完，分析时小心 |
+| `physics` | `jammed`：有东西被夹在中间，引擎直接了结了这次接触。`saturated`：这一步没有算完，不应该出现，请告诉 mindsea-core |
 
 分析时以 `trace.csv` 为准。游戏外用 .NET 重新计算 `inputs.csv` 会因浮点舍入不同而逐渐偏离，实测 31 秒后双方位置和血量已经对不上。
 
