@@ -99,6 +99,24 @@ namespace Mindsea.Game
             film.done = () => quit(0);
         }
 
+        int near, hidden, turned;
+        float yaw;
+
+        // Counts the pictures of a played fight in which the person's own pilot stands before the foe, and those
+        // in which the view turns too fast to follow. Only while the two are close.
+        void Look()
+        {
+            if (!play || battle.Over || battle.World.Tick == 0) return;
+            float was = yaw;
+            yaw = lens.transform.eulerAngles.y;
+            Vector3 mine = lens.transform.InverseTransformPoint(battle.World.B[0].P.ToUnity()), theirs = lens.transform.InverseTransformPoint(battle.World.B[1].P.ToUnity());
+            if ((mine - theirs).magnitude > 4) return;
+            near++;
+            if (Mathf.Abs(Mathf.DeltaAngle(was, yaw)) * 30 > 180) turned++;
+            float across = Mathf.Abs(mine.x / mine.z - theirs.x / theirs.z), up = Mathf.Abs(mine.y / mine.z - theirs.y / theirs.z);
+            if (theirs.z < 0.3f || across < 0.4f / mine.z + 0.15f / theirs.z && up < 0.9f / mine.z) hidden++;
+        }
+
         static bool Given(string name) => Array.IndexOf(Environment.GetCommandLineArgs(), name) >= 0;
 
         public static string Argument(string name, string fallback)
@@ -232,12 +250,14 @@ namespace Mindsea.Game
             RenderTexture.active = target;
             image.ReadPixels(new Rect(0, 0, width, height), 0, 0);
             RenderTexture.active = null;
+            Look();
             drawn.Add(Mathf.Max(0, (float)(2 * whole - drawing.Elapsed.TotalMilliseconds)));
             File.WriteAllBytes(Path.Combine(folder, saved.ToString("00000") + ".jpg"), image.EncodeToJPG(92));
             RecordSound();
             if (++saved < frames) return;
             string slowest = string.Join(", ", Enumerable.Range(0, frames).OrderByDescending(i => drawn[i]).Take(8).Select(i => $"{i}: {drawn[i]:0}"));
             drawn.Sort();
+            if (near > 0) Debug.Log($"Close: {near} pictures nearer than 4 m, foe hidden in {100 * hidden / near}%, view turning faster than half a round a second in {100 * turned / near}%");
             Debug.Log($"Film: {frames} pictures of {width} x {height}, each drawn in {drawn[frames / 2]:0.0} ms (median), {drawn[frames * 99 / 100]:0.0} ms (99 in 100). Slowest, by number: {slowest}");
             sound.Dispose();
             AudioRenderer.Stop();

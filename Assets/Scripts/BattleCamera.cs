@@ -19,6 +19,7 @@ namespace Mindsea.Game
         // Places beside the pilot, in metres to the right. The view slides to another one before a pillar gets in the way.
         static readonly float[] Sides = { 0.9f, -0.9f, 2.2f, -2.2f };
         const float Early = 0.9f, Tight = 0.3f;         // free space around a pillar: to start sliding, and to stay out of it
+        const float Loose = 8, Touching = 3;            // metres between the two where the view begins and ends to step aside
         const float SlideTime = 0.22f, StayTime = 1;    // seconds
 
         public float Yaw { get; private set; }
@@ -35,6 +36,7 @@ namespace Mindsea.Game
         Vector2 lead;
         float side = Sides[0], sideGoal = Sides[0], sideSpeed, sideKept;
         float reach = 1;
+        float close;        // 0 to 1: the two are at arm's length, where the pilot would hide the opponent
 
         public Ray CenterRay => new Ray(transform.position, transform.forward);
 
@@ -81,6 +83,7 @@ namespace Mindsea.Game
             side = sideGoal = Sides[0];
             sideSpeed = sideKept = 0;
             reach = 1;
+            close = 0;
         }
 
         /// <summary>
@@ -91,6 +94,7 @@ namespace Mindsea.Game
         {
             Vector2 mouse = Mouse.current != null && MouseCaptured
                 ? Mouse.current.delta.ReadValue() * sensitivity : Vector2.zero;
+            close = Mathf.Lerp(close, Locked ? Mathf.InverseLerp(Loose, Touching, (foe - pilot).magnitude) : 0, 1 - Mathf.Exp(-4 * Time.deltaTime));
             if (Locked)
             {
                 lead = (lead + mouse) * Mathf.Exp(-leadReturn * Time.deltaTime);
@@ -119,7 +123,8 @@ namespace Mindsea.Game
             MakeWay(new Vector2(steadyPosition.x, steadyPosition.z).magnitude > 11.5f);     // pillars stand at 17 m
         }
 
-        Vector3 Shoulder(float right) => new Vector3(right, shoulder.y, shoulder.z);
+        // Up close the view steps aside, up and back, so that the opponent can be seen past the pilot.
+        Vector3 Shoulder(float right) => new Vector3(right * (1 + 0.9f * close), shoulder.y + 0.6f * close, shoulder.z - 0.9f * close);
 
         // Keeps the side it has while that is free, then takes the nearest free one. It goes back to the usual side after a while.
         void ChooseSide(Vector3 pilot, Quaternion rotation, Pillar[] pillars)
