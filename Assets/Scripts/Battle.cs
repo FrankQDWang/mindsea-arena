@@ -255,7 +255,7 @@ namespace Mindsea.Game
         {
             int k = 2 * input[0].Focus;
             Body blade = k < 2 + 2 * World.WeaponSlots ? World.B[k] : null, pilot = World.B[0];
-            bool stays = input[0].Held && !input[0].Alt && blade != null && World.Qi[0] < 0.6f * World.Laws.Qi
+            bool stays = input[0].Held && !input[0].Alt && blade != null && World.Qi[0] < 0.46f * World.Laws.Qi
                 && (blade.P - pilot.P).Length() < 2.6f && (blade.Velocity - pilot.Velocity).Length() < 5;
             heldBack = stays ? heldBack + Arena.Dt : 0;
             hud.Dry(heldBack > 0.25f);

@@ -1,35 +1,35 @@
 mindsea/2
-# 轻剑：追着对手预判出剑
-# 左键：按住就追着对手出剑，灵力低了先收
-# 松开：停在头顶等着
-# 右键：收剑挡在准星方向
-speed num 26
+# 绕着对手转圈，找到空隙就从侧面切进去
+# 左键：绕到侧面出剑
+# 松开：收回身边
+toward unit foe
 range len foe
-eta ratio range speed
-ahead scale drift eta
-lead add foe ahead
-line unit lead
-strike scale line speed
-above num 1.5
-over scale up above
-front scale aim above
-post select alt front over
-spot add home post
-ease num 3
-back scale spot ease
-follow add back pilot
-low num 0.3
+ring num 4.07
+swirl cross up toward
+gap minus range ring
+pull scale toward gap
+orbit add swirl pull
+glide scale orbit ring
+hover add glide drift
+# 在圈外、灵力够，就切进去，碰到为止
+far lt ring range
+low num 0.09
+rich lt low qi
+ready both far rich
+armed both ready held
+touch num 0.69
 mark len r0
-need plus low mark
-resting lt qi need
-lift scale up low
-flag select resting lift zero
+still lt touch mark
+go either armed still
+flag select go foe zero
 save0 flag
-idle not held
-calm either idle alt
-halt either resting calm
-want select halt follow strike
+speed num 25.38
+rush scale toward speed
+cut add rush drift
+fly select go cut hover
+back scale home ring
+want select held fly back
 error sub want vel
-gain num 14
+gain num 18.54
 force scale error gain
 push force
