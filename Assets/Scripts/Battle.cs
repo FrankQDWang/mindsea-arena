@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 namespace Mindsea.Game
@@ -59,7 +60,7 @@ namespace Mindsea.Game
         float lastHit, roundDamage, sinceHit;
         bool over, paused;
         int veinHolder, veinWarned;
-        float veinSounded;
+        float veinSounded, heldBack;
 
         void Start()
         {
@@ -121,7 +122,7 @@ namespace Mindsea.Game
         {
             hud.Message("", "");
             bool started = World.Tick > 0;
-            hud.Guide(started ? "暂停" : "这一场你带的招式：" + loadouts[0].Name, Shown.builds[0], (started ? "点击鼠标继续" : "点击鼠标开打") + "    Tab 换配置");
+            hud.Guide(started ? "暂停" : "这一场你带的招式：" + loadouts[0].Name, Shown.builds[0], started ? "点击空白处继续" : "点击空白处开打");
         }
 
         void Restart()
@@ -217,7 +218,7 @@ namespace Mindsea.Game
             Draw(over ? 1 : pending / Arena.Dt);
         }
 
-        void Again()
+        public void Again()
         {
             if (replay != null) Replay(replay, replayed);
             else Enter(false);
@@ -230,7 +231,7 @@ namespace Mindsea.Game
             if (Playing && !over)
             {
                 if (view.MouseCaptured && keys.escapeKey.wasPressedThisFrame) view.MouseCaptured = false;
-                else if (!view.MouseCaptured && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) view.MouseCaptured = true;
+                else if (!view.MouseCaptured && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && !OverButton) view.MouseCaptured = true;
                 if (paused == view.MouseCaptured)       // leaving the window lets go of the mouse too
                 {
                     paused = !paused;
@@ -244,7 +245,20 @@ namespace Mindsea.Game
             }
             if (keys.qKey.wasPressedThisFrame) view.Locked = !view.Locked;
             if (keys.rKey.wasPressedThisFrame) Again();
-            if (keys.tabKey.wasPressedThisFrame) Choose();
+            if (keys.tabKey.wasPressedThisFrame || !Playing && keys.escapeKey.wasPressedThisFrame) Choose();
+        }
+
+        static bool OverButton => EventSystem.current && EventSystem.current.IsPointerOverGameObject();
+
+        // Strikes that stay with the pilot because the qi ran low look like a key that does not work, so say it.
+        void WatchQi()
+        {
+            int k = 2 * input[0].Focus;
+            Body blade = k < 2 + 2 * World.WeaponSlots ? World.B[k] : null, pilot = World.B[0];
+            bool stays = input[0].Held && !input[0].Alt && blade != null && World.Qi[0] < 0.6f * World.Laws.Qi
+                && (blade.P - pilot.P).Length() < 2.6f && (blade.Velocity - pilot.Velocity).Length() < 5;
+            heldBack = stays ? heldBack + Arena.Dt : 0;
+            hud.Dry(heldBack > 0.25f);
         }
 
         void Advance()
@@ -278,6 +292,7 @@ namespace Mindsea.Game
             for (int i = 0; i < World.ImpactCount; i++) Sound(World.Impacts[i]);
             for (int i = 0; i < World.EventCount; i++) Show(World.Events[i]);
             HearVein();
+            if (Playing) WatchQi();
             if (Shown.Training) Train(hurt);
             else if (World.Finished) Finish();
         }

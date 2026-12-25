@@ -55,10 +55,13 @@ namespace Mindsea.Game.Editor
             Debug.Log("Arena scene rebuilt");
         }
 
+        /// <summary>To Builds/MindSea.app, or to the path after -out, for when that game is still open.</summary>
         public static void BuildMac()
         {
             Build();
-            var report = BuildPipeline.BuildPlayer(new[] { ScenePath }, "Builds/MindSea.app", BuildTarget.StandaloneOSX, BuildOptions.None);
+            string[] args = System.Environment.GetCommandLineArgs();
+            int given = System.Array.IndexOf(args, "-out");
+            var report = BuildPipeline.BuildPlayer(new[] { ScenePath }, given < 0 ? "Builds/MindSea.app" : args[given + 1], BuildTarget.StandaloneOSX, BuildOptions.None);
             if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(1);
         }
 

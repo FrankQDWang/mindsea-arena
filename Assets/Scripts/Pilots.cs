@@ -59,8 +59,28 @@ namespace Mindsea.Game
     public sealed class PlayerControl : IPilotControl
     {
         const float FreeAimDistance = 30, AimAssistRadius = 1.5f;
+        const float TapStrike = 0.8f, TapCast = 0.1f;     // seconds that a short tap counts for
         readonly BattleCamera view;
+        readonly Press strike = new Press(), change = new Press(), cast = new Press();
+        bool armed;     // false until the click that started or resumed the fight is let go
         public int Focus = 1;
+
+        /// <summary>
+        /// A key that is on while it is down, and for a set time after a tap. A tap on a trackpad can go down
+        /// and up within one frame, and a sword that is called back at once hits nobody.
+        /// </summary>
+        sealed class Press
+        {
+            float left;
+            bool down;
+            public bool On => down || left > 0;
+            public void Poll(bool began, bool isDown, float tap)
+            {
+                left = began ? tap : left - Time.deltaTime;
+                down = isDown;
+            }
+            public void Clear() { left = 0; down = false; }
+        }
 
         public PlayerControl(BattleCamera view) { this.view = view; }
 
@@ -68,7 +88,23 @@ namespace Mindsea.Game
         public void Poll(int weaponCount)
         {
             Keyboard keys = Keyboard.current;
-            if (keys == null) return;
+            Mouse mouse = Mouse.current;
+            if (keys == null || mouse == null || !view.MouseCaptured)
+            {
+                strike.Clear();
+                change.Clear();
+                cast.Clear();
+                armed = false;
+                return;
+            }
+            bool left = armed && mouse.leftButton.wasPressedThisFrame || keys.jKey.wasPressedThisFrame, right = armed && mouse.rightButton.wasPressedThisFrame || keys.kKey.wasPressedThisFrame;
+            // The newer of two taps counts.
+            if (right) strike.Clear();
+            if (left) change.Clear();
+            strike.Poll(left, armed && mouse.leftButton.isPressed || keys.jKey.isPressed, TapStrike);
+            change.Poll(right, armed && mouse.rightButton.isPressed || keys.kKey.isPressed, TapStrike);
+            cast.Poll(keys.eKey.wasPressedThisFrame, keys.eKey.isPressed, TapCast);
+            armed |= !mouse.leftButton.isPressed && !mouse.rightButton.isPressed;
             if (keys.digit1Key.wasPressedThisFrame) Focus = 1;
             if (keys.digit2Key.wasPressedThisFrame && weaponCount > 1) Focus = 2;
         }
@@ -76,18 +112,17 @@ namespace Mindsea.Game
         public InputFrame Read(Arena world, int side)
         {
             Keyboard keys = Keyboard.current;
-            Mouse mouse = Mouse.current;
             Vector3 pilot = world.B[side].P.ToUnity();
             var frame = new InputFrame { Aim = AimFrom(pilot, world.B[1 - side].P.ToUnity()).ToCore(), Focus = Focus };
-            if (keys == null || mouse == null || !view.MouseCaptured) return frame;
+            if (keys == null || !view.MouseCaptured) return frame;
 
             Quaternion heading = Quaternion.Euler(0, view.Yaw, 0);
             Vector3 stick = heading * new Vector3(Axis(keys.dKey.isPressed, keys.aKey.isPressed), 0, Axis(keys.wKey.isPressed, keys.sKey.isPressed));
             stick.y = Axis(keys.spaceKey.isPressed, keys.leftShiftKey.isPressed);
             frame.Move = Vector3.ClampMagnitude(stick, 1).ToCore();
-            frame.Held = mouse.leftButton.isPressed;
-            frame.Alt = mouse.rightButton.isPressed;
-            frame.Cast = keys.eKey.isPressed;
+            frame.Held = strike.On;
+            frame.Alt = change.On;
+            frame.Cast = cast.On;
             return frame;
         }
 

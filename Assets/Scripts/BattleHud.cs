@@ -20,6 +20,9 @@ namespace Mindsea.Game
         GameObject crosshair, result;
         readonly Text[] accounts = new Text[2];
         KeyGuide guide;
+        Battle battle;
+        Text again;
+        GameObject dryBack;
         bool personal;      // the person plays side 0
         Text keys;
         Image keysBack;
@@ -28,6 +31,7 @@ namespace Mindsea.Game
         void Awake()
         {
             Ui.Canvas(gameObject, 0);
+            Ui.TakeClicks(gameObject);
             for (int side = 0; side < 2; side++)
             {
                 var corner = new Vector2(side, 1);
@@ -54,18 +58,28 @@ namespace Mindsea.Game
             title = Label(new Vector2(0.5f, 0.5f), new Vector2(0, 90), new Vector2(1400, 130), 92, TextAnchor.MiddleCenter);
             subtitle = Label(new Vector2(0.5f, 0.5f), new Vector2(0, 0), new Vector2(1400, 90), 28, TextAnchor.MiddleCenter);
             help = Label(new Vector2(0.5f, 0), new Vector2(0, 28), new Vector2(1700, 40), 22, TextAnchor.MiddleCenter);
-            result = Ui.Box(transform, new Vector2(0.5f, 0.5f), new Vector2(0, -110), new Vector2(1120, 330), Ui.Ink).gameObject;
+            result = Ui.Box(transform, new Vector2(0.5f, 0.5f), new Vector2(0, -140), new Vector2(1120, 390), Ui.Ink).gameObject;
             for (int side = 0; side < 2; side++)
                 accounts[side] = Ui.Label(result.transform, new Vector2(side, 1), new Vector2(side == 0 ? 36 : -36, -24), new Vector2(510, 250), 23, TextAnchor.UpperLeft);
-            resultHelp = Ui.Label(result.transform, new Vector2(0.5f, 0), new Vector2(0, 14), new Vector2(1080, 34), 22, TextAnchor.MiddleCenter);
+            resultHelp = Ui.Label(result.transform, new Vector2(0.5f, 0), new Vector2(0, 80), new Vector2(1080, 34), 20, TextAnchor.MiddleCenter);
+            resultHelp.color = Ui.Faint;
+            again = Ui.Button(result.transform, new Vector2(0.5f, 0), new Vector2(-240, 20), new Vector2(220, 50), "", 23, () => battle.Again()).GetComponentInChildren<Text>();
+            Ui.Button(result.transform, new Vector2(0.5f, 0), new Vector2(0, 20), new Vector2(220, 50), "换配置", 23, () => battle.Choose());
+            Ui.Button(result.transform, new Vector2(0.5f, 0), new Vector2(240, 20), new Vector2(220, 50), "退出游戏", 23, Application.Quit);
+            dryBack = Ui.Box(transform, new Vector2(0.5f, 0), new Vector2(0, 122), new Vector2(420, 46), new Color(0.05f, 0.07f, 0.09f, 0.75f)).gameObject;
+            Text dry = Ui.Label(dryBack.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(400, 40), 26, TextAnchor.MiddleCenter);
+            dry.text = "灵力不够，剑先收着回气";
+            dry.color = Ui.Warning;
             keysBack = Ui.Box(transform, new Vector2(0.5f, 0), new Vector2(0, 66), new Vector2(100, 46), new Color(0.05f, 0.07f, 0.09f, 0.55f));
             keys = Ui.Label(keysBack.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1800, 44), 26, TextAnchor.MiddleCenter);
-            guide = new KeyGuide(transform);
+            guide = new KeyGuide(transform, () => battle.Choose());
             crosshair = Ui.Box(transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(6, 6), new Color(1, 1, 1, 0.85f)).gameObject;
         }
 
         public void Begin(Battle battle)
         {
+            this.battle = battle;
+            Dry(false);
             names[0].text = battle.NameOf(0);
             names[1].text = battle.NameOf(1);
             title.text = subtitle.text = "";
@@ -77,9 +91,9 @@ namespace Mindsea.Game
             training.text = "";
             result.SetActive(false);
             help.text = !battle.Shown.playing
-                ? "观战中    Tab 换配置    R 重来    M 静音"
+                ? "观战中    Esc 或 Tab 换配置    R 重来    M 静音"
                 : "WASD 移动    空格 上升    Shift 下降" + (battle.Shown.builds[0][3] != null ? "    E 施法" : "") + (battle.Shown.builds[0][1] != null && battle.Shown.builds[0][0] != null ? "    1 / 2 换兵器" : "")
-                    + "    Q 锁定 / 自由视角    Esc 暂停，看招式说明    Tab 换配置    R 重来    M 静音";
+                    + "    J / K 代替左右键    Q 锁定 / 自由视角    Esc 暂停、看说明、退出    Tab 换配置    R 重来    M 静音";
             keysBack.enabled = false;
             keys.text = "";
             focusShown = 0;
@@ -150,6 +164,9 @@ namespace Mindsea.Game
             veinPointer.text = arrow + " 灵脉 " + Mathf.Max(0, (world.B[0].P - world.Laws.Vein).Length() - world.Laws.VeinRadius).ToString("0") + " 米";
         }
 
+        /// <summary>Says why a strike does not go out.</summary>
+        public void Dry(bool waits) => dryBack.SetActive(waits);
+
         /// <summary>Says what the keys do with the weapon that is selected.</summary>
         public void Focus(Build build, int focus)
         {
@@ -175,7 +192,9 @@ namespace Mindsea.Game
             title.rectTransform.anchoredPosition = new Vector2(0, 176);
             subtitle.rectTransform.anchoredPosition = new Vector2(0, 92);
             for (int side = 0; side < 2; side++) accounts[side].text = Account(report.Sides[side]);
-            resultHelp.text = (replay ? "R 再看一遍" : "R 再来一场") + "    Tab 换配置" + (replay ? "" : "    这一场已存档，可以重放，也可以让 Agent 拿去分析");
+            again.text = replay ? "再看一遍" : "再来一场";
+            resultHelp.text = replay ? "" : "这一场已存档，可以重放，也可以让 Agent 拿去分析";
+            Dry(false);
         }
 
         static string Account(SideReport side)

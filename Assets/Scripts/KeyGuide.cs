@@ -27,13 +27,15 @@ namespace Mindsea.Game
         readonly RectTransform rows;
         readonly Text title, footer;
 
-        public KeyGuide(Transform parent)
+        public KeyGuide(Transform parent, System.Action leave)
         {
             Image back = Ui.Box(parent, new Vector2(0.5f, 0.5f), new Vector2(0, -10), new Vector2(Width, 640), new Color(Ui.Ink.r, Ui.Ink.g, Ui.Ink.b, 0.93f));
             panel = back.gameObject;
             title = Ui.Label(back.transform, new Vector2(0, 1), new Vector2(40, -20), new Vector2(Width - 80, 56), 34, TextAnchor.MiddleLeft);
             rows = Ui.Place<RectTransform>(back.transform, new Vector2(0, 1), new Vector2(40, -92), new Vector2(Width - 80, 10));
-            footer = Ui.Label(back.transform, new Vector2(0.5f, 0), new Vector2(0, 22), new Vector2(Width - 80, 72), 24, TextAnchor.LowerCenter);
+            footer = Ui.Label(back.transform, new Vector2(0.5f, 0), new Vector2(0, 22), new Vector2(Width - 80, 108), 23, TextAnchor.LowerCenter);
+            Ui.Button(back.transform, Vector2.one, new Vector2(-32, -24), new Vector2(140, 46), "退出游戏", 22, Application.Quit);
+            Ui.Button(back.transform, Vector2.one, new Vector2(-184, -24), new Vector2(140, 46), "换配置", 22, leave);
             panel.SetActive(false);
         }
 
@@ -66,8 +68,8 @@ namespace Mindsea.Game
                 Key(0, at, 2 * Column, "符", "自动触发：" + (talisman.Keys.TryGetValue(Auto, out string when) ? when : talisman.Note));
                 at -= Row;
             }
-            footer.text = (weapons.Length > 1 ? "一次指挥一把兵器，没选中的那把照“松开”行动\n" : "") + next;
-            ((RectTransform)panel.transform).sizeDelta = new Vector2(Width, 92 - at + 100);
+            footer.text = "用触控板：点一下就出一剑，按住就一直出；右键是双指点按。也可以用键盘 J 代替左键，K 代替右键\n" + (weapons.Length > 1 ? "一次指挥一把兵器，没选中的那把照“松开”行动\n" : "") + next;
+            ((RectTransform)panel.transform).sizeDelta = new Vector2(Width, 92 - at + 134);
         }
 
         /// <summary>The keys of the weapon in hand on one line, for the edge of the screen.</summary>

@@ -163,7 +163,8 @@ namespace Mindsea.Game
             Choice(bar, 140, -16, Feel.Names, () => match.feel, i => match.feel = i);
             start = Ui.Button(bar, Bottom, new Vector2(0, 50), new Vector2(592, 78), "开始", 34, () => battle.Begin());
             start.image.color = Ui.Chosen;
-            Ui.Button(transform, Top, new Vector2(0, -60), new Vector2(200, 46), "战斗记录", 21, PickBattle);
+            Ui.Button(transform, Top, new Vector2(-88, -60), new Vector2(164, 46), "战斗记录", 21, PickBattle);
+            Ui.Button(transform, Top, new Vector2(88, -60), new Vector2(164, 46), "退出游戏", 21, Application.Quit);
             Text own = Ui.Label(bar, Bottom, new Vector2(0, 12), new Vector2(600, 28), 16, TextAnchor.MiddleCenter);
             own.color = Ui.Faint;
             own.text = "你和 Agent 新写的配置放在 个人文件夹/MindSea/Loadouts，回到这里就能选";
