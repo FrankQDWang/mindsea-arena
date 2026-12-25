@@ -2,6 +2,7 @@ mindsea/2
 # 绕着对手转圈，找到空隙就从侧面切进去
 # 左键：绕到侧面出剑
 # 松开：收回身边
+# 右键：收到身前挡剑，对手近身时用
 toward unit foe
 range len foe
 ring num 4.07
@@ -28,7 +29,10 @@ rush scale toward speed
 cut add rush drift
 fly select go cut hover
 back scale home ring
-want select held fly back
+act select held fly back
+front add home toward
+shield scale front ring
+want select alt shield act
 error sub want vel
 gain num 18.54
 force scale error gain
