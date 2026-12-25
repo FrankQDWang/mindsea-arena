@@ -381,7 +381,7 @@ namespace Mindsea.Game
             for (int i = 2; i < weapons.Count; i++)
                 if (weapons[i]) weapons[i].Show(at[i], World.B[i].Velocity.ToUnity(), World.B[i % 2].Velocity.ToUnity(), input[i % 2].Aim.ToUnity());
             if (setup.Open || !Playing) view.Watch(at[0], at[1], World.Tick == 0); else view.Follow(at[0], at[1], World.Laws.Pillars);
-            vein.Show(World, qiColors);
+            vein.Show(World, qiColors, setup.Open);
             if (!setup.Open) hud.Show(World, talismansUsed, view.GetComponent<Camera>(), qiColors);
         }
     }

@@ -20,7 +20,8 @@ namespace Mindsea.Game
         /// <summary>How much of the time needed to win this side has, 0 to 1.</summary>
         public static float Share(Arena world, int side) => Mathf.Clamp01(world.VeinHeld[side] / (float)Mathf.Max(1, world.Laws.VeinTicks));
 
-        public void Show(Arena world, Color[] qi)
+        /// <param name="calm">Before a fight: nobody has a claim on it yet.</param>
+        public void Show(Arena world, Color[] qi, bool calm)
         {
             bool there = world.Laws.VeinTicks > 0;
             shell.enabled = floor.enabled = there;
@@ -32,8 +33,8 @@ namespace Mindsea.Game
             floor.transform.position = new Vector3(center.x, 0.03f, center.z);
             floor.transform.localScale = Vector3.one * (2 * onFloor * FloorQuad);
 
-            int holder = world.VeinHolder;
-            bool both = world.InVein(0) && world.InVein(1);
+            int holder = calm ? -1 : world.VeinHolder;
+            bool both = !calm && world.InVein(0) && world.InVein(1);
             float blend = 1 - Mathf.Exp(-6 * Time.deltaTime);
             shown = Color.Lerp(shown, holder >= 0 ? qi[holder] : both ? contested : free, blend);
             strength = Mathf.Lerp(strength, holder >= 0 ? 1.05f : both ? 1 + 0.35f * Mathf.Sin(Time.time * 9) : 0.8f, blend);
