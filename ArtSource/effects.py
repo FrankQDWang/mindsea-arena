@@ -304,23 +304,6 @@ def frost():
     save("Frost", smooth(-field, -0.004, 0.004) + 0.35 * np.exp(-np.clip(field, 0, None) / 0.030) * smooth(1 - r, 0, 0.1))
 
 
-def palm():
-    """An open right hand seen from behind, fingers up."""
-    x, y = grid(512, 512)
-    field = np.full(x.shape, 9.0)
-    stroke(field, x, y, ((-0.02, -0.55), (-0.01, -0.30), (0.0, -0.12)), (0.20, 0.30, 0.31))
-    for points, widths in ((((-0.23, 0.02), (-0.30, 0.34), (-0.33, 0.58)), (0.078, 0.070, 0.052)), (((-0.08, 0.08), (-0.10, 0.46), (-0.11, 0.78)), (0.082, 0.075, 0.056)),
-                           (((0.08, 0.08), (0.11, 0.44), (0.125, 0.72)), (0.080, 0.072, 0.054)), (((0.22, 0.0), (0.29, 0.28), (0.335, 0.50)), (0.070, 0.060, 0.045)),
-                           (((-0.20, -0.42), (-0.42, -0.18), (-0.60, 0.06)), (0.120, 0.085, 0.060))):
-        stroke(field, x, y, points, widths)
-    lines = np.full(x.shape, 9.0)  # palm lines and joints
-    for points in (((-0.24, -0.02), (-0.06, -0.10), (0.20, 0.0)), ((-0.24, -0.12), (0.0, -0.20), (0.18, -0.36)), ((-0.21, -0.14), (-0.10, -0.32), (-0.12, -0.56))):
-        stroke(lines, x, y, points, (0.004, 0.010, 0.003))
-    inside = smooth(-field, -0.004, 0.006)
-    rim = np.exp(-(np.abs(field) / 0.020) ** 2)
-    save("Palm", rim * 0.95 + inside * (0.34 + 0.30 * np.exp(field / 0.05)) + 0.5 * inside * smooth(-lines, -0.004, 0.003) + 0.30 * np.exp(-np.clip(field, 0, None) / 0.05) * (field > 0) * smooth(1 - np.hypot(x, y), 0, 0.12))
-
-
 for draw in (glow, spark, sword_trail, mist, shockwave, spell_circle, talisman):
     draw()
 talisman("Wind", wind_head, (0.78, 0.86, 0.76), (0.10, 0.34, 0.27))
@@ -359,7 +342,7 @@ def threat_ring():
     marker("ThreatRing", np.minimum(np.abs(r - 0.82) - 0.030, marks))
 
 
-for draw in (flame, bolt, swoosh, frost, palm, soft, threat_arrow, threat_ring):
+for draw in (flame, bolt, swoosh, frost, soft, threat_arrow, threat_ring):
     draw()
 
 

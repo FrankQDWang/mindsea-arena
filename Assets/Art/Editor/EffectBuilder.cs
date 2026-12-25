@@ -63,8 +63,9 @@ namespace Mindsea.Art.Editor
             var root = new GameObject("SwordGlow");
             for (int i = 0; i < 8; i++)
             {
-                ParticleSystem halo = Loop(root, "Halo " + i, "Soft", 1, 0.46f, 1.6f);
+                ParticleSystem halo = Loop(root, "Halo " + i, "Soft", 1, 0.36f, 2.2f);
                 halo.transform.localPosition = new Vector3(0, 0, 0.62f - 0.12f * i);
+                if (i == 3) Shine(halo, 3.2f, 1.2f);
             }
             Save(root);
         }
@@ -107,8 +108,8 @@ namespace Mindsea.Art.Editor
         static void Launch()
         {
             var root = new GameObject("Launch");
-            Flash(root, "Flash", "Glow", 0.22f, 3.2f, 0.4f, 1.1f);
-            Flash(root, "Ring", "Shockwave", 0.34f, 3.4f, 0.12f, 1.2f, true);
+            Shine(Flash(root, "Flash", "Glow", 0.20f, 2.2f, 0.4f, 1.1f), 7, 9);
+            Flash(root, "Ring", "Shockwave", 0.36f, 2.9f, 0.12f, 1.1f, true);
             Streaks(root, "Rush", 18, 14, 9, 18, Qi, 0);
             Save(root);
         }
@@ -119,8 +120,10 @@ namespace Mindsea.Art.Editor
             // Struck steel: a white-hot flash, a fan of sparks that fall and skip, and a few embers that hang on.
             Hot(Streaks(root, "Fixed Sparks", 46, 58, 4, 17, new Color(1f, 0.26f, 0.06f), 1.6f), 0.25f, 0.7f, 3.5f);
             Hot(Streaks(root, "Fixed Embers", 12, 90, 0.6f, 3, new Color(1f, 0.18f, 0.03f), 0.25f), 0.6f, 1.3f, 3);
-            Flash(root, "Fixed Core", "Glow", 0.09f, 1.7f, 0.5f, 3f);
-            SetColor(root.transform.Find("Fixed Core").GetComponent<ParticleSystem>(), new Color(1f, 0.86f, 0.62f));
+            Shine(Flash(root, "Fixed Core", "Glow", 0.11f, 1.5f, 0.5f, 2.4f), 9, 26);
+            Puffs(root, "Fixed Dust", 5, 0.7f, 0.35f, 0.8f, 1.6f);
+            SetColor(root.transform.Find("Fixed Core").GetComponent<ParticleSystem>(), new Color(1f, 0.62f, 0.30f));
+            SetColor(root.transform.Find("Fixed Dust").GetComponent<ParticleSystem>(), new Color(0.30f, 0.27f, 0.24f, 0.35f));
             ParticleSystem flash = Flash(root, "Flash", "Glow", 0.16f, 1.5f, 0.2f, 1f);
             SetColor(flash, Qi);
             Save(root);
@@ -130,7 +133,7 @@ namespace Mindsea.Art.Editor
         static void Wound()
         {
             var root = new GameObject("Wound");
-            Flash(root, "Flash", "Glow", 0.10f, 1.9f, 0.5f, 2f);
+            Shine(Flash(root, "Flash", "Glow", 0.12f, 1.5f, 0.5f, 1.6f), 6, 10);
             ParticleSystem spray = Streaks(root, "Fixed Spray", 26, 24, 2, 11, new Color(0.30f, 0.012f, 0.010f), 1.1f);
             spray.GetComponent<ParticleSystemRenderer>().sharedMaterial = Blended("Spark", 1);
             ParticleSystem.MainModule main = spray.main;
@@ -155,7 +158,7 @@ namespace Mindsea.Art.Editor
         {
             var root = new GameObject("SpellBody");
             // The body itself is only a few pixels wide in the watch view: the halo and the comet tail are what people follow.
-            Loop(root, "Halo", "Glow", 1, 7.5f, 1.3f);
+            Shine(Loop(root, "Halo", "Glow", 1, 6.5f, 0.8f), 9, 5);
             QiHeart(root);
             Save(root);
         }
@@ -202,11 +205,11 @@ namespace Mindsea.Art.Editor
 
         static void CastCircle(GameObject root)
         {
-            ParticleSystem circle = Flash(root, "Circle", "SpellCircle", 0.55f, 2.4f, 0.35f, 1.4f, true);
+            ParticleSystem circle = Flash(root, "Circle", "SpellCircle", 0.60f, 2.2f, 0.45f, 0.8f, true);
             ParticleSystem.RotationOverLifetimeModule spin = circle.rotationOverLifetime;
             spin.enabled = true;
             spin.z = 2.2f;
-            Flash(root, "Flash", "Glow", 0.18f, 1.8f, 0.2f, 1f);
+            Shine(Flash(root, "Flash", "Glow", 0.30f, 1.8f, 0.2f, 1f), 7, 8);
             ParticleSystem gather = Add(root, "Gather", "Glow", 1.6f);
             ParticleSystem.MainModule main = gather.main;
             main.loop = false;
@@ -233,7 +236,7 @@ namespace Mindsea.Art.Editor
         {
             Flash(root, "Wave", "Shockwave", 0.40f, 6.6f, 0.08f, 1f);
             Flash(root, "Wave Flat", "Shockwave", 0.50f, 6.6f, 0.05f, 1f, true).transform.localRotation = Quaternion.Euler(90, 0, 0);
-            Flash(root, "Flash", "Glow", 0.16f, 4.5f, 0.5f, 1f);
+            Shine(Flash(root, "Flash", "Glow", 0.18f, 4.2f, 0.5f, 1f), 14, 34);
             Streaks(root, "Shards", 60, 180, 6, 14, Qi, 0);
             Puffs(root, "Fixed Dust", 14, 0.9f, 1.4f, 2.4f, 3.2f);
         }
@@ -517,20 +520,78 @@ namespace Mindsea.Art.Editor
             return AssetDatabase.LoadAllAssetsAtPath("Assets/Art/Models/" + name + ".fbx").OfType<Mesh>().First();
         }
 
-        /// <summary>Alpha blended rather than additive: the stage is pale, and added light would wash both sides' colours out to white.</summary>
+        /// <summary>
+        /// How each picture is drawn: how much it glows instead of covering what is behind it, how hot its dense parts are,
+        /// how torn it is and how fine, and over how many metres it fades into a surface.
+        /// </summary>
+        static (float add, float core, float wisp, float size, float soft) Manner(string texture)
+        {
+            switch (texture)
+            {
+                case "Mist": return (0, 0, 0, 1, 0.8f);
+                case "Fallen": return (0, 0, 0, 1, 0.02f);
+                case "Spark": return (0.85f, 3f, 0, 1, 0.05f);
+                case "Bolt": return (0.85f, 2.6f, 0, 1, 0.1f);
+                case "Glow": return (0.80f, 1.6f, 0.25f, 2.2f, 0.5f);
+                case "Soft": return (0.85f, 0.6f, 0.75f, 5f, 0.25f);
+                case "SwordTrail": return (0.70f, 0.55f, 1f, 4.5f, 0.15f);
+                case "Shockwave": return (0.75f, 0.9f, 0.95f, 2.4f, 0.4f);
+                case "Swoosh": return (0.65f, 0.8f, 0.85f, 2.6f, 0.4f);
+                case "Flame": return (0.70f, 1.6f, 0.60f, 4f, 0.2f);
+                case "SpellCircle": return (0.80f, 1.1f, 0.85f, 3.5f, 0.1f);
+                case "Palm": return (0.70f, 1.1f, 0.70f, 3f, 0.3f);
+                default: return (0.70f, 1.2f, 0.35f, 6f, 0.05f);
+            }
+        }
+
         static UnityEngine.Material Blended(string texture, float brightness)
         {
-            UnityEngine.Material material = Unlit(texture, texture + " x" + brightness, brightness);
-            material.SetFloat("_Surface", 1);
-            material.SetFloat("_Blend", 0);
-            material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-            material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-            material.SetFloat("_ZWrite", 0);
-            material.SetFloat("_Cull", (float)CullMode.Off);
-            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            material.SetOverrideTag("RenderType", "Transparent");
-            material.renderQueue = (int)RenderQueue.Transparent;
+            string path = Root + "Materials/" + texture + " x" + brightness + ".mat";
+            var material = AssetDatabase.LoadAssetAtPath<UnityEngine.Material>(path);
+            Shader shader = Shader.Find("MindSea/Qi");
+            if (!material)
+            {
+                material = new UnityEngine.Material(shader);
+                AssetDatabase.CreateAsset(material, path);
+            }
+            else if (material.shader != shader)
+            {
+                material.shader = shader;
+                material.shaderKeywords = new string[0];
+                material.SetOverrideTag("RenderType", "");
+                material.renderQueue = -1;
+            }
+            var (add, core, wisp, size, soft) = Manner(texture);
+            material.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(Root + "Textures/" + texture + ".png"));
+            foreach (var (name, value) in new[] { ("_Bright", brightness), ("_Add", add), ("_Core", core), ("_Wisp", wisp), ("_WispSize", size), ("_Soft", soft) }) material.SetFloat(name, value);
+            EditorUtility.SetDirty(material);
             return material;
+        }
+
+        /// <summary>Lets every particle of a system light up what is around it, in its own colour.</summary>
+        static ParticleSystem Shine(ParticleSystem system, float range, float intensity)
+        {
+            const string path = Root + "QiLight.prefab";
+            var light = AssetDatabase.LoadAssetAtPath<Light>(path);
+            if (!light)
+            {
+                var one = new GameObject("QiLight").AddComponent<Light>();
+                one.type = LightType.Point;
+                one.range = one.intensity = 1;
+                one.shadows = LightShadows.None;
+                light = PrefabUtility.SaveAsPrefabAsset(one.gameObject, path).GetComponent<Light>();
+                Object.DestroyImmediate(one.gameObject);
+            }
+            ParticleSystem.LightsModule lights = system.lights;
+            lights.enabled = true;
+            lights.light = light;
+            lights.ratio = 1;
+            lights.maxLights = 1;
+            lights.useParticleColor = lights.alphaAffectsIntensity = true;
+            lights.sizeAffectsRange = false;
+            lights.rangeMultiplier = range;
+            lights.intensityMultiplier = intensity;
+            return system;
         }
 
         static UnityEngine.Material Paper(string suffix)
@@ -561,6 +622,7 @@ namespace Mindsea.Art.Editor
         static void Normalize(string path)
         {
             var material = AssetDatabase.LoadAssetAtPath<UnityEngine.Material>(path);
+            if (!material.shader.name.StartsWith("Universal")) return;
             var editor = (MaterialEditor)UnityEditor.Editor.CreateEditor(material);
             editor.customShaderGUI.ValidateMaterial(material);
             Object.DestroyImmediate(editor);

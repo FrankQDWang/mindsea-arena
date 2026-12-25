@@ -80,6 +80,18 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -7511558181221131132, guid: faa39387992b449cb9d52ba5b83ef555, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: bea926c97e01741b193a21a64eed86c5, type: 2}
+    - target: {fileID: -7511558181221131132, guid: faa39387992b449cb9d52ba5b83ef555, type: 3}
+      propertyPath: 'm_Materials.Array.data[1]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 050b032aeb0aa440e82d7af7882a72ab, type: 2}
+    - target: {fileID: -7511558181221131132, guid: faa39387992b449cb9d52ba5b83ef555, type: 3}
+      propertyPath: 'm_Materials.Array.data[2]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 1f858663012cd497b90b8a21eb96bbda, type: 2}
     - target: {fileID: 919132149155446097, guid: faa39387992b449cb9d52ba5b83ef555, type: 3}
       propertyPath: m_Name
       value: LightBamboo

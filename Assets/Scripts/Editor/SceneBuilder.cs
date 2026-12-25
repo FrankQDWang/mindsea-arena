@@ -105,7 +105,10 @@ namespace Mindsea.Game.Editor
             pipeline.mainLightShadowmapResolution = 4096;
             pipeline.shadowCascadeCount = 4;
             pipeline.supportsCameraDepthTexture = true;
-            ArenaLook.Corners(AssetDatabase.LoadAssetAtPath<UniversalRendererData>(Generated + "/UrpRenderer.asset"));
+            var drawing = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(Generated + "/UrpRenderer.asset");
+            drawing.renderingMode = RenderingMode.ForwardPlus;      // blades, clashes and spells all light the one big floor
+            EditorUtility.SetDirty(drawing);
+            ArenaLook.Corners(drawing);
             EditorUtility.SetDirty(pipeline);
             GraphicsSettings.defaultRenderPipeline = pipeline;
             QualitySettings.renderPipeline = pipeline;
@@ -176,6 +179,7 @@ namespace Mindsea.Game.Editor
         {
             var root = new GameObject(name).AddComponent<WeaponView>();
             root.model = Model(name, root.transform);
+            ArenaLook.Forge(root.model);
             root.trail = ((GameObject)PrefabUtility.InstantiatePrefab(Effect("SwordTrail"), root.transform)).GetComponent<TrailRenderer>();
             root.trail.widthMultiplier *= trailWidth;
             PrefabUtility.InstantiatePrefab(Effect("SwordGlow"), root.transform);

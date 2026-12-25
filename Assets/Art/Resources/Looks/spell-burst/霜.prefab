@@ -4101,17 +4101,17 @@ ParticleSystem:
       properties: 0
       emitProbability: 1
   LightsModule:
-    enabled: 0
-    ratio: 0
-    light: {fileID: 0}
+    enabled: 1
+    ratio: 1
+    light: {fileID: 713063563325250897, guid: a8982096c039f4297a1f0127afee1a56, type: 3}
     randomDistribution: 1
     color: 1
-    range: 1
+    range: 0
     intensity: 1
     rangeCurve:
       serializedVersion: 3
       minMaxState: 0
-      scalar: 1
+      scalar: 14
       minScalar: 1
       maxCurve:
         serializedVersion: 2
@@ -4128,7 +4128,7 @@ ParticleSystem:
     intensityCurve:
       serializedVersion: 3
       minMaxState: 0
-      scalar: 1
+      scalar: 34
       minScalar: 1
       maxCurve:
         serializedVersion: 2
@@ -4142,7 +4142,7 @@ ParticleSystem:
         m_PreInfinity: 2
         m_PostInfinity: 2
         m_RotationOrder: 4
-    maxLights: 20
+    maxLights: 1
   TrailModule:
     enabled: 0
     mode: 0

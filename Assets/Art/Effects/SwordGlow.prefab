@@ -179,7 +179,7 @@ ParticleSystem:
     startSize:
       serializedVersion: 3
       minMaxState: 0
-      scalar: 0.46
+      scalar: 0.36
       minScalar: 1
       maxCurve:
         serializedVersion: 2
@@ -2266,7 +2266,7 @@ ParticleSystemRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e994bd425f96d4f5bac26c1dc256968a, type: 2}
+  - {fileID: 2100000, guid: 1bddf5966da894760ae40dbe5103dcb1, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -2499,7 +2499,7 @@ ParticleSystem:
     startSize:
       serializedVersion: 3
       minMaxState: 0
-      scalar: 0.46
+      scalar: 0.36
       minScalar: 1
       maxCurve:
         serializedVersion: 2
@@ -4586,7 +4586,7 @@ ParticleSystemRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e994bd425f96d4f5bac26c1dc256968a, type: 2}
+  - {fileID: 2100000, guid: 1bddf5966da894760ae40dbe5103dcb1, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -4858,7 +4858,7 @@ ParticleSystem:
     startSize:
       serializedVersion: 3
       minMaxState: 0
-      scalar: 0.46
+      scalar: 0.36
       minScalar: 1
       maxCurve:
         serializedVersion: 2
@@ -6945,7 +6945,7 @@ ParticleSystemRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e994bd425f96d4f5bac26c1dc256968a, type: 2}
+  - {fileID: 2100000, guid: 1bddf5966da894760ae40dbe5103dcb1, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -7178,7 +7178,7 @@ ParticleSystem:
     startSize:
       serializedVersion: 3
       minMaxState: 0
-      scalar: 0.46
+      scalar: 0.36
       minScalar: 1
       maxCurve:
         serializedVersion: 2
@@ -9265,7 +9265,7 @@ ParticleSystemRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e994bd425f96d4f5bac26c1dc256968a, type: 2}
+  - {fileID: 2100000, guid: 1bddf5966da894760ae40dbe5103dcb1, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -9498,7 +9498,7 @@ ParticleSystem:
     startSize:
       serializedVersion: 3
       minMaxState: 0
-      scalar: 0.46
+      scalar: 0.36
       minScalar: 1
       maxCurve:
         serializedVersion: 2
@@ -11585,7 +11585,7 @@ ParticleSystemRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e994bd425f96d4f5bac26c1dc256968a, type: 2}
+  - {fileID: 2100000, guid: 1bddf5966da894760ae40dbe5103dcb1, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -11818,7 +11818,7 @@ ParticleSystem:
     startSize:
       serializedVersion: 3
       minMaxState: 0
-      scalar: 0.46
+      scalar: 0.36
       minScalar: 1
       maxCurve:
         serializedVersion: 2
@@ -13374,17 +13374,17 @@ ParticleSystem:
       properties: 0
       emitProbability: 1
   LightsModule:
-    enabled: 0
-    ratio: 0
-    light: {fileID: 0}
+    enabled: 1
+    ratio: 1
+    light: {fileID: 713063563325250897, guid: a8982096c039f4297a1f0127afee1a56, type: 3}
     randomDistribution: 1
     color: 1
-    range: 1
+    range: 0
     intensity: 1
     rangeCurve:
       serializedVersion: 3
       minMaxState: 0
-      scalar: 1
+      scalar: 3.2
       minScalar: 1
       maxCurve:
         serializedVersion: 2
@@ -13401,7 +13401,7 @@ ParticleSystem:
     intensityCurve:
       serializedVersion: 3
       minMaxState: 0
-      scalar: 1
+      scalar: 1.2
       minScalar: 1
       maxCurve:
         serializedVersion: 2
@@ -13415,7 +13415,7 @@ ParticleSystem:
         m_PreInfinity: 2
         m_PostInfinity: 2
         m_RotationOrder: 4
-    maxLights: 20
+    maxLights: 1
   TrailModule:
     enabled: 0
     mode: 0
@@ -13905,7 +13905,7 @@ ParticleSystemRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e994bd425f96d4f5bac26c1dc256968a, type: 2}
+  - {fileID: 2100000, guid: 1bddf5966da894760ae40dbe5103dcb1, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -14138,7 +14138,7 @@ ParticleSystem:
     startSize:
       serializedVersion: 3
       minMaxState: 0
-      scalar: 0.46
+      scalar: 0.36
       minScalar: 1
       maxCurve:
         serializedVersion: 2
@@ -16225,7 +16225,7 @@ ParticleSystemRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e994bd425f96d4f5bac26c1dc256968a, type: 2}
+  - {fileID: 2100000, guid: 1bddf5966da894760ae40dbe5103dcb1, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -16458,7 +16458,7 @@ ParticleSystem:
     startSize:
       serializedVersion: 3
       minMaxState: 0
-      scalar: 0.46
+      scalar: 0.36
       minScalar: 1
       maxCurve:
         serializedVersion: 2
@@ -18545,7 +18545,7 @@ ParticleSystemRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e994bd425f96d4f5bac26c1dc256968a, type: 2}
+  - {fileID: 2100000, guid: 1bddf5966da894760ae40dbe5103dcb1, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0

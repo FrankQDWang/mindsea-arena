@@ -109,9 +109,12 @@
 - 外观只改变形状，长度和默认的一样，因为规则里的碰撞半径不变。颜色一律来自客户端染色，用来分清双方。
 - 兵器外观只有剑身，`SwordTrail` 和 `SwordGlow` 由客户端照常挂上。法术和符咒的用法与同类默认特效相同。
 - `掌` 有正反面，灵团要朝飞行方向转动。
+- 剑的质感由 `Assets/Shaders/Blade.shader` 画：旧钢、铜、玉、冰映出天空，刻痕按所属一方的灵力颜色发光，出剑时最亮。每种材料的参数在 `ArenaLook.cs` 的 `Forged` 表里，按模型里的材料名对应。
 - 剑的模型由 `ArtSource/swords.py` 生成，新外观放在 `Assets/Art/Models/Looks/`。
 
 ![十一种兵器外观](images/looks-swords.png)
+六种法术和五种符咒的形状如下。这张图是换灵气画法之前拍的，颜色和光感以“特效”一节的图为准。
+
 ![六种法术和五种符咒外观](images/looks-spells.png)
 
 ## 特效
@@ -132,12 +135,16 @@
 | `Soft` | 没有亮心的柔光，几个排在一起能连成一片 |
 | `Fallen` | 四种落叶，2 × 2 |
 
+`Palm` 由 `ArtSource/palm.py` 照着修士的左手画出（需要 MPFB），其余由 `effects.py` 画。
+
+粒子和拖尾都用 `Assets/Shaders/Qi.shader`：稀薄处颜色深，浓密处炽亮，边缘按空间里的噪声撕开，靠近地面时淡出。它既加亮又略微遮挡，所以在亮天空前仍看得见。每张贴图的参数在 `EffectBuilder.cs` 的 `Manner` 里。撞击、伤口、法术和飞剑带点光源，会照亮人和地面，渲染方式因此是 Forward+。
+
 预制体放在 `Assets/Art/Effects/`，由 `Assets/Art/Editor/EffectBuilder.cs` 生成。要改效果就改这个脚本，再运行菜单 `MindSea/Rebuild Effects`。客户端按碰撞和事件数据触发：
 
 | 预制体 | 何时用 | 用法 |
 | --- | --- | --- |
 | `SwordTrail` | 飞剑飞行 | 挂在飞剑下，设置 `startColor` 和透明的 `endColor` |
-| `SwordGlow` | 常驻在每把飞剑上 | 挂在飞剑下，染成所属一方的灵力颜色，让静止的飞剑在远处也看得清 |
+| `SwordGlow` | 常驻在每把飞剑上 | 挂在飞剑下，染成所属一方的灵力颜色，让静止的飞剑在远处也看得清；近处静止时光晕收紧 |
 | `Sparks` | 飞剑碰撞 | +Z 朝撞击法线 |
 | `Wound` | 剑刺中人 | +Z 朝剑的去向 |
 | `SpellBody` | 灵团存在期间 | 按半径 1 米制作，缩放到灵团半径，跟随灵团 |

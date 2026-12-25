@@ -12,11 +12,15 @@ namespace Mindsea.Game
         public TrailRenderer trail;
         public GameObject model, gather;
         const float FlyingSpeed = 6;
-        const float NearView = 8, MostGrown = 2.4f;     // from this distance on the light around the blade grows, so it stays as easy to find
+        const float NearView = 8, MostGrown = 3f;     // from this distance on the light around the blade grows, so it stays as easy to find
         AudioSource flight;
         ParticleSystem[] halo, gathering;
         float trailWidth, force;
         Color qi;
+        static readonly int Qi = Shader.PropertyToID("_Qi"), Charge = Shader.PropertyToID("_Charge");
+        Renderer[] parts;
+        MaterialPropertyBlock block;
+        float charge;
         Camera view;
         const float Bare = 0.22f;           // seconds without a trail after a strike has been stopped
         BladeState before;
@@ -41,6 +45,10 @@ namespace Mindsea.Game
             before = BladeState.Rest;
             lastVelocity = Vector3.zero;
             upright = model.transform.localRotation;
+            parts = model.GetComponentsInChildren<Renderer>();
+            block = new MaterialPropertyBlock();
+            block.SetColor(Qi, qi);
+            charge = 0;
             trail.Clear();
             Effects.Tint(gameObject, qi);
         }
@@ -61,12 +69,18 @@ namespace Mindsea.Game
             trail.emitting = flying && Time.time > bareUntil;
             Gathers(state == BladeState.Gather);
             force = Mathf.MoveTowards(force, state == BladeState.Strike ? 1 : 0, 8 * Time.deltaTime);
+            // The lines cut into the blade fill up while it gathers and burn while it strikes.
+            charge = Mathf.MoveTowards(charge, state == BladeState.Strike ? 1 : state == BladeState.Gather ? 0.7f : 0.1f, (state == BladeState.Strike ? 9 : 1.6f) * Time.deltaTime);
+            block.SetFloat(Charge, charge);
+            foreach (Renderer part in parts) part.SetPropertyBlock(block);
             trail.startColor = new Color(qi.r, qi.g, qi.b, Mathf.Lerp(0.3f, 1, force));
             trail.endColor = new Color(qi.r, qi.g, qi.b, 0);
             if (!view) view = Camera.main;
             float grown = Mathf.Clamp(Vector3.Distance(view.transform.position, position) / NearView, 1, MostGrown);
             trail.widthMultiplier = trailWidth * grown * Mathf.Lerp(0.35f, 1.25f, force);
-            foreach (ParticleSystem part in halo) part.transform.localScale = Vector3.one * grown;
+            // At rest close by, only a thin shine on the steel. Far off it keeps its full size, or it could not be found.
+            float shine = Mathf.Lerp(0.5f, 1, Mathf.Max(charge, (grown - 1) / (MostGrown - 1)));
+            foreach (ParticleSystem part in halo) part.transform.localScale = Vector3.one * grown * shine;
             Sounds.SetSpeed(flight, (velocity - pilotVelocity).magnitude);
         }
 

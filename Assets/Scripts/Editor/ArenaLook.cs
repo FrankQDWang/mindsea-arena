@@ -9,7 +9,7 @@ using UnityEngine.Rendering.Universal;
 namespace Mindsea.Game.Editor
 {
     /// <summary>The light, the air and the surfaces of the arena. SceneBuilder calls this; the results go to Assets/Generated.</summary>
-    static class ArenaLook
+    public static class ArenaLook
     {
         const string Generated = "Assets/Generated";
         const string Surfaces = "Assets/Art/Surfaces/";
@@ -203,6 +203,42 @@ namespace Mindsea.Game.Editor
             m.SetColor("_FretColor", fret);
             foreach (var (key, value) in new[] { ("_Size", g.size), ("_Relief", g.relief), ("_Thread", g.thread), ("_Smooth", g.smooth), ("_Metal", g.metal), ("_Fuzz", g.fuzz), ("_Through", g.through), ("_Torn", g.torn), ("_Dust", g.dust), ("_Hair", g.hair), ("_Flesh", g.flesh) })
                 m.SetFloat(key, value);
+            return m;
+        }
+
+        // Swords, by the names their models give the materials: colour, metal, smoothness, wear, relief, burns with qi, light inside.
+        static readonly Dictionary<string, (Color color, float metal, float smooth, float worn, float relief, float lit, float clear)> Forged = new Dictionary<string, (Color, float, float, float, float, float, float)>
+        {
+            ["Steel"] = (new Color(0.50f, 0.51f, 0.53f), 1, 0.78f, 0.45f, 0.25f, 0, 0), ["DarkIron"] = (new Color(0.17f, 0.17f, 0.18f), 1, 0.60f, 0.75f, 0.8f, 0, 0),
+            ["Gold"] = (new Color(0.46f, 0.30f, 0.13f), 1, 0.58f, 0.70f, 0.7f, 0, 0), ["Bronze"] = (new Color(0.30f, 0.21f, 0.12f), 1, 0.50f, 0.85f, 0.8f, 0, 0),
+            ["Copper"] = (new Color(0.25f, 0.105f, 0.06f), 1, 0.52f, 0.80f, 0.8f, 0, 0), ["Moon"] = (new Color(0.44f, 0.46f, 0.52f), 1, 0.74f, 0.50f, 0.4f, 0, 0.1f),
+            ["Grip"] = (new Color(0.045f, 0.026f, 0.022f), 0, 0.30f, 0.6f, 1.2f, 0, 0), ["Silk"] = (new Color(0.20f, 0.028f, 0.022f), 0, 0.35f, 0.4f, 0.6f, 0, 0), ["SilkPale"] = (new Color(0.36f, 0.34f, 0.30f), 0, 0.30f, 0.4f, 0.6f, 0, 0),
+            ["Jade"] = (new Color(0.055f, 0.16f, 0.10f), 0, 0.80f, 0.4f, 0.2f, 0, 0.3f), ["BlackJade"] = (new Color(0.018f, 0.021f, 0.026f), 0, 0.84f, 0.3f, 0.2f, 0, 0.1f), ["WhiteJade"] = (new Color(0.42f, 0.41f, 0.35f), 0, 0.76f, 0.35f, 0.2f, 0, 0.2f),
+            ["Bamboo"] = (new Color(0.040f, 0.105f, 0.055f), 0, 0.62f, 0.7f, 0.6f, 0, 0.15f), ["BambooPale"] = (new Color(0.15f, 0.19f, 0.085f), 0, 0.50f, 0.6f, 0.6f, 0, 0.1f),
+            ["Ice"] = (new Color(0.16f, 0.25f, 0.30f), 0, 0.90f, 0.3f, 0.5f, 0, 1), ["IceCore"] = (new Color(0.35f, 0.45f, 0.50f), 0, 0.9f, 0, 0.2f, 0.7f, 1),
+            ["Shade"] = (new Color(0.040f, 0.030f, 0.060f), 0.6f, 0.66f, 0.5f, 0.6f, 0, 0.25f), ["ShadeEdge"] = (new Color(0.2f, 0.15f, 0.3f), 0, 0.5f, 0, 0, 0.75f, 0),
+            ["Meteor"] = (new Color(0.050f, 0.043f, 0.043f), 0.5f, 0.42f, 0.8f, 2.2f, 0, 0), ["MeteorCrack"] = (Color.grey, 0, 0.4f, 0, 0, 1, 0), ["Stele"] = (new Color(0.13f, 0.13f, 0.125f), 0, 0.28f, 0.8f, 2.0f, 0, 0),
+            ["Rune"] = (Color.grey, 0, 0.4f, 0, 0, 1, 0),
+        };
+
+        /// <summary>Gives a sword its metals and stones.</summary>
+        public static void Forge(GameObject sword)
+        {
+            foreach (Renderer part in sword.GetComponentsInChildren<Renderer>())
+                part.sharedMaterials = part.sharedMaterials.Select(m => m && Forged.ContainsKey(m.name) ? Metal(m.name) : m).ToArray();
+        }
+
+        static UnityEngine.Material Metal(string name)
+        {
+            string key = "Blade " + name;
+            if (made.TryGetValue(key, out UnityEngine.Material known) && known) return known;
+            var f = Forged[name];
+            UnityEngine.Material m = made[key] = Made(key, "MindSea/Blade");
+            m.SetTexture("_Sky", Picture("Sky"));
+            m.SetTexture("_Mask2D", Picture("LeatherMask"));
+            m.SetTexture("_Normal2D", Picture(f.relief > 1.5f ? "DarkRockNormal" : "LeatherNormal"));
+            m.SetColor("_Color", f.color.gamma);
+            foreach (var (part, value) in new[] { ("_Metal", f.metal), ("_Smooth", f.smooth), ("_Worn", f.worn), ("_Relief", f.relief), ("_Lit", f.lit), ("_Clear", f.clear) }) m.SetFloat(part, value);
             return m;
         }
 

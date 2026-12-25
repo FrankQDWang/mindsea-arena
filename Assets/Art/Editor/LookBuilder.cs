@@ -50,14 +50,16 @@ namespace Mindsea.Art.Editor
         {
             var root = new GameObject(name);
             var asset = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Models/" + model + ".fbx");
-            ((GameObject)PrefabUtility.InstantiatePrefab(asset)).transform.SetParent(root.transform, false);
+            var sword = (GameObject)PrefabUtility.InstantiatePrefab(asset);
+            sword.transform.SetParent(root.transform, false);
+            Mindsea.Game.Editor.ArenaLook.Forge(sword);
             SaveLook(root, kind);
         }
 
         static void Spell(string name, Action<GameObject> body, Action<GameObject> cast, Action<GameObject> burst)
         {
             var root = new GameObject(name);
-            Loop(root, "Halo", "Glow", 1, 7.5f, 1.3f);
+            Shine(Loop(root, "Halo", "Glow", 1, 6.5f, 0.8f), 9, 5);
             body(root);
             SaveLook(root, "spell-body");
 
@@ -100,7 +102,7 @@ namespace Mindsea.Art.Editor
         static void FlameBurst(GameObject root)
         {
             Flash(root, "Wave", "Shockwave", 0.35f, 6.6f, 0.08f, 0.8f);
-            Flash(root, "Flash", "Glow", 0.18f, 4.5f, 0.5f, 1f);
+            Shine(Flash(root, "Flash", "Glow", 0.18f, 4.5f, 0.5f, 1f), 14, 34);
             ParticleSystem fire = Tongues(root, "Flames", 54, 0.6f, 1.9f, 0.2f);
             ParticleSystem.MainModule main = fire.main;
             main.startSpeed = new ParticleSystem.MinMaxCurve(1.5f, 6.5f);
@@ -173,7 +175,7 @@ namespace Mindsea.Art.Editor
             Flash(root, "Wave", "Shockwave", 0.35f, 6.2f, 0.08f, 0.8f);
             Flash(root, "Crystal", "Frost", 0.65f, 6.4f, 0.25f, 1f);
             Flash(root, "Crystal Flat", "Frost", 0.65f, 6.4f, 0.25f, 0.9f, true).transform.localRotation = Quaternion.Euler(90, 0, 0);
-            Flash(root, "Flash", "Glow", 0.16f, 4f, 0.5f, 1f);
+            Shine(Flash(root, "Flash", "Glow", 0.16f, 4f, 0.5f, 1f), 14, 34);
             Shards(root, "Shards", 46, 0.25f, 0.75f);
             Puffs(root, "Fixed Cold", 16, 1.2f, 1.4f, 2.4f, 3f);
         }
@@ -226,7 +228,7 @@ namespace Mindsea.Art.Editor
         static void ThunderBurst(GameObject root)
         {
             Flash(root, "Wave", "Shockwave", 0.30f, 6.6f, 0.08f, 0.9f);
-            Flash(root, "Flash", "Glow", 0.14f, 6f, 0.6f, 1.2f);
+            Shine(Flash(root, "Flash", "Glow", 0.14f, 6f, 0.6f, 1.2f), 14, 34);
             ParticleSystem bolts = Bolts(root, "Bolts", 10, 3f, 6f, 0.08f, 0.22f);
             ParticleSystem.EmissionModule emission = bolts.emission;
             emission.SetBursts(new[] { new ParticleSystem.Burst(0, 9), new ParticleSystem.Burst(0.10f, 7), new ParticleSystem.Burst(0.22f, 5), new ParticleSystem.Burst(0.36f, 3) });
@@ -321,7 +323,7 @@ namespace Mindsea.Art.Editor
             Flash(root, "Hand", "Palm", 0.60f, 5.2f, 0.45f, 1.2f);
             Flash(root, "Wave", "Shockwave", 0.40f, 6.6f, 0.08f, 1f);
             Flash(root, "Wave Flat", "Shockwave", 0.50f, 6.6f, 0.05f, 0.9f, true).transform.localRotation = Quaternion.Euler(90, 0, 0);
-            Flash(root, "Flash", "Glow", 0.14f, 4f, 0.5f, 1f);
+            Shine(Flash(root, "Flash", "Glow", 0.14f, 4f, 0.5f, 1f), 14, 34);
             Puffs(root, "Fixed Dust", 24, 1.1f, 1.6f, 2.8f, 4.5f);
         }
 

@@ -27,6 +27,9 @@ OLD = dict(gender=1.0, age=0.90, muscle=0.58, weight=0.40, height=0.66, proporti
 YOUNG_FACE = {"chin-jaw-drop-decr": 0.15, "head-angle-in": 0.0, "nose-scale-horiz-decr": 0.25, "eyes-slant-in": 0.0}
 
 
+OPEN_HAND = False       # the left hand flat with its fingers spread, for palm.py
+
+
 def make_body(elder):
     human = importlib.import_module(MPFB + ".services.humanservice").HumanService
     targets = importlib.import_module(MPFB + ".services.targetservice").TargetService
@@ -113,6 +116,12 @@ def pose(rig):
             curl("ring", (62, 150, 205))
             curl("pinky", (60, 148, 205))
             thumb = ((0.55, 0.62, -0.55), (0.62, 0.70, -0.10), (0.55, 0.62, 0.42))
+        elif OPEN_HAND:
+            curl("index", (2, 4, 6), 0.16)
+            curl("middle", (0, 3, 5), 0.03)
+            curl("ring", (2, 4, 6), -0.12)
+            curl("pinky", (4, 6, 8), -0.30)
+            thumb = ((0.62, 0.20, -0.80), (0.72, 0.14, -0.70), (0.78, 0.10, -0.62))
         else:
             curl("index", (10, 24, 38), 0.05)
             curl("middle", (16, 34, 50), 0.01)
