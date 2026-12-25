@@ -42,6 +42,7 @@ namespace Mindsea.Game.Editor
             battle.spellBurst = Effect("SpellBurst");
             battle.talismanTrigger = Effect("TalismanTrigger");
             PrefabUtility.InstantiatePrefab(Effect("Mist"));
+            battle.vein = Vein();
             battle.view = View();
             var sounds = new GameObject("Sounds").AddComponent<Sounds>();
             sounds.clips = AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/Sound" }).Select(id => AssetDatabase.LoadAssetAtPath<AudioClip>(AssetDatabase.GUIDToAssetPath(id)))
@@ -155,6 +156,30 @@ namespace Mindsea.Game.Editor
             PrefabUtility.InstantiatePrefab(Effect("SwordGlow"), root.transform);
             root.gameObject.SetActive(false);
             return root;
+        }
+
+        static VeinView Vein()
+        {
+            var root = new GameObject("Vein").AddComponent<VeinView>();
+            root.shell = Shape(PrimitiveType.Sphere, "Vein Shell", root.transform);
+            root.floor = Shape(PrimitiveType.Quad, "Vein Floor", root.transform);
+            root.floor.transform.rotation = Quaternion.Euler(90, 0, 0);
+            return root;
+        }
+
+        static Renderer Shape(PrimitiveType type, string shader, Transform parent)
+        {
+            GameObject shape = GameObject.CreatePrimitive(type);
+            Object.DestroyImmediate(shape.GetComponent<Collider>());
+            shape.name = shader;
+            shape.transform.SetParent(parent, false);
+            var material = new UnityEngine.Material(Shader.Find("MindSea/" + shader));
+            AssetDatabase.CreateAsset(material, Generated + "/" + shader + ".mat");
+            var renderer = shape.GetComponent<Renderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return renderer;
         }
 
         static GameObject Effect(string name) => AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Effects/" + name + ".prefab");

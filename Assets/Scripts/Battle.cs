@@ -20,6 +20,7 @@ namespace Mindsea.Game
 
         public BattleCamera view;
         public BattleHud hud;
+        public VeinView vein;
         public PilotView[] pilots = new PilotView[2];
         public WeaponView lightSword, heavySword;
         public GameObject sparks, spellBody, spellCast, spellBurst, talismanTrigger;
@@ -52,6 +53,8 @@ namespace Mindsea.Game
         float pending, ready;
         float lastHit, roundDamage, sinceHit;
         bool over;
+        int veinHolder, veinWarned;
+        float veinSounded;
 
         void Start()
         {
@@ -100,7 +103,7 @@ namespace Mindsea.Game
             hud.gameObject.SetActive(true);
             Restart();
             hud.Begin(this);
-            hud.Message(replay != null ? "重放" : "准备", "");
+            hud.Message(replay != null ? "重放" : "准备", World.Laws.VeinTicks > 0 ? "打倒对手，或独自占住台中央的灵脉累计 " + World.Laws.VeinTicks / 60 + " 秒" : "");
             ready = ReadySeconds;
             view.MouseCaptured = Playing;
         }
@@ -136,6 +139,9 @@ namespace Mindsea.Game
             pending = 0;
             lastHit = roundDamage = sinceHit = 0;
             over = false;
+            veinHolder = -1;
+            veinWarned = 0;
+            veinSounded = -10;
 
             foreach (WeaponView w in weapons) if (w) Destroy(w.gameObject);
             weapons.Clear();
@@ -242,6 +248,7 @@ namespace Mindsea.Game
             }
             for (int i = 0; i < World.ImpactCount; i++) Sound(World.Impacts[i]);
             for (int i = 0; i < World.EventCount; i++) Show(World.Events[i]);
+            HearVein();
             if (Shown.Training) Train(hurt);
             else if (World.Finished) Finish();
         }
@@ -260,7 +267,26 @@ namespace Mindsea.Game
             }
             for (int side = 0; side < 2; side++)
                 if (sinceHit > HealAfter || World.HP[side] <= 0) World.HP[side] = World.Laws.Life;
+            for (int side = 0; side < 2; side++) if (VeinView.Share(World, side) >= 1) World.VeinHeld[side] = 0;
             if (World.Finished) Again();
+        }
+
+        // A tone when one side takes the vein, and a warning when a side has two thirds of the time it needs.
+        void HearVein()
+        {
+            int holder = World.VeinHolder;
+            if (holder != veinHolder && holder >= 0 && World.Tick * Arena.Dt - veinSounded > 2)
+            {
+                Sounds.Play(holder == 0 ? "VeinOurs" : "VeinTheirs", World.Laws.Vein.ToUnity(), 0.8f);
+                veinSounded = World.Tick * Arena.Dt;
+            }
+            veinHolder = holder;
+            for (int side = 0; side < 2; side++)
+            {
+                if ((veinWarned & 1 << side) != 0 || VeinView.Share(World, side) < BattleHud.VeinUrgent) continue;
+                veinWarned |= 1 << side;
+                Sounds.Play("VeinWarning", 0.8f);
+            }
         }
 
         static void Sound(Impact hit)
@@ -327,7 +353,9 @@ namespace Mindsea.Game
             float a = World.HP[0], b = World.HP[1];
             if (a <= 0) pilots[0].Defeat();
             if (b <= 0) pilots[1].Defeat();
-            string title = Mathf.Abs(a - b) <= 0.01f ? "平局" : !Playing ? loadouts[a > b ? 0 : 1].Name + " 胜" : a > b ? "胜" : "败";
+            int winner = World.Winner;
+            string title = winner < 0 ? "平局" : !Playing ? loadouts[winner].Name + " 胜" : winner == 0 ? "胜" : "败";
+            string how = a <= 0 || b <= 0 ? "" : winner >= 0 && VeinView.Share(World, winner) >= 1 ? (!Playing ? "" : winner == 0 ? "你" : "对手") + "占满了灵脉" : winner >= 0 ? "时间到，剩血多的一方胜" : "时间到";
             if (record != null)
             {
                 record.Finish(World);
@@ -335,7 +363,7 @@ namespace Mindsea.Game
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Debug.LogWarning("战斗记录没有存下来：" + e.Message); }
             }
             BattleReport report = record?.Report ?? replayed;
-            hud.Message(title, "");
+            hud.Message(title, how);
             hud.Result(report, replay != null);
         }
 
@@ -353,7 +381,8 @@ namespace Mindsea.Game
             for (int i = 2; i < weapons.Count; i++)
                 if (weapons[i]) weapons[i].Show(at[i], World.B[i].Velocity.ToUnity(), World.B[i % 2].Velocity.ToUnity(), input[i % 2].Aim.ToUnity());
             if (setup.Open || !Playing) view.Watch(at[0], at[1], World.Tick == 0); else view.Follow(at[0], at[1], World.Laws.Pillars);
-            if (!setup.Open) hud.Show(World, talismansUsed);
+            vein.Show(World, qiColors);
+            if (!setup.Open) hud.Show(World, talismansUsed, view.GetComponent<Camera>(), qiColors);
         }
     }
 }

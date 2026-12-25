@@ -11,6 +11,12 @@ namespace Mindsea.Game
         readonly string[] artsShown = new string[2];
         readonly int[] talismans = new int[2];
         Text clock, title, subtitle, help, training, resultHelp;
+        /// <summary>From this share of the needed time on, a side is about to win by the vein.</summary>
+        public const float VeinUrgent = 0.67f;
+        readonly Image[] veinBars = new Image[2];
+        readonly Text[] veinSeconds = new Text[2];
+        Text veinState, veinPointer;
+        GameObject vein;
         GameObject crosshair, result;
         readonly Text[] accounts = new Text[2];
 
@@ -27,7 +33,17 @@ namespace Mindsea.Game
                 arts[side] = Label(corner, new Vector2(48 * sign, -118), new Vector2(560, 34), 22, side == 0 ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight);
             }
             clock = Label(new Vector2(0.5f, 1), new Vector2(0, -34), new Vector2(200, 44), 32, TextAnchor.MiddleCenter);
-            training = Label(new Vector2(0.5f, 1), new Vector2(0, -80), new Vector2(700, 40), 24, TextAnchor.MiddleCenter);
+            vein = Ui.Box(transform, new Vector2(0.5f, 1), new Vector2(0, -84), new Vector2(620, 34), new Color(0.05f, 0.07f, 0.09f, 0.5f)).gameObject;
+            for (int side = 0; side < 2; side++)
+            {
+                var edge = new Vector2(side, 0.5f);
+                float sign = side == 0 ? 1 : -1;
+                veinSeconds[side] = Ui.Label(vein.transform, edge, Vector2.zero, new Vector2(44, 34), 22, side == 0 ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft);
+                veinBars[side] = Ui.Bar(vein.transform, edge, new Vector2(54 * sign, 0), new Vector2(160, 12), Color.white, side);
+            }
+            veinState = Ui.Label(vein.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(180, 34), 22, TextAnchor.MiddleCenter);
+            veinPointer = Label(new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(200, 40), 22, TextAnchor.MiddleCenter);
+            training = Label(new Vector2(0.5f, 1), new Vector2(0, -122), new Vector2(700, 40), 24, TextAnchor.MiddleCenter);
             title = Label(new Vector2(0.5f, 0.5f), new Vector2(0, 90), new Vector2(1400, 130), 92, TextAnchor.MiddleCenter);
             subtitle = Label(new Vector2(0.5f, 0.5f), new Vector2(0, 0), new Vector2(1400, 90), 28, TextAnchor.MiddleCenter);
             help = Label(new Vector2(0.5f, 0), new Vector2(0, 28), new Vector2(1700, 40), 22, TextAnchor.MiddleCenter);
@@ -43,6 +59,8 @@ namespace Mindsea.Game
             names[0].text = battle.NameOf(0);
             names[1].text = battle.NameOf(1);
             title.text = subtitle.text = "";
+            title.rectTransform.anchoredPosition = new Vector2(0, 90);
+            subtitle.rectTransform.anchoredPosition = Vector2.zero;
             for (int side = 0; side < 2; side++) talismans[side] = battle.TalismanCount(side);
             crosshair.SetActive(battle.Shown.playing);
             training.text = "";
@@ -52,8 +70,9 @@ namespace Mindsea.Game
                 : "WASD 移动    空格 上升    Shift 下降    鼠标左键 出手    E 施法    1 / 2 换兵器    Q 锁定 / 自由视角    Tab 换配置    R 重来    M 静音    Esc 暂停";
         }
 
-        public void Show(Arena world, int[,] talismansUsed)
+        public void Show(Arena world, int[,] talismansUsed, Camera view, Color[] qiColors)
         {
+            ShowVein(world, view, qiColors);
             for (int side = 0; side < 2; side++)
             {
                 life[side].fillAmount = world.HP[side] / world.Laws.Life;
@@ -69,11 +88,52 @@ namespace Mindsea.Game
             clock.text = seconds / 60 + ":" + (seconds % 60).ToString("00");
         }
 
+        void ShowVein(Arena world, Camera view, Color[] qiColors)
+        {
+            bool there = world.Laws.VeinTicks > 0;
+            vein.SetActive(there);
+            veinPointer.enabled = false;
+            if (!there) return;
+            int holder = world.VeinHolder;
+            float pulse = 0.65f + 0.35f * Mathf.Sin(Time.time * 8);
+            for (int side = 0; side < 2; side++)
+            {
+                float share = VeinView.Share(world, side);
+                veinBars[side].fillAmount = share;
+                veinBars[side].color = qiColors[side] * (share >= VeinUrgent ? new Color(1, 1, 1, pulse) : Color.white);
+                veinSeconds[side].text = (world.VeinHeld[side] / 60).ToString();
+                veinSeconds[side].color = share >= VeinUrgent ? Ui.Warning : Ui.Paper;
+            }
+            veinState.text = holder >= 0 ? NameOf(holder) + "占灵脉" : world.InVein(0) ? "灵脉争夺中" : "灵脉无人";
+            veinState.color = holder >= 0 ? Color.Lerp(qiColors[holder], Color.white, 0.65f) : Ui.Paper;
+            if (crosshair.activeSelf && !result.activeSelf && !world.InVein(0)) Point(view, world);
+        }
+
+        // "我方" for the person's own side, because the names of two kits say little in the middle of a fight.
+        string NameOf(int side) => crosshair.activeSelf ? side == 0 ? "我方" : "对手" : names[side].text;
+
+        // While the vein is out of view, points to it from the nearest edge of the screen.
+        void Point(Camera view, Arena world)
+        {
+            Vector3 at = view.WorldToViewportPoint(world.Laws.Vein.ToUnity());
+            var offset = new Vector2(at.x - 0.5f, at.y - 0.5f);
+            if (at.z < 0) offset = -offset;
+            const float side = 0.43f, up = 0.30f;
+            float reach = Mathf.Max(Mathf.Abs(offset.x) / side, Mathf.Abs(offset.y) / up);
+            if (at.z > 0 && reach <= 1) return;
+            veinPointer.enabled = true;
+            offset /= Mathf.Max(reach, 0.001f);
+            veinPointer.rectTransform.anchorMin = veinPointer.rectTransform.anchorMax = new Vector2(0.5f, 0.5f) + offset;
+            string arrow = Mathf.Abs(offset.x) / side > Mathf.Abs(offset.y) / up ? offset.x > 0 ? "▶" : "◀" : offset.y > 0 ? "▲" : "▼";
+            veinPointer.text = arrow + " 灵脉 " + Mathf.Max(0, (world.B[0].P - world.Laws.Vein).Length() - world.Laws.VeinRadius).ToString("0") + " 米";
+        }
+
         /// <summary>Where the damage came from, for both sides.</summary>
         public void Result(BattleReport report, bool replay)
         {
             result.SetActive(true);
-            title.rectTransform.anchoredPosition = new Vector2(0, 150);
+            title.rectTransform.anchoredPosition = new Vector2(0, 176);
+            subtitle.rectTransform.anchoredPosition = new Vector2(0, 92);
             for (int side = 0; side < 2; side++) accounts[side].text = Account(report.Sides[side]);
             resultHelp.text = (replay ? "R 再看一遍" : "R 再来一场") + "    Tab 换配置" + (replay ? "" : "    这一场已存档，可以重放，也可以让 Agent 拿去分析");
         }
@@ -85,6 +145,7 @@ namespace Mindsea.Game
                 text += (weapon.File.Contains("light") ? "轻剑" : weapon.File.Contains("heavy") ? "重剑" : "石块") + "    命中 " + weapon.Hits + " 次，伤 " + weapon.Damage.ToString("0") + "，擦过 " + weapon.NearMisses + " 次\n";
             if (side.SpellFrom != "") text += "法术    施放 " + side.Casts + " 次，伤 " + side.SpellDamage.ToString("0") + "\n";
             if (side.Talismans.Count > 0) text += "符咒    " + string.Join("、", side.Talismans.ConvertAll(t => "触发 " + t.Times.Count + " 次")) + "\n";
+            if (side.VeinHeld >= 0.5f) text += "独占灵脉 " + side.VeinHeld.ToString("0") + " 秒\n";
             if (side.SelfDamage >= 0.5f) text += "误伤自己 " + side.SelfDamage.ToString("0") + "\n";
             if (side.OutOfQi >= 0.1f) text += "灵力见底的时间占 " + (side.OutOfQi * 100).ToString("0") + "%";
             return text;

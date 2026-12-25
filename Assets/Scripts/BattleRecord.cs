@@ -25,6 +25,7 @@ namespace Mindsea.Game
     {
         public string Name, PlayedBy, BodyFrom, SpellFrom;
         public float Life, SelfDamage, SpellDamage, AverageQi, OutOfQi;
+        public float VeinHeld;          // seconds spent as the only pilot in the vein
         public int Casts;
         public List<Wound> Wounds = new List<Wound>();
         public List<WeaponReport> Weapons = new List<WeaponReport>();
@@ -42,6 +43,7 @@ namespace Mindsea.Game
         public LawValue[] LawOverrides;     // fields of Laws.Draft02 that the player's movement choice changed
         public int Ticks;
         public bool Finished;           // false when time ran out
+        public string End;              // "knockout", "vein" or "time"
         public float Seconds, Distance, AverageDistance;
         public SideReport[] Sides = { new SideReport(), new SideReport() };
         public Match Choices;
@@ -177,13 +179,15 @@ namespace Mindsea.Game
             Report.Ticks = world.Tick;
             Report.Seconds = Round(world.Tick * Arena.Dt);
             Report.AverageDistance = Round((float)(apart / world.Tick));
-            Report.Finished = world.HP[0] <= 0 || world.HP[1] <= 0;
-            float lead = world.HP[0] - world.HP[1];
-            Report.Winner = Mathf.Abs(lead) <= 0.01f ? "" : lead > 0 ? "a" : "b";
+            bool fell = world.HP[0] <= 0 || world.HP[1] <= 0, vein = VeinView.Share(world, 0) >= 1 || VeinView.Share(world, 1) >= 1;
+            Report.Finished = fell || vein;
+            Report.End = fell ? "knockout" : vein ? "vein" : "time";
+            Report.Winner = world.Winner < 0 ? "" : world.Winner == 0 ? "a" : "b";
             for (int side = 0; side < 2; side++)
             {
                 SideReport report = Report.Sides[side];
                 report.Life = world.HP[side];       // exact, so a replay can be checked against it
+                report.VeinHeld = Round(world.VeinHeld[side] * Arena.Dt);
                 report.SelfDamage = Round(report.SelfDamage);
                 report.SpellDamage = Round(report.SpellDamage);
                 report.AverageQi = Round(report.AverageQi / world.Tick, 100);
@@ -233,7 +237,7 @@ namespace Mindsea.Game
                 for (int side = 0; side < 2; side++)
                 {
                     string who = side == 0 ? "a" : "b";
-                    trace.Append($",{who}.hp,{who}.qi,{who}.incoming");
+                    trace.Append($",{who}.hp,{who}.qi,{who}.vein,{who}.incoming");
                     foreach (int k in Bodies(world, side))
                     {
                         string body = who + "." + (k < 2 ? "pilot" : k < weaponEnd ? k / 2 + "." + world.B[k].Material.Id : "spell");
@@ -247,6 +251,7 @@ namespace Mindsea.Game
             {
                 Number(trace.Append(','), world.HP[side]);
                 Number(trace.Append(','), world.Qi[side]);
+                Number(trace.Append(','), world.VeinHeld[side] * Arena.Dt);
                 trace.Append(world.Echo[side].Valid ? ",1" : ",0");
                 foreach (int k in Bodies(world, side))
                 {

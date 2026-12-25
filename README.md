@@ -35,6 +35,16 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 
 场景由 `Assets/Scripts/Editor/SceneBuilder.cs` 生成，要改场景就改这个脚本。
 
+## 灵脉
+
+台中央有一团灵脉，球心离地 2.5 米，半径 4 米。独自待在里面就计时，双方都在里面时谁都不计时，离开后已有的时间保留。累计 90 秒直接获胜，不看血量。规则由 mindsea-core 决定，客户端只负责显示：
+
+- 光罩的颜色是正占着的一方，没人时是青绿色，争夺时发白闪动。地上两圈弧线是双方的进度，屏幕上方有同样的进度条和秒数。
+- 一方占住时响一声，我方上行、对手下行。任何一方累计满 60 秒时有两声警钟。
+- 看不见灵脉时，屏幕边缘会有箭头指向它。
+
+功法里用 `vein`（从自己指向灵脉中心的向量）去占。自带的“守脉”就是这种打法。
+
 ## 声音
 
 音效由 `SoundSource/sounds.py` 合成，改动后重新运行 `python3 SoundSource/sounds.py Assets/Sound`（需要 numpy）。游戏里按 M 静音。

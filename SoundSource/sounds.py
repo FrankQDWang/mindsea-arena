@@ -101,6 +101,21 @@ save("Talisman", flutter + 0.7 * struck(t, [(1320, 1, 0.25), (1980, 0.7, 0.20), 
 t = time(4.0)
 save("Gong", struck(t, [(98, 1, 1.6), (147, 0.8, 1.3), (201, 0.7, 1.1), (263, 0.6, 0.9), (338, 0.5, 0.7), (452, 0.4, 0.5), (611, 0.3, 0.35)]) * (1 + 0.2 * tone(t, 3.1)) + 0.5 * band(noise(t), 200, 2500) * np.exp(-t / 0.05))
 
+# The vein: rising for the near side, falling for the other, and two dull bells as a warning.
+for name, notes in (("VeinOurs", (392, 523, 784)), ("VeinTheirs", (466, 370, 277))):
+    t = time(1.6)
+    signal = np.zeros_like(t)
+    for i, base in enumerate(notes):
+        start = int(i * 0.13 * RATE)
+        signal[start:] += struck(t[:len(t) - start], [(base, 1, 0.45), (base * 2.01, 0.4, 0.25), (base * 3.02, 0.15, 0.12)])
+    save(name, signal, 0.6)
+
+t = time(2.0)
+signal = np.zeros_like(t)
+for start in (0, int(0.4 * RATE)):
+    signal[start:] += struck(t[:len(t) - start], [(294, 1, 0.5), (311, 0.7, 0.5), (590, 0.5, 0.3), (883, 0.3, 0.2)])
+save("VeinWarning", signal, 0.7)
+
 t = time(0.09)
 save("Click", struck(t, [(1250, 1, 0.012), (2500, 0.4, 0.006)]), 0.4)
 
