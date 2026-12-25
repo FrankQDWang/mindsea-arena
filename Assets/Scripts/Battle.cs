@@ -527,8 +527,8 @@ namespace Mindsea.Game
             view.MouseCaptured = false;
             Sounds.Play("Gong", 0.7f);
             float a = World.HP[0], b = World.HP[1];
-            if (a <= 0) pilots[0].Defeat();
-            if (b <= 0) pilots[1].Defeat();
+            if (a <= 0) Beaten(0);
+            if (b <= 0) Beaten(1);
             int winner = World.Winner;
             string title = winner < 0 ? "平局" : !Playing ? loadouts[winner].Name + " 胜" : winner == 0 ? "胜" : "败";
             string how = a <= 0 || b <= 0 ? "" : winner >= 0 && VeinView.Share(World, winner) >= 1 ? (!Playing ? "" : winner == 0 ? "你" : "对手") + "占满了灵脉" : winner >= 0 ? "时间到，剩血多的一方胜" : "时间到";
@@ -564,6 +564,22 @@ namespace Mindsea.Game
             if (this && World == fought) hud.DrillExplained(words);
         }
 
+        void Beaten(int side)
+        {
+            pilots[side].Defeat();
+            for (int i = 2 + side; i < weapons.Count; i += 2) if (weapons[i]) weapons[i].Drop();
+        }
+
+        /// <summary>Where the blade of a side is that is out and nearest to its foe, null when none is out.</summary>
+        Vector3? BladeOut(int side, Vector3[] at)
+        {
+            if (over || setup.Open) return null;
+            Vector3? found = null;
+            for (int i = 2 + side; i < at.Length; i += 2)
+                if (World.B[i] != null && strikes.Blades[i].State >= BladeState.Strike && (found == null || (at[i] - at[1 - side]).sqrMagnitude < (found.Value - at[1 - side]).sqrMagnitude)) found = at[i];
+            return found;
+        }
+
         void Draw(float t)
         {
             var at = new Vector3[World.B.Length];
@@ -575,6 +591,7 @@ namespace Mindsea.Game
                 pilots[side].Show(at[side], b.Radius + b.HalfHeight, b.Velocity.ToUnity(), facing);
                 int gathering = over || setup.Open ? -1 : strikes.Gathering(side);
                 pilots[side].Gather(gathering < 0 ? null : strikes.Blades[gathering].Overhead ? "Raise" : "Draw");
+                pilots[side].Guide(BladeOut(side, at));
             }
             for (int side = 0; side < 2; side++) DrawSpell(side, at);
             for (int i = 2; i < weapons.Count; i++)

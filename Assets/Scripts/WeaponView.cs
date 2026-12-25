@@ -26,6 +26,8 @@ namespace Mindsea.Game
         BladeState before;
         Vector3 lastVelocity, tumbleAxis;
         Quaternion upright;
+        bool dropped;
+        float fallSpeed, floor, rolled;
         float bareUntil, tumble;            // tumble: degrees left to turn
 
         public void Restart(Color qi, GameObject look)
@@ -53,8 +55,48 @@ namespace Mindsea.Game
             Effects.Tint(gameObject, qi);
         }
 
+        const float Edge = 17.5f, Lying = 0.05f;    // where the stage ends, and how high a blade lies on it
+
+        /// <summary>Its pilot is beaten: nobody holds it up any more. Only the picture falls.</summary>
+        public void Drop()
+        {
+            if (dropped) return;
+            dropped = true;
+            trail.emitting = false;
+            Gathers(false);
+            foreach (ParticleSystem part in halo) part.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            Sounds.SetSpeed(flight, 0);
+            lastVelocity = Vector3.ClampMagnitude(lastVelocity, 5);
+            rolled = Vector3.SignedAngle(Vector3.forward, Vector3.ProjectOnPlane(transform.forward, Vector3.up), Vector3.up);
+        }
+
+        void Fall()
+        {
+            float dt = Time.deltaTime;
+            bool stage = new Vector2(transform.position.x, transform.position.z).magnitude < Edge;
+            floor = stage ? Lying : -60;
+            charge = Mathf.MoveTowards(charge, 0, 1.5f * dt);
+            block.SetFloat(Charge, charge);
+            foreach (Renderer part in parts) part.SetPropertyBlock(block);
+            if (transform.position.y <= floor + 0.001f && Mathf.Abs(fallSpeed) < 0.6f)
+            {
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0, rolled, 90), 1 - Mathf.Exp(-14 * dt));
+                return;
+            }
+            fallSpeed -= 11 * dt;
+            transform.position += (lastVelocity + Vector3.up * fallSpeed) * dt;
+            // It tips over, clatters once or twice and lies flat.
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(transform.position.y > 0.6f ? 50 : 0, rolled += 40 * dt, 90), 1 - Mathf.Exp(-5 * dt));
+            lastVelocity *= Mathf.Exp(-1.2f * dt);
+            if (transform.position.y > floor) return;
+            transform.position = new Vector3(transform.position.x, floor, transform.position.z);
+            fallSpeed = -0.32f * fallSpeed;
+            lastVelocity *= 0.4f;
+        }
+
         public void Show(Vector3 position, Vector3 velocity, Vector3 pilotVelocity, Vector3 aim, BladeState state)
         {
+            if (dropped) { Fall(); return; }
             transform.position = position;
             bool flying = (velocity - pilotVelocity).magnitude > FlyingSpeed;
             Vector3 direction = flying && state != BladeState.Return ? velocity : aim;
