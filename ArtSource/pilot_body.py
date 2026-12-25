@@ -3,6 +3,7 @@
 make_body() returns the skin with its arms straightened and its fingers posed, the places of the joints, and the
 bone weights, all in our own bone names. Blender space: Z up, the character faces -Y, metres.
 """
+import gzip
 import importlib
 import math
 import os
@@ -49,16 +50,35 @@ OLD_FACE = {
 OPEN_HAND = False       # the left hand flat with its fingers spread, for palm.py
 
 
+def targets_folder():
+    return os.path.join(os.path.dirname(importlib.import_module(MPFB).__file__), "data", "targets")
+
+
+def target_delta(name, count):
+    """How far a MakeHuman target moves every vertex, in our space."""
+    out = np.zeros((count, 3), np.float32)
+    with gzip.open(os.path.join(targets_folder(), name + ".target.gz"), "rt") as lines:
+        for line in lines:
+            if line.strip() and line[0] != "#":
+                i, x, y, z = line.split()
+                if int(i) < count:
+                    out[int(i)] = (float(x) * 0.1, -float(z) * 0.1, float(y) * 0.1)
+    return out
+
+
 def make_body(elder):
+    """elder is False or True for the first two pilots, or a dict with "macro", "race" and "face" (see people.py)."""
+    person = elder if isinstance(elder, dict) else None
     human = importlib.import_module(MPFB + ".services.humanservice").HumanService
     targets = importlib.import_module(MPFB + ".services.targetservice").TargetService
     detail = targets.get_default_macro_info_dict()
-    detail.update(OLD if elder else YOUNG)
-    detail["race"] = {"asian": 1.0, "caucasian": 0.0, "african": 0.0} if not elder else {"asian": 0.8, "caucasian": 0.2, "african": 0.0}
+    detail.update(person["macro"] if person else OLD if elder else YOUNG)
+    detail["race"] = person["race"] if person else {"asian": 1.0, "caucasian": 0.0, "african": 0.0} if not elder else {"asian": 0.8, "caucasian": 0.2, "african": 0.0}
     body = human.create_human(mask_helpers=False, detailed_helpers=True, extra_vertex_groups=True, feet_on_ground=True, scale=0.1, macro_detail_dict=detail)
-    folder = os.path.join(os.path.dirname(importlib.import_module(MPFB).__file__), "data", "targets")
-    for name, strength in (OLD_FACE if elder else YOUNG_FACE).items():
-        for each in {name, name.replace("/l-", "/r-")}:
+    folder = targets_folder()
+    for name, strength in (person["face"] if person else OLD_FACE if elder else YOUNG_FACE).items():
+        # "l-" means both sides, unless the name begins with "=".
+        for each in {name.lstrip("="), name if name[0] == "=" else name.replace("/l-", "/r-")} - {name if name[0] == "=" else ""}:
             path = os.path.join(folder, each + ".target.gz")
             assert os.path.exists(path), path
             targets.load_target(body, path, weight=strength, name=os.path.basename(each))
