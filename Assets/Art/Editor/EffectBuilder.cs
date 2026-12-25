@@ -32,6 +32,7 @@ namespace Mindsea.Art.Editor
             SwordGather();
             Launch();
             Sparks();
+            Wound();
             SpellBody();
             SpellCast();
             SpellBurst();
@@ -115,10 +116,38 @@ namespace Mindsea.Art.Editor
         static void Sparks()
         {
             var root = new GameObject("Sparks");
-            Streaks(root, "Fixed Sparks", 28, 50, 3, 11, new Color(1f, 0.7f, 0.36f), 0.8f);
-            ParticleSystem flash = Flash(root, "Flash", "Glow", 0.12f, 0.9f, 0.2f, 1f);
+            // Struck steel: a white-hot flash, a fan of sparks that fall and skip, and a few embers that hang on.
+            Hot(Streaks(root, "Fixed Sparks", 46, 58, 4, 17, new Color(1f, 0.26f, 0.06f), 1.6f), 0.25f, 0.7f, 3.5f);
+            Hot(Streaks(root, "Fixed Embers", 12, 90, 0.6f, 3, new Color(1f, 0.18f, 0.03f), 0.25f), 0.6f, 1.3f, 3);
+            Flash(root, "Fixed Core", "Glow", 0.09f, 1.7f, 0.5f, 3f);
+            SetColor(root.transform.Find("Fixed Core").GetComponent<ParticleSystem>(), new Color(1f, 0.86f, 0.62f));
+            ParticleSystem flash = Flash(root, "Flash", "Glow", 0.16f, 1.5f, 0.2f, 1f);
             SetColor(flash, Qi);
             Save(root);
+        }
+
+        /// <summary>A blade goes through someone. +Z is the way it went.</summary>
+        static void Wound()
+        {
+            var root = new GameObject("Wound");
+            Flash(root, "Flash", "Glow", 0.10f, 1.9f, 0.5f, 2f);
+            ParticleSystem spray = Streaks(root, "Fixed Spray", 26, 24, 2, 11, new Color(0.30f, 0.012f, 0.010f), 1.1f);
+            spray.GetComponent<ParticleSystemRenderer>().sharedMaterial = Blended("Spark", 1);
+            ParticleSystem.MainModule main = spray.main;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.25f, 0.6f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.13f);
+            Puffs(root, "Fixed Mist", 7, 0.55f, 0.5f, 1.1f, 2.4f);
+            SetColor(root.transform.Find("Fixed Mist").GetComponent<ParticleSystem>(), new Color(0.20f, 0.015f, 0.012f, 0.55f));
+            Streaks(root, "Rush", 14, 16, 8, 16, Qi, 0);
+            Save(root);
+        }
+
+        static void Hot(ParticleSystem system, float shortest, float longest, float brightness)
+        {
+            system.GetComponent<ParticleSystemRenderer>().sharedMaterial = Blended("Spark", brightness);
+            ParticleSystem.MainModule main = system.main;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(shortest, longest);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.02f, 0.055f);
         }
 
         /// <summary>Drawn at radius 1: scale the prefab to the body's radius.</summary>
@@ -247,36 +276,74 @@ namespace Mindsea.Art.Editor
             Flash(root, "Wave", "Shockwave", 0.3f, 1.7f, 0.1f, 1f, true);
         }
 
-        /// <summary>Slow cloud sea around and below the stage. Place it at the stage's origin.</summary>
+        /// <summary>What drifts over the stage: thin ground mist, dust in the light and a few dry leaves. Place it at the stage's origin.</summary>
         static void Mist()
         {
             var root = new GameObject("Mist");
-            ParticleSystem mist = Add(root, "Fixed Clouds", null, 1);
+            ParticleSystem mist = Add(root, "Fixed Mist", null, 1);
             mist.GetComponent<ParticleSystemRenderer>().sharedMaterial = Blended("Mist", 1);
-            SetColor(mist, new Color(0.86f, 0.92f, 0.95f, 0.4f));
-            ParticleSystem.MainModule main = mist.main;
-            main.prewarm = true;
-            main.duration = 30;
-            main.maxParticles = 140;
-            main.startLifetime = 30;
-            main.startSpeed = 0;
-            main.startSize = new ParticleSystem.MinMaxCurve(16, 34);
-            main.startRotation = new ParticleSystem.MinMaxCurve(-0.3f, 0.3f);
-            ParticleSystem.EmissionModule emission = mist.emission;
-            emission.rateOverTime = 4;
-            ParticleSystem.ShapeModule shape = mist.shape;
-            shape.shapeType = ParticleSystemShapeType.Donut;
-            shape.radius = 78;
-            shape.donutRadius = 34;
-            shape.scale = new Vector3(1, 1, 0.12f);
-            shape.rotation = new Vector3(90, 0, 0);
-            shape.position = new Vector3(0, -7, 0);
-            ParticleSystem.VelocityOverLifetimeModule drift = mist.velocityOverLifetime;
-            drift.enabled = true;
-            drift.orbitalY = 0.01f;
+            SetColor(mist, new Color(0.55f, 0.52f, 0.47f, 0.13f));
+            Drift(mist, 70, 14, 7, 13, new Vector3(52, 1.2f, 52), new Vector3(0, 0.3f, 0), new Vector3(0.7f, 0, 0.3f));
             Sheet(mist);
-            Fade(mist, 0.25f);
+            Fade(mist, 0.3f);
+
+            ParticleSystem dust = Add(root, "Fixed Dust", "Glow", 1);
+            SetColor(dust, new Color(1f, 0.80f, 0.52f, 0.55f));
+            Drift(dust, 170, 9, 0.02f, 0.05f, new Vector3(38, 9, 38), new Vector3(0, 4.5f, 0), new Vector3(0.5f, 0.05f, 0.25f));
+            Wander(dust, 0.35f, 0.3f);
+            Fade(dust, 0.2f);
+
+            ParticleSystem leaves = Add(root, "Fixed Leaves", null, 1);
+            leaves.GetComponent<ParticleSystemRenderer>().sharedMaterial = Blended("Fallen", 0.42f);
+            SetColor(leaves, Color.white);
+            Drift(leaves, 42, 11, 0.10f, 0.19f, new Vector3(46, 7, 46), new Vector3(-6, 6, -3), new Vector3(1.5f, -0.75f, 0.7f));
+            Wander(leaves, 1.1f, 0.35f);
+            Sheet(leaves);
+            var renderer = leaves.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Mesh;
+            renderer.mesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+            renderer.alignment = ParticleSystemRenderSpace.World;
+            ParticleSystem.MainModule main = leaves.main;
+            main.startRotation3D = true;
+            main.startRotationX = main.startRotationY = main.startRotationZ = new ParticleSystem.MinMaxCurve(0, 6.28f);
+            ParticleSystem.RotationOverLifetimeModule spin = leaves.rotationOverLifetime;
+            spin.enabled = spin.separateAxes = true;
+            spin.x = new ParticleSystem.MinMaxCurve(-2.4f, 2.4f);
+            spin.y = new ParticleSystem.MinMaxCurve(-1.6f, 1.6f);
+            spin.z = new ParticleSystem.MinMaxCurve(-2, 2);
+            Fade(leaves, 0.1f);
             Save(root);
+        }
+
+        static void Drift(ParticleSystem system, int count, float seconds, float small, float large, Vector3 room, Vector3 middle, Vector3 speed)
+        {
+            ParticleSystem.MainModule main = system.main;
+            main.prewarm = true;
+            main.duration = seconds;
+            main.maxParticles = count;
+            main.startLifetime = seconds;
+            main.startSpeed = 0;
+            main.startSize = new ParticleSystem.MinMaxCurve(small, large);
+            main.startRotation = new ParticleSystem.MinMaxCurve(-0.4f, 0.4f);
+            ParticleSystem.EmissionModule emission = system.emission;
+            emission.rateOverTime = count / seconds;
+            ParticleSystem.ShapeModule shape = system.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = room;
+            shape.position = middle;
+            ParticleSystem.VelocityOverLifetimeModule wind = system.velocityOverLifetime;
+            wind.enabled = true;
+            wind.x = speed.x;
+            wind.y = speed.y;
+            wind.z = speed.z;
+        }
+
+        static void Wander(ParticleSystem system, float strength, float often)
+        {
+            ParticleSystem.NoiseModule noise = system.noise;
+            noise.enabled = true;
+            noise.strength = strength;
+            noise.frequency = often;
         }
 
         // Building blocks ----------------------------------------------------
@@ -348,7 +415,7 @@ namespace Mindsea.Art.Editor
             Fade(system, 0, 0.7f);
         }
 
-        static void Streaks(GameObject root, string name, int count, float angle, float slow, float fast, Color color, float gravity)
+        static ParticleSystem Streaks(GameObject root, string name, int count, float angle, float slow, float fast, Color color, float gravity)
         {
             ParticleSystem system = Add(root, name, "Spark", 1.8f);
             SetColor(system, color);
@@ -369,6 +436,7 @@ namespace Mindsea.Art.Editor
             renderer.velocityScale = 0.06f;
             renderer.lengthScale = 1;
             Fade(system, 0);
+            return system;
         }
 
         static void Puffs(GameObject root, string name, int count, float seconds, float small, float large, float speed)
@@ -386,7 +454,7 @@ namespace Mindsea.Art.Editor
             shape.shapeType = ParticleSystemShapeType.Sphere;
             shape.radius = 0.4f;
             Sheet(system);
-            SetColor(system, new Color(0.8f, 0.86f, 0.88f));
+            SetColor(system, new Color(0.36f, 0.34f, 0.31f, 0.8f));
             Fade(system, 0.1f, 0.4f);
         }
 

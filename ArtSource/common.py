@@ -1,6 +1,7 @@
 """Shared mesh helpers for the procedural art scripts (Blender Python)."""
 import math
 
+import bmesh
 import bpy
 from mathutils import Vector
 
@@ -147,20 +148,20 @@ def modify(obj, kind, **settings):
 
 
 def weld(obj, distance=1e-5):
-    select_only(obj)
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.mesh.remove_doubles(threshold=distance)
-    bpy.ops.mesh.normals_make_consistent(inside=False)
-    bpy.ops.object.mode_set(mode="OBJECT")
+    edit(obj, lambda bm: (bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=distance), bmesh.ops.recalc_face_normals(bm, faces=bm.faces)))
 
 
 def fix_normals(obj):
-    select_only(obj)
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.mesh.normals_make_consistent(inside=False)
-    bpy.ops.object.mode_set(mode="OBJECT")
+    edit(obj, lambda bm: bmesh.ops.recalc_face_normals(bm, faces=bm.faces))
+
+
+def edit(obj, change):
+    """Without operators, which get slower with every object in the scene."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    change(bm)
+    bm.to_mesh(obj.data)
+    bm.free()
 
 
 def select_only(*objects):

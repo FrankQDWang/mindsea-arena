@@ -1,29 +1,107 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Mindsea.Game
 {
-    /// <summary>Shows one pilot. Chooses animations from the world state and never changes it.</summary>
+    /// <summary>
+    /// Shows one pilot. Everything here follows from the world state and never changes it.
+    /// The clips give the poses. This gives them weight: the body leans into a start and rocks back at a stop,
+    /// a blow knocks it off its axis, the head keeps to the opponent, and cloth and hair are dragged along.
+    /// </summary>
+    [DefaultExecutionOrder(100)]
     public sealed class PilotView : MonoBehaviour
     {
         public Animator animator;
         public Renderer body;
-        static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
+        static readonly int BaseColor = Shader.PropertyToID("_BaseColor"), Sideways = Animator.StringToHash("Sideways"), Ahead = Animator.StringToHash("Ahead");
+        static readonly string[] Strikes = { "Cast", "Sweep", "Chop" };
 
-        string current;
-        float busyUntil;
-        bool defeated;
-        string gathers;
-        float armed;
-        const int Arms = 1;     // the animation layer that moves the arms alone, so a pilot can gather while flying
+        const int Torso = 1;                // the animation layer from the waist up, so a pilot strikes without losing the flight below
+        const float FullSpeed = 7;          // m/s at which the flight poses are reached
+        const float Waist = 0.95f;          // the body turns about this height
+        const float HoldTime = 0.07f;       // how long a blow freezes the picture of the one it hits
+
+        Transform model, head;
+        Tail[] tails;
+        Vector2 stride, strideSpeed;        // how much of the flight poses shows: right, ahead
+        Vector3 lastVelocity, push;         // push: acceleration, smoothed
+        Vector3 lean, leanSpeed;            // degrees: pitch, turn, roll
+        float lastTurn;
+        float busyUntil, heldUntil, torso, sinceStrike = 9;
+        int strike;
+        bool defeated, fresh;
+        string gathers, shows;
+        Vector3 looksAt;
+
+        /// <summary>One bone of cloth or hair. Its tip has a weight of its own and is dragged back to where the clip wants it.</summary>
+        sealed class Tail
+        {
+            public Transform bone;
+            public Vector3 axis;            // from the bone to its tip, in the bone's own space
+            public float stiff, damp, air, most;
+            Vector3 tip, speed;
+
+            public void Follow(float dt, bool snap, Vector3 wind)
+            {
+                Vector3 from = bone.position, wanted = bone.TransformVector(axis), goal = from + wanted;
+                if (snap || (tip - goal).sqrMagnitude > 4) { tip = goal; speed = Vector3.zero; return; }
+                speed += ((goal - tip) * stiff + (wind - speed) * air) * dt;
+                speed *= Mathf.Exp(-damp * dt);
+                tip += speed * dt;
+                Vector3 now = Vector3.RotateTowards(wanted.normalized, (tip - from).normalized, most * Mathf.Deg2Rad, 0) * wanted.magnitude;
+                Vector3 kept = from + now;
+                speed += (kept - tip) / Mathf.Max(dt, 1e-3f) * 0.4f;      // the cloth is not elastic
+                speed = Vector3.ClampMagnitude(speed, 25);
+                tip = kept;
+                bone.rotation = Quaternion.FromToRotation(wanted, now) * bone.rotation;
+            }
+        }
+
+        void Prepare()
+        {
+            if (tails != null) return;
+            model = animator.transform;
+            var bones = new Dictionary<string, Transform>();
+            foreach (Transform t in model.GetComponentsInChildren<Transform>()) bones[t.name] = t;
+            head = bones["head"];
+            var list = new List<Tail>();
+            void Add(string name, string next, float stiff, float damp, float air, float most)
+            {
+                Transform bone = bones[name];
+                // The last bone of a chain has no child to point at. It goes on in the direction of the one before it.
+                Vector3 axis = next != null ? bone.InverseTransformPoint(bones[next].position) : bone.parent.InverseTransformPoint(bone.position);
+                list.Add(new Tail { bone = bone, axis = axis, stiff = stiff, damp = damp, air = air, most = most });
+            }
+            foreach (string side in new[] { "f", "b", "l", "r" })
+            {
+                Add("skirt_" + side, "skirt_" + side + "2", 120, 5, 0.9f, 20);
+                Add("skirt_" + side + "2", null, 62, 3.6f, 1.6f, 42);
+            }
+            Add("hair_1", "hair_2", 100, 4, 1.0f, 40);
+            Add("hair_2", null, 46, 2.8f, 1.8f, 60);
+            foreach (string side in new[] { "l", "r" })
+            {
+                Transform sleeve = bones["sleeve_" + side], forearm = sleeve.parent;
+                // The wide sleeve hangs down from the forearm.
+                Vector3 hang = Quaternion.Inverse(sleeve.rotation) * Vector3.down;
+                list.Add(new Tail { bone = sleeve, axis = sleeve.InverseTransformVector(sleeve.rotation * hang * 0.25f), stiff = 80, damp = 4, air = 1.6f, most = 45 });
+            }
+            tails = list.ToArray();
+        }
 
         public void Restart(Color robe)
         {
+            Prepare();
             defeated = false;
-            busyUntil = 0;
+            fresh = true;
+            busyUntil = heldUntil = 0;
             gathers = null;
-            animator.SetLayerWeight(Arms, armed = 0);
-            current = null;
-            Play("Idle", 0);
+            stride = strideSpeed = Vector2.zero;
+            lastVelocity = push = lean = leanSpeed = Vector3.zero;
+            animator.speed = 1;
+            animator.SetLayerWeight(Torso, torso = 0);
+            animator.Play("Move", 0, 0);
+            shows = "Move";
             UnityEngine.Material[] materials = body.sharedMaterials;
             for (int i = 0; i < materials.Length; i++)
             {
@@ -36,54 +114,144 @@ namespace Mindsea.Game
 
         public void Show(Vector3 center, float footOffset, Vector3 velocity, Vector3 facing)
         {
-            transform.position = center - Vector3.up * footOffset;
+            float dt = Time.deltaTime;
+            bool held = Time.time < heldUntil;
+            // The one who is hit shakes in place for a moment. The world goes on, so the picture is back with it right after.
+            Vector3 shiver = held ? new Vector3(Mathf.Sin(Time.time * 190), Mathf.Sin(Time.time * 230 + 1), Mathf.Sin(Time.time * 170 + 2)) * 0.028f : Vector3.zero;
+            transform.position = center - Vector3.up * footOffset + shiver;
+            animator.speed = held ? 0.05f : 1;
+            looksAt = center + facing;
             facing.y = 0;
             if (facing.sqrMagnitude > 0.01f && !defeated)
-                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(facing), 1 - Mathf.Exp(-12 * Time.deltaTime));
-            if (!defeated && Time.time >= busyUntil) Play(MoveState(transform.InverseTransformDirection(velocity)), 0.2f);
+                transform.rotation = fresh ? Quaternion.LookRotation(facing) : Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(facing), 1 - Mathf.Exp(-11 * dt));
+            if (dt <= 0) return;
+
+            Vector3 change = fresh ? Vector3.zero : Vector3.ClampMagnitude((velocity - lastVelocity) / dt, 60);
+            lastVelocity = velocity;
+            push = Vector3.Lerp(push, change, 1 - Mathf.Exp(-14 * dt));
+            Quaternion back = Quaternion.Inverse(transform.rotation);
+            Vector3 local = back * velocity, pushed = back * push;
+
+            Vector2 wanted = Vector2.ClampMagnitude(new Vector2(local.x, local.z) / FullSpeed, 1);
+            stride = Vector2.SmoothDamp(stride, wanted, ref strideSpeed, 0.13f, 100, dt);
+            animator.SetFloat(Sideways, stride.x);
+            animator.SetFloat(Ahead, stride.y);
+
+            float turned = fresh ? 0 : Mathf.DeltaAngle(lastTurn, transform.eulerAngles.y) / dt;
+            lastTurn = transform.eulerAngles.y;
+            // Into the push: forward when it speeds up, rocking back when it brakes, banking in a turn.
+            var goal = new Vector3(Mathf.Clamp(pushed.z * 0.75f - local.y * 0.9f, -24, 24), 0, Mathf.Clamp(-pushed.x * 0.75f - turned * 0.035f, -22, 22));
+            if (defeated) goal = Vector3.zero;
+            const float Stiff = 120, Damp = 13;     // a little under what would stop it dead, so it swings past once
+            if (!held)
+            {
+                leanSpeed += ((goal - lean) * Stiff - leanSpeed * Damp) * Mathf.Min(dt, 0.04f);
+                lean += leanSpeed * Mathf.Min(dt, 0.04f);
+            }
+            Quaternion tilt = Quaternion.Euler(lean);
+            float breath = defeated ? 0 : 0.03f * Mathf.Sin(Time.time * 1.9f + transform.GetSiblingIndex()) * (1 - stride.magnitude);
+            Vector3 waist = Vector3.up * Waist;
+            model.localRotation = tilt;
+            model.localPosition = waist - tilt * waist + Vector3.up * breath;
+
+            sinceStrike += dt;
+            bool acts = !defeated && Time.time < busyUntil;
+            float weight = acts || !defeated && gathers != null ? 1 : 0;
+            torso = Mathf.MoveTowards(torso, weight, dt * (weight > torso ? 16 : 3.6f));
+            float eased = torso * torso * (3 - 2 * torso);
+            animator.SetLayerWeight(Torso, eased);
         }
 
         /// <summary>"Raise" while a blade gathers overhead, "Draw" while it gathers behind, null otherwise. Call every frame.</summary>
         public void Gather(string pose)
         {
-            bool free = !defeated && Time.time >= busyUntil;
-            if (pose != null && pose != gathers) animator.CrossFadeInFixedTime(pose, armed > 0.1f ? 0.15f : 0, Arms, 0);
-            if (pose != null) gathers = pose;
-            armed = Mathf.MoveTowards(armed, free && pose != null ? 1 : 0, Time.deltaTime * (free ? 5 : 14));
-            if (armed == 0) gathers = null;
-            animator.SetLayerWeight(Arms, armed);
+            if (defeated || Time.time < busyUntil) return;
+            if (pose != null && pose != gathers) Act(pose, torso > 0.1f ? 0.16f : 0);
+            gathers = pose;
         }
 
-        static string MoveState(Vector3 local)
+        /// <summary>"Cast" for a sword strike, "Spell" or "Talisman" for those. Strikes in a row differ from each other.</summary>
+        public void Cast(string state = "Cast")
         {
-            if (new Vector2(local.x, local.z).magnitude < 1.5f) return "Idle";
-            if (Mathf.Abs(local.x) > Mathf.Abs(local.z)) return local.x > 0 ? "FlyRight" : "FlyLeft";
-            return local.z > 0 ? "Fly" : "FlyBack";
+            if (state == "Cast")
+            {
+                strike = sinceStrike > 2.5f ? 0 : (strike + 1) % Strikes.Length;
+                sinceStrike = 0;
+                state = Strikes[strike];
+                // The whole body goes into it.
+                leanSpeed += new Vector3(strike == 2 ? 190 : 120, strike == 1 ? 260 : -170, strike == 1 ? -60 : 40);
+            }
+            else if (state == "Spell") leanSpeed += new Vector3(-110, 0, 0);
+            OneShot(state, state == "Spell" ? 0.95f : 0.62f, 0.05f);
         }
 
-        /// <summary>"Cast" for a sword strike, "Spell" or "Talisman" for those.</summary>
-        public void Cast(string state = "Cast") { OneShot(state, state == "Spell" ? 1 : 0.75f); }
-        public void Hit() { OneShot("Hit", 0.45f); }
+        /// <param name="blow">Which way the blow pushes.</param>
+        /// <param name="strength">0 to 1.</param>
+        public void Hit(Vector3 blow, float strength)
+        {
+            if (defeated) return;
+            Vector3 local = Quaternion.Inverse(transform.rotation) * blow.normalized;
+            float force = Mathf.Lerp(150, 430, strength);
+            leanSpeed += new Vector3(local.z * force, local.x * force * 0.7f, -local.x * force);
+            heldUntil = Time.time + Mathf.Lerp(0.03f, HoldTime, strength);
+            if (strength > 0.15f) OneShot("Hit", 0.38f, 0.03f);
+        }
 
         public void Defeat()
         {
+            if (defeated) return;
             defeated = true;
-            Play("Defeat", 0.1f);
+            gathers = null;
+            if (shows == "Defeat") return;
+            shows = "Defeat";
+            animator.CrossFadeInFixedTime("Defeat", 0.12f, 0);
         }
 
-        void OneShot(string state, float seconds)
+        void OneShot(string state, float seconds, float fade)
         {
             if (defeated) return;
             busyUntil = Time.time + seconds;
-            current = state;
-            animator.CrossFadeInFixedTime(state, 0.06f, 0, 0);
+            gathers = null;
+            Act(state, torso > 0.1f ? fade : 0);
         }
 
-        void Play(string state, float fade)
+        void Act(string state, float fade)
         {
-            if (current == state) return;
-            current = state;
-            animator.CrossFadeInFixedTime(state, fade);
+            if (fade > 0) animator.CrossFadeInFixedTime(state, fade, Torso, 0);
+            else animator.Play(state, Torso, 0);
+        }
+
+        // After the clips have posed the bones.
+        void LateUpdate()
+        {
+            if (tails == null || Time.deltaTime <= 0) return;
+            if (!defeated)
+            {
+                // The eyes stay on the opponent, as far as a neck turns.
+                Vector3 toFoe = looksAt - transform.position - Vector3.up * Waist;
+                Quaternion tilted = model.rotation * Quaternion.Inverse(transform.rotation);
+                Quaternion upright = Quaternion.Slerp(Quaternion.identity, Quaternion.Inverse(tilted), 0.5f);
+                float up = Mathf.Asin(Mathf.Clamp(toFoe.normalized.y, -1, 1)) * Mathf.Rad2Deg;
+                head.rotation = Quaternion.AngleAxis(-Mathf.Clamp(up, -35, 35) * 0.7f, transform.right) * upright * head.rotation;
+            }
+            Vector3 wind = new Vector3(1.3f, 0, 0.6f) * (0.7f + 0.5f * Mathf.Sin(Time.time * 0.9f));
+            int parts = Mathf.CeilToInt(Time.deltaTime / 0.012f);
+            Drag(parts, wind);
+            fresh = false;
+        }
+
+        void Drag(int parts, Vector3 wind)
+        {
+            // The bones are set from the clip once, so the small steps are taken one bone at a time from the root outwards.
+            foreach (Tail tail in tails)
+            {
+                Quaternion posed = tail.bone.rotation;
+                for (int i = 0; i < parts; i++)
+                {
+                    tail.bone.rotation = posed;
+                    tail.Follow(Time.deltaTime / parts, fresh, wind);
+                }
+            }
         }
     }
 }

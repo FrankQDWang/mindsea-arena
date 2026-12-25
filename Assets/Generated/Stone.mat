@@ -1,0 +1,56 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Stone
+  m_Shader: {fileID: 4800000, guid: 2132a860f9b6e45c2ba07dca220d99ee, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _Color2D:
+        m_Texture: {fileID: 2800000, guid: 3f3e2f86c955e4153b2c16d2fb7d7578, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Mask2D:
+        m_Texture: {fileID: 2800000, guid: 269eee04241ba41f99ac01f85c99f23e, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MossColor2D:
+        m_Texture: {fileID: 2800000, guid: 1a3f1c4caed304b1c959748681aac54f, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Normal2D:
+        m_Texture: {fileID: 2800000, guid: 72da249ab8c3445c39e5966ab96061e5, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Grey: 0.85
+    - _Moss: 0.36
+    - _MossSize: 2.2
+    - _Relief: 1.1
+    - _Shine: 1
+    - _Size: 2.4
+    - _Vary: 0.4
+    - _Wet: 0.8
+    m_Colors:
+    - _MossTint: {r: 0.62, g: 0.6, b: 0.5, a: 1}
+    - _Tint: {r: 0.6, g: 0.61, b: 0.62, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

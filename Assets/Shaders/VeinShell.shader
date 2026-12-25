@@ -43,7 +43,7 @@ Shader "MindSea/Vein Shell"
                 float flow = 0.75 + 0.25 * sin(i.world.y * 4 - _Time.y * 2 + sin(atan2(i.world.z, i.world.x) * 3 + _Time.y));
                 float foot = exp(-max(i.world.y, 0) * 2.2);
                 half3 color = lerp(half3(0.88, 0.95, 0.97), _Color.rgb * 1.3, saturate(foot * 1.6));
-                return half4(color, saturate((edge * 0.34 + foot * 0.45) * flow * _Strength));
+                return half4(color, saturate((edge * 0.13 + foot * 0.30) * flow * _Strength));
             }
             ENDHLSL
         }

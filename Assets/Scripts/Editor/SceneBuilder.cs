@@ -27,9 +27,11 @@ namespace Mindsea.Game.Editor
             UseUrp();
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            Lighting();
-            Model("Stage", null);
-            Model("Peaks", null);
+            ArenaLook.Forget();
+            ArenaLook.Light();
+            ArenaLook.Grade();
+            ArenaLook.Dress(Model("Stage", null));
+            ArenaLook.Dress(Model("Peaks", null));
 
             AnimatorController motions = Motions();
             var battle = new GameObject("Battle").AddComponent<Battle>();
@@ -37,6 +39,8 @@ namespace Mindsea.Game.Editor
             battle.lightSword = Weapon("LightSword", 1);
             battle.heavySword = Weapon("HeavySword", 1.8f);
             battle.sparks = Effect("Sparks");
+            battle.wound = Effect("Wound");
+            battle.robes = new[] { new Color(0.018f, 0.042f, 0.058f).gamma, new Color(0.105f, 0.014f, 0.011f).gamma };
             battle.spellBody = Effect("SpellBody");
             battle.spellCast = Effect("SpellCast");
             battle.spellBurst = Effect("SpellBurst");
@@ -100,40 +104,11 @@ namespace Mindsea.Game.Editor
             }
             pipeline.mainLightShadowmapResolution = 4096;
             pipeline.shadowCascadeCount = 4;
+            pipeline.supportsCameraDepthTexture = true;
+            ArenaLook.Corners(AssetDatabase.LoadAssetAtPath<UniversalRendererData>(Generated + "/UrpRenderer.asset"));
             EditorUtility.SetDirty(pipeline);
             GraphicsSettings.defaultRenderPipeline = pipeline;
             QualitySettings.renderPipeline = pipeline;
-        }
-
-        static void Lighting()
-        {
-            var sun = new GameObject("Sun").AddComponent<Light>();
-            sun.type = LightType.Directional;
-            sun.color = new Color(1f, 0.93f, 0.82f);
-            sun.intensity = 1.5f;
-            sun.shadows = LightShadows.Soft;
-            sun.transform.rotation = Quaternion.Euler(38, -35, 0);
-
-            var mist = new Color(0.66f, 0.76f, 0.82f);
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogDensity = 0.007f;
-            RenderSettings.fogColor = mist;
-            RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.58f, 0.68f, 0.76f);
-            RenderSettings.ambientEquatorColor = new Color(0.46f, 0.52f, 0.54f);
-            RenderSettings.ambientGroundColor = new Color(0.24f, 0.26f, 0.25f);
-
-            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
-            AssetDatabase.CreateAsset(profile, Generated + "/Look.asset");
-            var bloom = profile.Add<Bloom>(true);
-            bloom.threshold.Override(1);
-            bloom.intensity.Override(0.7f);
-            profile.Add<Tonemapping>(true).mode.Override(TonemappingMode.ACES);
-            foreach (VolumeComponent part in profile.components) AssetDatabase.AddObjectToAsset(part, profile);
-            var volume = new GameObject("Look").AddComponent<Volume>();
-            volume.isGlobal = true;
-            volume.sharedProfile = profile;
         }
 
         static GameObject Model(string name, Transform parent)
@@ -144,34 +119,35 @@ namespace Mindsea.Game.Editor
             return instance;
         }
 
+        // Flight is one blend of poses for the whole body. Whatever the arms do lies over it, from the waist up.
         static AnimatorController Motions()
         {
             var controller = AnimatorController.CreateAnimatorControllerAtPath(Generated + "/Cultivator.controller");
-            AnimatorStateMachine machine = controller.layers[0].stateMachine;
-            controller.AddLayer(new AnimatorControllerLayer { name = "Arms", defaultWeight = 0, avatarMask = Arms(controller), stateMachine = new AnimatorStateMachine { name = "Arms", hideFlags = HideFlags.HideInHierarchy } });
-            AnimatorStateMachine arms = controller.layers[1].stateMachine;
-            AssetDatabase.AddObjectToAsset(arms, controller);
-            var clips = AssetDatabase.LoadAllAssetsAtPath("Assets/Art/Models/Cultivator.fbx").OfType<AnimationClip>().Where(c => !c.name.StartsWith("__"));
-            foreach (AnimationClip clip in clips)
-            {
-                AnimatorState state = (ArmClips.Contains(clip.name) ? arms : machine).AddState(clip.name);
-                state.motion = clip;
-                if (clip.name == "Idle") machine.defaultState = state;
-            }
+            controller.AddParameter("Sideways", AnimatorControllerParameterType.Float);
+            controller.AddParameter("Ahead", AnimatorControllerParameterType.Float);
+            var clips = AssetDatabase.LoadAllAssetsAtPath("Assets/Art/Models/Cultivator.fbx").OfType<AnimationClip>().Where(c => !c.name.StartsWith("__")).ToDictionary(c => c.name);
+            controller.layers[0].stateMachine.defaultState = controller.CreateBlendTreeInController("Move", out BlendTree move, 0);
+            move.blendType = BlendTreeType.FreeformDirectional2D;
+            move.blendParameter = "Sideways";
+            move.blendParameterY = "Ahead";
+            foreach (var (name, way) in new[] { ("Idle", Vector2.zero), ("Fly", Vector2.up), ("FlyBack", Vector2.down), ("FlyLeft", Vector2.left), ("FlyRight", Vector2.right) }) move.AddChild(clips[name], way);
+            controller.layers[0].stateMachine.AddState("Defeat").motion = clips["Defeat"];
+            controller.AddLayer(new AnimatorControllerLayer { name = "Torso", defaultWeight = 0, avatarMask = Torso(controller), stateMachine = new AnimatorStateMachine { name = "Torso", hideFlags = HideFlags.HideInHierarchy } });
+            AnimatorStateMachine torso = controller.layers[1].stateMachine;
+            AssetDatabase.AddObjectToAsset(torso, controller);
+            foreach (string name in new[] { "Cast", "Sweep", "Chop", "Spell", "Talisman", "Hit", "Raise", "Draw" }) torso.AddState(name).motion = clips[name];
             return controller;
         }
 
-        static readonly string[] ArmClips = { "Raise", "Draw" };
-
-        static AvatarMask Arms(AnimatorController controller)
+        static AvatarMask Torso(AnimatorController controller)
         {
             Transform model = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Models/Cultivator.fbx").transform;
             Transform[] bones = model.GetComponentsInChildren<Transform>();
-            var mask = new AvatarMask { name = "Arms", transformCount = bones.Length };
+            var mask = new AvatarMask { name = "Torso", transformCount = bones.Length };
             for (int i = 0; i < bones.Length; i++)
             {
                 mask.SetTransformPath(i, AnimationUtility.CalculateTransformPath(bones[i], model));
-                mask.SetTransformActive(i, bones[i].GetComponentsInParent<Transform>(true).Any(t => t.name.StartsWith("upperarm_")));
+                mask.SetTransformActive(i, bones[i].GetComponentsInParent<Transform>(true).Any(t => t.name == "spine") && !bones[i].name.StartsWith("hair"));
             }
             AssetDatabase.AddObjectToAsset(mask, controller);
             return mask;
@@ -181,6 +157,7 @@ namespace Mindsea.Game.Editor
         {
             var root = new GameObject(side == 0 ? "Pilot A" : "Pilot B").AddComponent<PilotView>();
             GameObject model = Model(side == 0 ? "Cultivator" : "ElderCultivator", root.transform);
+            ArenaLook.Clothe(model);
             root.animator = model.GetComponent<Animator>();
             root.animator.runtimeAnimatorController = motions;
             root.animator.applyRootMotion = false;
@@ -234,8 +211,7 @@ namespace Mindsea.Game.Editor
             camera.tag = "MainCamera";
             camera.fieldOfView = 58;
             camera.farClipPlane = 600;
-            camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = RenderSettings.fogColor;
+            camera.clearFlags = CameraClearFlags.Skybox;
             camera.GetUniversalAdditionalCameraData().renderPostProcessing = true;
             camera.gameObject.AddComponent<AudioListener>();
             return camera.gameObject.AddComponent<BattleCamera>();

@@ -1,6 +1,8 @@
 # 美术约定
 
-模型由 `ArtSource/` 的 Blender 脚本生成，导出为 FBX 放进 `Assets/Art/Models/`。风格是简洁的低多边形，已认可。
+画风照《艾尔登法环》和《只狼》的气质：偏写实、偏暗，低斜的夕阳、雾和逆光，旧石头旧布料，动作有重量。只学气质，不用它们的任何素材。
+
+模型由 `ArtSource/` 的 Blender 脚本生成，导出为 FBX 放进 `Assets/Art/Models/`。
 
 改完模型后，用 `ArtSource/preview.py` 按游戏镜头的角度出一张合成图检查效果，命令写在文件开头。
 
@@ -8,7 +10,7 @@
 
 | 文件 | 约定 |
 | --- | --- |
-| `Cultivator.fbx` | 高约 1.8 米，原点在脚底，Unity 中面朝 +Z。动作：`Idle` `Fly` `FlyBack` `FlyLeft` `FlyRight`（循环），`Cast`（出剑）`Spell`（施法）`Talisman`（甩符）`Hit` `Defeat`（单次），`Raise`（剑悬在头顶时举手）`Draw`（剑藏在身后时收肘）只驱动手臂，由动画控制器的 `Arms` 层叠在飞行动作上。`Robe` 材质用来区分双方颜色，手部骨骼为 `hand_l` `hand_r` |
+| `Cultivator.fbx` | 高约 1.8 米，原点在脚底，Unity 中面朝 +Z。动作：`Idle` `Fly` `FlyBack` `FlyLeft` `FlyRight`（循环），`Cast` `Sweep` `Chop`（出剑）`Spell`（施法）`Talisman`（甩符）`Hit` `Defeat`（单次），`Raise`（剑悬在头顶时举手）`Draw`（剑藏在身后时收肘）由动画控制器的 `Torso` 层叠在飞行动作上。`Robe` 材质用来区分双方颜色，手部骨骼为 `hand_l` `hand_r` |
 | `ElderCultivator.fbx` | 第二位修士：白发、长须、高冠、云肩。骨骼、`Robe` 材质和原点与 `Cultivator.fbx` 完全相同，自身不带动作，直接用 `Cultivator.fbx` 的动作和同一个动画控制器。由 `cultivator.py` 加参数 `elder` 生成 |
 | `LightSword.fbx` `HeavySword.fbx` | 剑尖朝 +Z，原点在重心。场景里没有可供金属反射的东西，剑身金属度要低，否则会发黑 |
 | `Stage.fbx` | 台面 y = 0，半径 18 米。8 根石柱的位置、半径和高度必须与 mindsea-core 的 `Laws.Draft02` 一致，否则会撞到看不见的东西。柱身半径不超过 0.6 米。松树、石灯等高出台面的东西，放在修士能到达的 36 米见方范围之外 |
@@ -20,6 +22,43 @@
 
 - 除 `Cultivator` 外，FBX 的根节点自带 -90° 的 X 旋转。摆放模型时放在一个空物体下面，转动空物体，不要直接覆盖模型自己的旋转。
 - 模型的材质按导入时的渲染管线生成。先设好 URP 再导入；如果材质变成了 `Standard`，再刷新一次资源即可。
+
+## 光线、空气和表面
+
+都在 `Assets/Scripts/Editor/ArenaLook.cs` 里定，由 `SceneBuilder` 调用，重建场景后生效。
+
+- 石头、树皮、泥土不用 UV。`Surface.shader` 从三个方向贴实拍贴图，按模型的材质名（`Stone` `Rock` `Bark` 等）选贴图和颜色，表在 `Skins` 里。顶点颜色的红色是每块石头的编号，让相邻的石板深浅不同。
+- 天空是一张实拍照片，`Air.hlsl` 统一调色。照片里的太阳永远对准场景里的 `Sun`，雾的颜色也从同一张照片取，所以改阳光方向只需转 `Sun`。
+- `Haze.shader` 在实心物体之后、透明物体之前画雾和光柱，因此剑光、光圈和提示不会被雾盖住。改暗画面时要保持这个顺序。
+- 太阳周围的天空压在纯白以下，因为血条和文字会叠在上面。
+- 重做台子和远山：`blender --background --factory-startup --python ArtSource/stage.py -- Assets/Art/Models`。松针、草和落叶的贴图由 `ArtSource/leaves.py` 画。
+
+在 M4 上按 2560 × 1600 逐帧渲染空场景约 10 到 12 毫秒。
+
+![现在的场景](images/arena.jpg)
+
+### 素材来源
+
+| 文件 | 来源 | 授权 |
+| --- | --- | --- |
+| `Surfaces/Boulder*` | Poly Haven `rock_boulder_dry` | CC0 |
+| `Surfaces/Cliff*` | Poly Haven `rock_face_03` | CC0 |
+| `Surfaces/DarkRock*` | Poly Haven `lichen_rock` | CC0 |
+| `Surfaces/Litter*` | Poly Haven `forest_leaves_02` | CC0 |
+| `Surfaces/Bark*` | Poly Haven `sakura_bark` | CC0 |
+| `Surfaces/Sky.hdr` | Poly Haven `scythian_tombs_puresky` | CC0 |
+
+其余贴图和全部模型都是自己用脚本做的。
+
+## 动作
+
+动画片段只给出姿势，重量由 `PilotView.cs` 加上：
+
+- 飞行是五个姿势按速度混合，起飞时身体往前倾，急停时往后仰，再摆回来一次。
+- 出剑、施法、甩符和受击只盖住腰以上，所以飞行中出剑不会突然站直。连续出剑轮流用 `Cast`（刺）`Sweep`（横扫）`Chop`（下劈）。
+- 衣摆、袖子和头发的骨骼各有惯性，由 `Tail` 计算。新人物要沿用 `skirt_*` `sleeve_*` `hair_*` 这些骨骼名。
+- 被击中时画面里的人停顿最多 0.07 秒再跟上。规则和时间不停，也不改 `Time.timeScale`。
+- `BattleCamera.Shake` 按距离减弱，只晃画面。
 
 ## 怎样看懂对手的剑
 
@@ -66,6 +105,7 @@
 | `Flame` `Bolt` | 火舌和闪电，2 × 2 共四种 |
 | `Swoosh` `Frost` `Palm` | 风团、冰晶、手掌 |
 | `Soft` | 没有亮心的柔光，几个排在一起能连成一片 |
+| `Fallen` | 四种落叶，2 × 2 |
 
 预制体放在 `Assets/Art/Effects/`，由 `Assets/Art/Editor/EffectBuilder.cs` 生成。要改效果就改这个脚本，再运行菜单 `MindSea/Rebuild Effects`。客户端按碰撞和事件数据触发：
 
@@ -74,13 +114,14 @@
 | `SwordTrail` | 飞剑飞行 | 挂在飞剑下，设置 `startColor` 和透明的 `endColor` |
 | `SwordGlow` | 常驻在每把飞剑上 | 挂在飞剑下，染成所属一方的灵力颜色，让静止的飞剑在远处也看得清 |
 | `Sparks` | 飞剑碰撞 | +Z 朝撞击法线 |
+| `Wound` | 剑刺中人 | +Z 朝剑的去向 |
 | `SpellBody` | 灵团存在期间 | 按半径 1 米制作，缩放到灵团半径，跟随灵团 |
 | `SwordGather` | 剑悬在头顶或身后蓄势 | 挂在飞剑下，用发射模块的开关控制 |
 | `Launch` | 每次出剑的瞬间 | +Z 朝剑的去向 |
 | `SpellCast` | 凝聚法术 | +Z 朝施法方向 |
 | `SpellBurst` | 灵团炸开 | 按 3 米范围制作 |
 | `TalismanTrigger` | 触发符箓 | +Z 朝推力方向 |
-| `Mist` | 常驻 | 放在舞台原点 |
+| `Mist` | 常驻：台面薄雾、浮尘和落叶 | 放在舞台原点 |
 
 染色时设置每个粒子系统的 `main.startColor`。名字以 `Fixed` 开头的保持自己的颜色，不要染。除 `SwordTrail`、`SwordGlow`、`SwordGather`、`SpellBody` 和 `Mist` 外都只播放一次，播完由客户端回收。
 

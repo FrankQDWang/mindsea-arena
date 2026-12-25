@@ -8,7 +8,7 @@ namespace Mindsea.Game
         const float FloorQuad = 1.35f;      // the quad reaches past the circle, to leave room for the two arcs
 
         public Renderer shell, floor;
-        public Color free = new Color(0.45f, 0.95f, 0.70f), contested = new Color(1f, 0.92f, 0.65f);
+        public Color free = new Color(0.98f, 0.90f, 0.70f), contested = Color.white;
 
         static readonly int Tint = Shader.PropertyToID("_Color"), Strength = Shader.PropertyToID("_Strength"), Radius = Shader.PropertyToID("_Radius"),
             ColorA = Shader.PropertyToID("_ColorA"), ColorB = Shader.PropertyToID("_ColorB"), Held = Shader.PropertyToID("_Held");

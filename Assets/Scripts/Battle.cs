@@ -25,7 +25,7 @@ namespace Mindsea.Game
         public ThreatView threats;
         public PilotView[] pilots = new PilotView[2];
         public WeaponView lightSword, heavySword;
-        public GameObject sparks, spellBody, spellCast, spellBurst, talismanTrigger, launch;
+        public GameObject sparks, wound, spellBody, spellCast, spellBurst, talismanTrigger, launch;
         public Match match = new Match();       // what the setup screen edits
         public Match Shown { get; private set; }   // what the fight on stage was set up with
         public float startDistance = 12;
@@ -371,7 +371,18 @@ namespace Mindsea.Game
             {
                 Impact hit = World.Impacts[i];
                 bool pilotContact = hit.Body < 2;
-                if (pilotContact && hit.Damage > 0) pilots[hit.Body].Hit();
+                if (pilotContact && hit.Damage > 0)
+                {
+                    float weight = Mathf.Clamp01(hit.Damage / 18);
+                    Vector3 blow = hit.Other >= 0 && World.B[hit.Other] != null ? (World.B[hit.Other].Velocity - World.B[hit.Body].Velocity).ToUnity() : hit.Normal.ToUnity();
+                    pilots[hit.Body].Hit(blow, weight);
+                    if (hit.Damage >= 0.5f)
+                    {
+                        Effects.Burst(wound, hit.Point.ToUnity(), blow, qiColors[1 - hit.Body]);
+                        view.Shake(hit.Point.ToUnity(), blow, 0.35f + 0.65f * weight);
+                    }
+                }
+                else if (!pilotContact && hit.Speed > 6) view.Shake(hit.Point.ToUnity(), hit.Normal.ToUnity(), Mathf.Clamp01(hit.Speed / 40) * (hit.Other >= 2 ? 0.6f : 0.35f));
                 if (hit.Body == 1 && hit.Damage >= 0.5f) hurt += hit.Damage;
                 if (hit.Speed > 3 && (!pilotContact || hit.Damage > 0))
                     Effects.Burst(sparks, hit.Point.ToUnity(), hit.Normal.ToUnity(), qiColors[pilotContact ? hit.Other % 2 : hit.Body % 2]);

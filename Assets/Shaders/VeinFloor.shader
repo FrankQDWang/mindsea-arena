@@ -56,7 +56,7 @@ Shader "MindSea/Vein Floor"
             {
                 float r = length(i.at);
                 float turn = frac(atan2(i.at.x, i.at.y) / TWO_PI + 1);
-                half4 c = half4(_Color.rgb, r < _Radius ? 0.10 + 0.25 * pow(r / _Radius, 6) : 0);
+                half4 c = half4(_Color.rgb, r < _Radius ? 0.03 + 0.20 * pow(r / _Radius, 7) : 0);
                 c = Over(c, half4(_Color.rgb * 1.4, Ring(r, _Radius, 0.045)));
                 for (int side = 0; side < 2; side++)
                 {

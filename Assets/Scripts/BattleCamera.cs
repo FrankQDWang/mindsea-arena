@@ -125,7 +125,7 @@ namespace Mindsea.Game
             // It hurries when the pilots are about to leave the picture on both sides.
             float spread = Mathf.InverseLerp(45, 70, Vector3.Angle(a - transform.position, b - transform.position));
             float move = cut ? 1 : 1 - Mathf.Exp(-Mathf.Lerp(1.6f, 6, spread) * Time.deltaTime);
-            Vector3 position = Apart(Vector3.Lerp(transform.position, goal, move), middle, a, b);
+            Vector3 position = Apart(Vector3.Lerp(cut ? goal : steadyPosition, goal, move), middle, a, b);
             Quaternion toBoth = Quaternion.LookRotation((a - position).normalized + (b - position).normalized);
             float behind = Mathf.InverseLerp(4, 14, Quaternion.Angle(transform.rotation, toBoth));
             Place(position, Quaternion.Slerp(transform.rotation, toBoth, cut ? 1 : 1 - Mathf.Exp(-Mathf.Lerp(5, 25, behind) * Time.deltaTime)));
@@ -167,10 +167,31 @@ namespace Mindsea.Game
             return Mathf.Max(free, 0.15f);
         }
 
+        /// <summary>A jolt from a blow, weaker the farther away it is. It moves the picture only a little and never the aim for long.</summary>
+        public void Shake(Vector3 at, Vector3 blow, float strength)
+        {
+            strength *= Mathf.Clamp01(1.25f - Vector3.Distance(at, steadyPosition) / 26);
+            Vector3 local = Quaternion.Inverse(steadyRotation) * blow.normalized;
+            joltSpeed = Vector3.ClampMagnitude(joltSpeed + new Vector3(local.x, local.y, local.z) * (2.6f * strength), 3.5f);
+            tremble = Mathf.Max(tremble, strength);
+        }
+
+        Vector3 jolt, joltSpeed, steadyPosition;
+        Quaternion steadyRotation = Quaternion.identity;
+        float tremble;
+
         void Place(Vector3 position, Quaternion rotation)
         {
             position.y = Mathf.Max(position.y, 0.35f);
-            transform.SetPositionAndRotation(position, rotation);
+            steadyPosition = position;
+            steadyRotation = rotation;
+            float dt = Mathf.Min(Time.deltaTime, 0.04f);
+            joltSpeed += (jolt * -420 - joltSpeed * 22) * dt;
+            jolt += joltSpeed * dt;
+            tremble = Mathf.MoveTowards(tremble, 0, dt * 5);
+            float t = Time.time, shaken = tremble * tremble;
+            Vector3 quiver = new Vector3(Mathf.Sin(t * 97), Mathf.Sin(t * 113 + 1), 0) * (0.035f * shaken);
+            transform.SetPositionAndRotation(position + rotation * (jolt + quiver), rotation * Quaternion.Euler(0, 0, Mathf.Sin(t * 83) * 0.7f * shaken));
         }
     }
 }

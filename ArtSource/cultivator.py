@@ -686,11 +686,12 @@ SPREAD = ((-0.78, -0.02, -0.62), (-0.86, -0.24, -0.44), (-0.90, -0.30, -0.20), (
 GUARD = ((-0.40, -0.55, -0.73), (0.18, -0.90, 0.30), (0.15, -0.70, 0.70), (0.5, 0.5, -0.4))           # reaching ahead while backing off
 HOLD = ((-0.55, -0.15, -0.82), (0.55, -0.80, 0.10), (0.35, -0.90, 0.20), (0.95, 0.1, -0.1))           # one half of a ball held between the palms
 PUSH = ((-0.22, -0.92, -0.20), (0.10, -0.98, 0.12), (0.10, -0.62, 0.78), (0.0, -0.85, -0.50))         # palm pushed ahead
-RAISED = ((-0.30, -0.12, 0.94), (0.10, -0.10, 0.99), (0.08, -0.12, 0.99), (0.9, 0.2, 0.0))             # sword fingers held up to the sky
+RAISED = ((-0.72, -0.16, 0.67), (-0.16, -0.12, 0.98), (0.02, -0.14, 0.99), (0.9, 0.2, 0.0))             # sword fingers held up to the sky
 COILED = ((-0.72, 0.62, 0.10), (0.42, -0.60, 0.66), (0.10, -0.98, 0.18), (0.3, 0.1, -0.9))            # elbow far back at shoulder height, fingers on the foe
 ACROSS = ((-0.10, -0.62, -0.62), (0.82, -0.40, 0.34), (0.70, -0.25, 0.66), (0.2, 0.9, -0.2))          # drawn across to the other shoulder
 FLICK = ((-0.62, -0.68, -0.22), (-0.42, -0.90, 0.12), (-0.40, -0.90, 0.05), (0.2, 0.0, -1.0))         # flung open to the outside
 FLUNG = ((-0.78, -0.50, -0.10), (-0.55, -0.74, 0.30), (-0.50, -0.70, 0.40), (0.0, 0.0, -1.0))         # thrown forward by a blow
+LOWERED = ((-0.16, -0.80, -0.58), (0.06, -0.84, -0.54), (0.05, -0.86, -0.50), (0.1, 0.4, -0.9))         # sword fingers pointing down ahead
 LIMP = ((-0.62, -0.30, -0.70), (-0.40, -0.55, -0.73), (-0.20, -0.50, -0.84), (0.6, 0.2, -0.6))
 
 
@@ -784,15 +785,37 @@ def fly_side(direction):
 STILL = (0, 0, 0)
 
 
+def strike(wind, blow, over):
+    """Starts at full stretch backwards, because the blade is already leaving, snaps through, swings a little too far, and settles slowly."""
+    return [(1, wind, STILL), (3, wind, (0, 0.03, 0)), (6, blow, (0, -0.07, 0.01)), (9, over, (0, -0.08, 0.01)), (17, blend_pose(over, blow), (0, -0.05, 0)), (30, idle(), STILL)]
+
+
+def blend_pose(a, b, t=0.5):
+    return {name: a[name].slerp(b[name], t) for name in a}
+
+
 def cast():
-    """A sword strike: the hand draws back to the shoulder, then the sword fingers thrust ahead."""
-    wind = pose_of(hips=(forward(-3), (Z, -10)), chest=((Z, -22), forward(-3)), head=(forward(2),), right=DRAWN, left=GUARD,
-                   cloth=(forward(-2),), hem=(forward(-6),), hair=(forward(0),), hair_tip=(forward(-4),), flow=(0, -0.3, 0))
-    strike = pose_of(hips=(forward(9), (Z, 8)), chest=((Z, 24), forward(7)), head=(forward(4),), right=POINT, left=TRAIL,
-                     cloth=(forward(14),), hem=(forward(26),), hair=(forward(20),), hair_tip=(forward(38),), flow=(0, 0.8, 0), knee=(16, 30))
-    settle = pose_of(hips=(forward(6), (Z, 6)), chest=((Z, 18), forward(5)), head=(forward(3),), right=POINT, left=TRAIL,
-                     cloth=(forward(6),), hem=(forward(8),), hair=(forward(8),), hair_tip=(forward(10),), flow=(0, 0.2, 0), knee=(14, 26))
-    return [(1, idle(), STILL), (5, wind, (0, 0.03, 0)), (9, strike, (0, -0.07, 0.01)), (17, settle, (0, -0.06, 0)), (30, idle(), STILL)]
+    """A thrust: the hand is drawn back to the shoulder, then the sword fingers stab ahead with the whole shoulder behind them."""
+    wind = pose_of(spine=((Z, -14),), chest=((Z, -30), forward(-6)), head=(forward(2),), right=DRAWN, left=GUARD, flow=(0, -0.5, 0))
+    blow = pose_of(spine=((Z, 12), forward(6)), chest=((Z, 32), forward(10)), head=(forward(4),), right=POINT, left=TRAIL, flow=(0, 1.2, 0))
+    over = pose_of(spine=((Z, 16), forward(8)), chest=((Z, 38), forward(13)), head=(forward(5),), right=POINT, left=TRAIL, flow=(0, 0.6, 0))
+    return strike(wind, blow, over)
+
+
+def sweep():
+    """A cut from the far shoulder out to the side, the trunk unwinding with it."""
+    wind = pose_of(spine=((Z, 18), forward(4)), chest=((Z, 34), forward(5)), head=(forward(2),), right=ACROSS, left=BEHIND, flow=(0.9, 0, 0))
+    blow = pose_of(spine=((Z, -12), forward(4)), chest=((Z, -30), forward(3)), head=(forward(3),), right=FLICK, left=ACROSS, flow=(1.2, 0.2, 0))
+    over = pose_of(spine=((Z, -18), forward(4)), chest=((Z, -40), forward(2)), head=(forward(3),), right=SPREAD, left=ACROSS, flow=(0.8, 0.3, 0))
+    return strike(wind, blow, over)
+
+
+def chop():
+    """Both arms bring it down from above the head."""
+    wind = pose_of(spine=(forward(-12),), chest=(forward(-16), (Z, -8)), head=(forward(4),), right=RAISED, left=blend(RAISED, GUARD, 0.35), flow=(0, 0.4, 0))
+    blow = pose_of(spine=(forward(14),), chest=(forward(20), (Z, 12)), head=(forward(2),), right=blend(POINT, LOWERED, 0.4), left=blend(PUSH, LOWERED, 0.5), flow=(0, 0.6, 1.4))
+    over = pose_of(spine=(forward(18),), chest=(forward(25), (Z, 16)), head=(forward(2),), right=LOWERED, left=TRAIL, flow=(0, 0.4, 0.8))
+    return strike(wind, blow, over)
 
 
 def spell():
@@ -823,19 +846,20 @@ def hold(right, left, sway):
 
 
 def hit():
-    hurt = pose_of(hips=(forward(-12),), spine=(forward(-10),), chest=(forward(12), (Z, 14)), head=(forward(-10),), right=FLUNG, left=FLUNG,
-                   cloth=(forward(-26),), hem=(forward(-40),), hair=(forward(-14),), hair_tip=(forward(-24),), flow=(0, -0.9, 0), knee=(20, 34), knee_l=(10, 26))
-    return [(1, idle(), STILL), (4, hurt, (0, 0.12, 0)), (16, idle(), STILL)]
+    hurt = pose_of(hips=(forward(-12),), spine=(forward(-16),), chest=(forward(26), (Z, 20)), head=(forward(16), (Y, 10)), right=FLUNG, left=LIMP,
+                   cloth=(forward(-26),), hem=(forward(-40),), hair=(forward(-14),), hair_tip=(forward(-24),), flow=(0, -1.4, 0.3), knee=(20, 34), knee_l=(10, 26))
+    dazed = pose_of(spine=(forward(6),), chest=(forward(14), (Z, 8)), head=(forward(12),), right=blend(FLUNG, SEAL, 0.5), left=LIMP, flow=(0, 0.3, 0))
+    return [(1, hurt, (0, 0.12, 0)), (4, hurt, (0, 0.12, 0)), (10, dazed, (0, 0.04, 0)), (20, idle(), STILL)]
 
 
 def defeat():
     fall = pose_of(hips=(forward(-58),), spine=(forward(14),), chest=(forward(12),), head=(forward(-52),), right=LIMP, left=SPREAD,
                    cloth=(forward(-40),), hem=(forward(-22),), hair=(forward(-18),), hair_tip=(forward(-6),), knee=(26, 44), knee_l=(10, 26))
-    return [(1, idle(), STILL), (8, hit()[1][1], (0, 0.12, 0)), (36, fall, (0, 0.25, -0.35)), (60, fall, (0, 0.25, -0.40))]
+    return [(1, idle(), STILL), (8, hit()[0][1], (0, 0.12, 0)), (36, fall, (0, 0.25, -0.35)), (60, fall, (0, 0.25, -0.40))]
 
 
 CLIPS = {"Idle": loop(90, idle, 0.025), "Fly": loop(40, fly, 0.015), "FlyBack": loop(48, fly_back), "FlyLeft": loop(48, fly_side(1)), "FlyRight": loop(48, fly_side(-1)),
-         "Cast": cast(), "Spell": spell(), "Talisman": talisman(), "Hit": hit(), "Defeat": defeat(),
+         "Cast": cast(), "Sweep": sweep(), "Chop": chop(), "Spell": spell(), "Talisman": talisman(), "Hit": hit(), "Defeat": defeat(),
          "Raise": hold(RAISED, BEHIND, 0.15), "Draw": hold(COILED, PUSH, 0.15)}
 actions = {name: clip(name, keys) for name, keys in CLIPS.items()}
 
@@ -847,7 +871,7 @@ print("triangles", sum(len(p.vertices) - 2 for p in body.data.polygons), "bones"
 if PREVIEW:
     os.makedirs(PREVIEW, exist_ok=True)
     views = {"front": (1.5, -3.5, 1.35), "side": (3.8, -0.4, 1.2), "back": (-1.6, 3.4, 1.5)}
-    for name, frames in (("Idle", (1,)), ("Fly", (11,)), ("FlyBack", (13,)), ("FlyLeft", (13,)), ("FlyRight", (13, 37)), ("Cast", (5, 9)), ("Spell", (6, 10)), ("Talisman", (4, 8)), ("Hit", (4,)), ("Defeat", (36,)), ("Raise", (1,)), ("Draw", (1,))):
+    for name, frames in (("Idle", (1,)), ("Fly", (11,)), ("FlyBack", (13,)), ("FlyLeft", (13,)), ("FlyRight", (13, 37)), ("Cast", (2, 7)), ("Sweep", (2, 7)), ("Chop", (2, 7)), ("Spell", (6, 10)), ("Talisman", (4, 8)), ("Hit", (2, 10)), ("Defeat", (36,)), ("Raise", (1,)), ("Draw", (1,))):
         for frame in frames:
             for view, camera in views.items():
                 rig.animation_data.action = actions[name]
