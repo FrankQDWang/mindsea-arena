@@ -323,7 +323,7 @@ namespace Mindsea.Game
             for (int slot = 1; slot <= carried.Length; slot++)
                 if (!Readings.Linked(World, 2 * slot))
                 {
-                    hud.Trouble("剑飞得太远，失控了");
+                    hud.Trouble("剑飞远了，走近它才能控制");
                     heldBack = powerless = 0;
                     return;
                 }
