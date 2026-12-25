@@ -43,6 +43,7 @@ namespace Mindsea.Game
         Vector3 lean, leanSpeed;            // degrees: pitch, turn, roll
         float lastTurn;
         float busyUntil, heldUntil, torso, legs, sinceStrike = 9;
+        Vector3 knock, knockSpeed;          // how far a blow has thrown the picture of the body off its place, metres
         float surge, surgeSpeed;            // how far the body has thrown itself ahead, metres
         float spin, spinSpeed;              // degrees left to turn in a whirl
         float dropped, dropSpeed, fallTime; // how far a beaten pilot has fallen
@@ -160,6 +161,7 @@ namespace Mindsea.Game
             animator.SetLayerWeight(Torso, torso = 0);
             animator.SetLayerWeight(Legs, legs = 0);
             swing = swingSpeed = Vector2.zero;
+            knock = knockSpeed = Vector3.zero;
             hipTurn = hipSpeed = guiding = 0;
             guided = null;
             surge = surgeSpeed = spin = spinSpeed = dropped = dropSpeed = fallTime = 0;
@@ -230,13 +232,15 @@ namespace Mindsea.Game
             {
                 surgeSpeed += (-surge * 90 - surgeSpeed * 13) * Mathf.Min(dt, 0.04f);
                 surge += surgeSpeed * Mathf.Min(dt, 0.04f);
+                knockSpeed += (-knock * 70 - knockSpeed * 12) * Mathf.Min(dt, 0.04f);
+                knock += knockSpeed * Mathf.Min(dt, 0.04f);
                 spin = Mathf.SmoothDamp(spin, 0, ref spinSpeed, 0.09f, 1400, dt);
             }
             Quaternion tilt = Quaternion.Euler(lean) * Quaternion.Euler(0, spin + hipTurn, 0);
             float breath = defeated ? 0 : 0.03f * Mathf.Sin(Time.time * 1.9f + transform.GetSiblingIndex()) * (1 - stride.magnitude);
             Vector3 waist = Vector3.up * Waist;
             model.localRotation = tilt;
-            model.localPosition = waist - tilt * waist + Vector3.up * breath + Vector3.forward * surge;
+            model.localPosition = waist - tilt * waist + Vector3.up * breath + Vector3.forward * surge + knock;
 
             sinceStrike += dt;
             bool acts = !defeated && Time.time < busyUntil;
@@ -316,10 +320,12 @@ namespace Mindsea.Game
         {
             if (defeated) return;
             Vector3 local = Quaternion.Inverse(transform.rotation) * blow.normalized;
-            float force = Mathf.Lerp(150, 430, strength);
+            float force = Mathf.Lerp(190, 620, strength);
             leanSpeed += new Vector3(local.z * force, local.x * force * 0.7f, -local.x * force);
             heldUntil = Time.time + Mathf.Lerp(0.03f, HoldTime, strength);
-            surgeSpeed += local.z * Mathf.Lerp(0.8f, 3.4f, strength);
+            // Struck in the middle, the trunk goes with the blow at once and the limbs come after it.
+            knockSpeed += Vector3.ClampMagnitude(new Vector3(local.x, local.y * 0.4f, local.z), 1) * Mathf.Lerp(1.6f, 6.5f, strength);
+            swingSpeed += new Vector2(-local.z, local.x) * Mathf.Lerp(80, 380, strength);
             thrown = blow.normalized * Mathf.Lerp(1.5f, 3.5f, strength);
             thrown.y = 0;
             if (strength > 0.15f) OneShot(local.x > 0 ? "HitRight" : "Hit", 0.42f, 0.03f);

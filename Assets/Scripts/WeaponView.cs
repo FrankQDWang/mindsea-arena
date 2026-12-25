@@ -137,6 +137,8 @@ namespace Mindsea.Game
                 left.Clear();
                 left.AddPositions(points);
                 left.emitting = false;
+                left.time *= 0.4f;      // cut off from its blade, the streak is gone in a moment
+                left.startColor = new Color(qi.r, qi.g, qi.b, 0.45f);
                 Destroy(left.gameObject, left.time + 0.1f);
             }
             trail.Clear();

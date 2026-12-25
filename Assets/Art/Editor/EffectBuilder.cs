@@ -120,7 +120,7 @@ namespace Mindsea.Art.Editor
             // Struck steel: a white-hot flash, a fan of sparks that fall and skip, and a few embers that hang on.
             Hot(Streaks(root, "Fixed Sparks", 46, 58, 4, 17, new Color(1f, 0.26f, 0.06f), 1.6f), 0.25f, 0.7f, 3.5f);
             Hot(Streaks(root, "Fixed Embers", 12, 90, 0.6f, 3, new Color(1f, 0.18f, 0.03f), 0.25f), 0.6f, 1.3f, 3);
-            Shine(Flash(root, "Fixed Core", "Glow", 0.11f, 1.5f, 0.5f, 2.4f), 9, 26);
+            Shine(Flash(root, "Fixed Core", "Glow", 0.10f, 1.25f, 0.5f, 2.2f), 9, 26);
             Puffs(root, "Fixed Dust", 5, 0.7f, 0.35f, 0.8f, 1.6f);
             SetColor(root.transform.Find("Fixed Core").GetComponent<ParticleSystem>(), new Color(1f, 0.62f, 0.30f));
             SetColor(root.transform.Find("Fixed Dust").GetComponent<ParticleSystem>(), new Color(0.30f, 0.27f, 0.24f, 0.35f));
@@ -133,7 +133,7 @@ namespace Mindsea.Art.Editor
         static void Wound()
         {
             var root = new GameObject("Wound");
-            Shine(Flash(root, "Flash", "Glow", 0.12f, 1.5f, 0.5f, 1.6f), 6, 10);
+            Shine(Flash(root, "Flash", "Glow", 0.10f, 0.95f, 0.5f, 1.5f), 6, 10);
             ParticleSystem spray = Streaks(root, "Fixed Spray", 26, 24, 2, 11, new Color(0.30f, 0.012f, 0.010f), 1.1f);
             spray.GetComponent<ParticleSystemRenderer>().sharedMaterial = Blended("Spark", 1);
             ParticleSystem.MainModule main = spray.main;
@@ -205,7 +205,7 @@ namespace Mindsea.Art.Editor
 
         static void CastCircle(GameObject root)
         {
-            ParticleSystem circle = Flash(root, "Circle", "SpellCircle", 0.60f, 2.2f, 0.45f, 0.8f, true);
+            ParticleSystem circle = Flash(root, "Circle", "SpellCircle", 0.34f, 1.7f, 0.55f, 0.55f, true);
             ParticleSystem.RotationOverLifetimeModule spin = circle.rotationOverLifetime;
             spin.enabled = true;
             spin.z = 2.2f;
