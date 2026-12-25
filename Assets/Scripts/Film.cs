@@ -18,6 +18,7 @@ namespace Mindsea.Game
         public int frames = 900, width = 1280, height = 720;
         public bool play, setup;
         public System.Action done;
+        const float ReadingTime = 4;
         RenderTexture target;
         Texture2D image;
         Camera lens;
@@ -63,18 +64,22 @@ namespace Mindsea.Game
             InputSystem.QueueStateEvent(Mouse.current, new MouseState { position = new Vector2(at.x, height - at.y) }.WithButton(MouseButton.Left, part > 0.3f && part < 0.6f));
         }
 
-        // Strafes left and right, rises now and then, and strikes for two seconds out of three, and casts.
+        // Reads the key guide for a moment, then strafes left and right, rises now and then, casts, changes
+        // weapons, and strikes for two seconds out of three, every other time with the second button.
         void Update()
         {
             if (setup && Time.timeSinceLevelLoad < Clicks.Length + 1) { Click(); return; }
             if (!play) return;
-            float t = Time.time;
+            float t = Time.timeSinceLevelLoad - ReadingTime;
+            if (t < 0) return;
             var keys = new KeyboardState(t % 6 < 3 ? Key.D : Key.A);
             if (t % 9 < 2) keys.Set(Key.W, true);
             if (t % 5 < 1) keys.Set(Key.Space, true);
             if (t % 4 < 0.2f) keys.Set(Key.E, true);
+            if (t % 12 > 6 && t % 12 < 6.2f) keys.Set(Key.Digit2, true);
+            if (t % 12 < 0.2f) keys.Set(Key.Digit1, true);
             InputSystem.QueueStateEvent(Keyboard.current, keys);
-            InputSystem.QueueStateEvent(Mouse.current, new MouseState().WithButton(MouseButton.Left, t % 3 < 2));
+            InputSystem.QueueStateEvent(Mouse.current, new MouseState().WithButton(t % 6 < 3 ? MouseButton.Left : MouseButton.Right, t % 3 < 2));
         }
 
         void LateUpdate()

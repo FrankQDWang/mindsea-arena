@@ -1,0 +1,113 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Mindsea.Game
+{
+    /// <summary>
+    /// What each key does in the techniques a person is carrying. The keys are always the same and the
+    /// techniques give them their meaning, so the words come from the comments in the technique files.
+    /// </summary>
+    public sealed class KeyGuide
+    {
+        public const string Strike = "左键", Change = "右键", Rest = "松开", Move = "移动", Cast = "施法", Auto = "自动";
+        static readonly Regex Line = new Regex("^#\\s*(" + string.Join("|", Strike, Change, Rest, Move, Cast, Auto) + ")\\s*[：:]\\s*(.+?)\\s*$");
+
+        /// <summary>Reads "# 左键：…" and the like. Null if the line says nothing about a key.</summary>
+        public static KeyValuePair<string, string>? Read(string comment)
+        {
+            System.Text.RegularExpressions.Match found = Line.Match(comment);
+            return found.Success ? new KeyValuePair<string, string>(found.Groups[1].Value, found.Groups[2].Value) : (KeyValuePair<string, string>?)null;
+        }
+
+        const float Width = 1240, Column = 570, Row = 44;
+        readonly GameObject panel;
+        readonly RectTransform rows;
+        readonly Text title, footer;
+
+        public KeyGuide(Transform parent)
+        {
+            Image back = Ui.Box(parent, new Vector2(0.5f, 0.5f), new Vector2(0, -10), new Vector2(Width, 640), new Color(Ui.Ink.r, Ui.Ink.g, Ui.Ink.b, 0.93f));
+            panel = back.gameObject;
+            title = Ui.Label(back.transform, new Vector2(0, 1), new Vector2(40, -20), new Vector2(Width - 80, 56), 34, TextAnchor.MiddleLeft);
+            rows = Ui.Place<RectTransform>(back.transform, new Vector2(0, 1), new Vector2(40, -92), new Vector2(Width - 80, 10));
+            footer = Ui.Label(back.transform, new Vector2(0.5f, 0), new Vector2(0, 22), new Vector2(Width - 80, 72), 24, TextAnchor.LowerCenter);
+            panel.SetActive(false);
+        }
+
+        public void Hide() => panel.SetActive(false);
+
+        public void Show(string heading, Build build, string next)
+        {
+            panel.SetActive(true);
+            title.text = heading;
+            foreach (Transform old in rows) Object.Destroy(old.gameObject);
+            Part[] weapons = Weapons(build);
+            float deepest = 0;
+            for (int i = 0; i < weapons.Length; i++)
+            {
+                float x = i * (Column + 20), y = 0;
+                Label(x, y, Column, (weapons.Length > 1 ? "按 " + (i + 1) + " 选中    " : "") + weapons[i].Title, 26, Ui.Paper);
+                y -= 38;
+                Label(x, y, Column, weapons[i].Note, 19, Ui.Faint);
+                y -= 40;
+                foreach (KeyValuePair<string, string> key in Keys(weapons[i])) { Key(x, y, Column, key.Key, key.Value); y -= Row; }
+                deepest = Mathf.Min(deepest, y);
+            }
+            float at = deepest - 14;
+            Key(0, at, 2 * Column, "WASD", (build[2] == null ? "" : build[2].Keys.TryGetValue(Move, out string walk) ? walk : build[2].IgnoresStick ? "自动走位，不听方向键" : build[2].Note) is string own && own != "" ? own : "飞去哪由你决定，松手后还会滑一小段");
+            at -= Row;
+            if (build[2] == null || !build[2].IgnoresStick) { Key(0, at, 2 * Column, "升降", "空格上升，Shift 下降"); at -= Row; }
+            if (build[3] != null) { Key(0, at, 2 * Column, "E", build[3].Keys.TryGetValue(Cast, out string cast) ? cast : build[3].Note); at -= Row; }
+            foreach (Part talisman in Enumerable.Range(4, 2).Select(i => build[i]).Where(p => p != null))
+            {
+                Key(0, at, 2 * Column, "符", "自动触发：" + (talisman.Keys.TryGetValue(Auto, out string when) ? when : talisman.Note));
+                at -= Row;
+            }
+            footer.text = (weapons.Length > 1 ? "一次指挥一把兵器，没选中的那把照“松开”行动\n" : "") + next;
+            ((RectTransform)panel.transform).sizeDelta = new Vector2(Width, 92 - at + 100);
+        }
+
+        /// <summary>The keys of the weapon in hand on one line, for the edge of the screen.</summary>
+        public static string Brief(Build build, int focus)
+        {
+            Part[] weapons = Weapons(build);
+            var parts = new List<string>();
+            if (focus >= 1 && focus <= weapons.Length)
+            {
+                if (weapons.Length > 1) parts.Add("【" + (weapons[focus - 1].Material == "light" ? "轻剑" : weapons[focus - 1].Material == "heavy" ? "重剑" : "石块") + "】");
+                parts.AddRange(Keys(weapons[focus - 1]).Select(k => k.Key + " " + k.Value));
+            }
+            return string.Join("    ", parts);
+        }
+
+        // As the engine counts them: an empty first slot is closed up.
+        static Part[] Weapons(Build build) => Enumerable.Range(0, 2).Select(i => build[i]).Where(p => p != null).ToArray();
+
+        static IEnumerable<KeyValuePair<string, string>> Keys(Part weapon)
+        {
+            string[] order = { Strike, Rest, Change, Auto };
+            foreach (string key in order)
+                if (weapon.Keys.TryGetValue(key, out string text)) yield return new KeyValuePair<string, string>(key, text);
+            // A technique whose author left the keys unexplained.
+            if (weapon.Keys.Count == 0) yield return new KeyValuePair<string, string>(weapon.Uses("held") ? Strike : Auto, weapon.Note);
+            if (weapon.Uses("alt") && !weapon.Keys.ContainsKey(Change)) yield return new KeyValuePair<string, string>(Change, "有变招，作者没写说明");
+        }
+
+        void Label(float x, float y, float width, string text, int size, Color color)
+        {
+            Text label = Ui.Label(rows, new Vector2(0, 1), new Vector2(x, y), new Vector2(width, 36), size, TextAnchor.MiddleLeft);
+            label.text = text;
+            label.color = color;
+        }
+
+        void Key(float x, float y, float width, string key, string text)
+        {
+            Image chip = Ui.Box(rows, new Vector2(0, 1), new Vector2(x, y), new Vector2(84, 36), Ui.Chosen);
+            Ui.Label(chip.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(84, 36), 21, TextAnchor.MiddleCenter).text = key;
+            Label(x + 100, y, width - 100, text, 23, Ui.Paper);
+        }
+    }
+}

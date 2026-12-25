@@ -1,5 +1,6 @@
 mindsea/2
 # 慢慢绕着对手走，保持约十二米，不会闪避
+# 移动：自动走位，不听方向键
 across cross up foe
 circle unit across
 dist len foe

@@ -1,5 +1,6 @@
 mindsea/2
 # 自动走位，不听方向键：直冲到对手身前三米，有东西飞来就斜着让开继续冲
+# 移动：自动走位，不听方向键
 line unit relative
 depth dot offset line
 nearest scale line depth

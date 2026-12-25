@@ -1,5 +1,6 @@
 mindsea/2
 # 听移动键走，来剑时自动侧闪
+# 移动：听方向键，来剑时自己侧闪
 line unit relative
 depth dot offset line
 nearest scale line depth

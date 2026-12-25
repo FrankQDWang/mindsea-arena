@@ -1,5 +1,6 @@
 mindsea/2
 # 自动走位，不听方向键：守在灵脉里小圈游走，来剑就让开
+# 移动：自动走位，不听方向键
 cross1 cross up vein
 circle unit cross1
 dist len vein
