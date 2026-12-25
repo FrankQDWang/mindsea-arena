@@ -1,0 +1,3 @@
+1 阳
+spell 雷
+talisman1 雷

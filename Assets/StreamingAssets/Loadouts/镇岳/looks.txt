@@ -1,0 +1,4 @@
+1 山碑
+spell 霜
+talisman1 御
+talisman2 御
