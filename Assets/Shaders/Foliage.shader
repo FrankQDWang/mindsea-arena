@@ -17,6 +17,8 @@ Shader "MindSea/Foliage"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+        #include "Way.hlsl"
+        #pragma multi_compile_fragment _ _NEAR_EDGE
         TEXTURE2D(_Leaf); SAMPLER(sampler_Leaf);
         CBUFFER_START(UnityPerMaterial)
             half4 _Tint;
@@ -66,6 +68,7 @@ Shader "MindSea/Foliage"
 
             half4 Fragment(Varyings i) : SV_Target
             {
+                MakeWay(i.world, i.clip.xy);
                 half a = Cover(i.uv);
                 a = saturate((a - _Cut) / max(fwidth(a), 0.001) + 0.5);
                 clip(a - 0.01);
@@ -107,7 +110,7 @@ Shader "MindSea/Foliage"
             HLSLPROGRAM
             #pragma vertex Vertex
             #pragma fragment Fragment
-            half Fragment(Varyings i) : SV_Target { clip(Cover(i.uv) - _Cut); return i.clip.z; }
+            half Fragment(Varyings i) : SV_Target { MakeWay(i.world, i.clip.xy); clip(Cover(i.uv) - _Cut); return i.clip.z; }
             ENDHLSL
         }
 
@@ -117,7 +120,7 @@ Shader "MindSea/Foliage"
             HLSLPROGRAM
             #pragma vertex Vertex
             #pragma fragment Fragment
-            half4 Fragment(Varyings i) : SV_Target { clip(Cover(i.uv) - _Cut); return half4(normalize(i.normal), 0); }
+            half4 Fragment(Varyings i) : SV_Target { MakeWay(i.world, i.clip.xy); clip(Cover(i.uv) - _Cut); return half4(normalize(i.normal), 0); }
             ENDHLSL
         }
     }

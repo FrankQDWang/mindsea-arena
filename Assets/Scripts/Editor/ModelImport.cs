@@ -11,7 +11,7 @@ namespace Mindsea.Game.Editor
     {
         static readonly string[] Loops = { "Idle", "Fly", "FlyBack", "FlyLeft", "FlyRight" };
 
-        public override uint GetVersion() => 4;
+        public override uint GetVersion() => 5;
 
         void OnPreprocessModel()
         {
@@ -21,6 +21,7 @@ namespace Mindsea.Game.Editor
             importer.animationType = rigged ? ModelImporterAnimationType.Generic : ModelImporterAnimationType.None;
             if (rigged) importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
             importer.generateMeshLods = true;       // a pilot 15 m away does not need 130,000 triangles
+            importer.isReadable |= assetPath.EndsWith("/Palm.fbx") || assetPath.EndsWith("/IceBurst.fbx");        // particles draw it
             importer.importCameras = importer.importLights = false;
         }
 

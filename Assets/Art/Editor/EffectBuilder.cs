@@ -539,7 +539,6 @@ namespace Mindsea.Art.Editor
                 case "Swoosh": return (0.65f, 0.8f, 0.85f, 2.6f, 0.4f);
                 case "Flame": return (0.70f, 1.6f, 0.60f, 4f, 0.2f);
                 case "SpellCircle": return (0.80f, 1.1f, 0.85f, 3.5f, 0.1f);
-                case "Palm": return (0.70f, 1.1f, 0.70f, 3f, 0.3f);
                 default: return (0.70f, 1.2f, 0.35f, 6f, 0.05f);
             }
         }

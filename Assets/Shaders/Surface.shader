@@ -26,6 +26,8 @@ Shader "MindSea/Surface"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+        #include "Way.hlsl"
+        #pragma multi_compile_fragment _ _NEAR_EDGE
 
         TEXTURE2D(_Color2D); TEXTURE2D(_Normal2D); TEXTURE2D(_Mask2D); TEXTURE2D(_MossColor2D);
         SAMPLER(sampler_Color2D);
@@ -103,6 +105,7 @@ Shader "MindSea/Surface"
 
             half4 Fragment(Varyings i) : SV_Target
             {
+                MakeWay(i.world, i.clip.xy);
                 float3 flat = normalize(i.normal);
                 float id = i.color.r;
                 Skin s = Wrap(i.world, flat, id);
@@ -174,7 +177,7 @@ Shader "MindSea/Surface"
             HLSLPROGRAM
             #pragma vertex Vertex
             #pragma fragment Depth
-            half Depth(Varyings i) : SV_Target { return i.clip.z; }
+            half Depth(Varyings i) : SV_Target { MakeWay(i.world, i.clip.xy); return i.clip.z; }
             ENDHLSL
         }
 
@@ -185,7 +188,7 @@ Shader "MindSea/Surface"
             HLSLPROGRAM
             #pragma vertex Vertex
             #pragma fragment Normals
-            half4 Normals(Varyings i) : SV_Target { return half4(normalize(i.normal), 0); }
+            half4 Normals(Varyings i) : SV_Target { MakeWay(i.world, i.clip.xy); return half4(normalize(i.normal), 0); }
             ENDHLSL
         }
     }

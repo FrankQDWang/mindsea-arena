@@ -6,6 +6,7 @@ TalismanPaper is the exception: it is opaque and in colour.
 """
 import math
 import os
+import random
 import struct
 import sys
 import zlib
@@ -271,7 +272,7 @@ def bolt():
                     fork(*points[start], rng.choice((-1, 1)) * rng.uniform(0.5, 1.1), reach * rng.uniform(0.30, 0.5), width * 0.6, depth - 1)
         fork(0.0, -0.92, 0.0, 1.84, 0.022, 2)
         d = np.clip(field, 0, None)
-        return (smooth(-field, -0.012, 0.004) + 0.55 * np.exp(-d / 0.05) + 0.20 * np.exp(-d / 0.16)) * smooth(1 - np.abs(x), 0, 0.2) * smooth(1 - np.abs(y), 0, 0.08)
+        return (smooth(-field, -0.012, 0.004) + 0.34 * np.exp(-d / 0.03) + 0.07 * np.exp(-d / 0.10)) * smooth(1 - np.abs(x), 0, 0.35) * smooth(1 - np.abs(y), 0, 0.20)
     save("Bolt", four(one))
 
 
@@ -395,7 +396,40 @@ def shard_mesh():
     return c.join("IceShard", [c.loft("shard", [ring(-0.5, 0.01, 0), ring(-0.30, 0.13, 0.01), ring(0.22, 0.10, -0.01), ring(0.5, 0.005, 0.02)], c.material("Ice", (0.62, 0.86, 1.0), 0.12), smooth=False)])
 
 
-for build in (talisman_mesh, swirl_mesh, shard_mesh):
+def ice_burst_mesh():
+    """Spikes of ice that shoot out of one point, one metre across. The height in the texture coordinates runs from root to tip."""
+    rng = random.Random(4)
+    parts = []
+
+    def spike(start, way, length, thick):
+        aside = way.cross(Vector((0.3, 0.8, 0.5))).normalized()
+        other = way.cross(aside)
+        turn = rng.uniform(0, 6)
+        def ring(t, q, lean=0.0):
+            return [start + way * (length * t) + aside * lean + (aside * math.cos(a) + other * math.sin(a) * 0.8) * q for a in (turn + 2 * math.pi * i / 5 for i in range(5))]
+        lean = rng.uniform(-0.02, 0.02)
+        parts.append(c.loft("spike", [ring(0, thick * 0.35), ring(0.45, thick, lean / 2), ring(0.80, thick * 0.72, lean), ring(1, 0.002, lean * 1.6)], ice, smooth=False))
+
+    ice = c.material("Ice", (0.62, 0.86, 1.0), 0.12)
+    count = 24
+    for i in range(count):
+        z = 1 - 2 * (i + 0.5) / count
+        a = i * 2.39996 + rng.uniform(-0.25, 0.25)
+        way = Vector((math.sqrt(1 - z * z) * math.cos(a), math.sqrt(1 - z * z) * math.sin(a), z + rng.uniform(-0.12, 0.12))).normalized()
+        length = rng.uniform(0.40, 0.5) if i % 3 == 0 else rng.uniform(0.22, 0.36)
+        spike(way * 0.02, way, length, length * rng.uniform(0.08, 0.13))
+        for _ in range(2):
+            off = (way + Vector([rng.uniform(-0.5, 0.5) for _ in range(3)])).normalized()
+            spike(way * length * rng.uniform(0.15, 0.4), off, length * rng.uniform(0.3, 0.5), length * 0.05)
+    obj = c.join("IceBurst", parts)
+    mesh = obj.data
+    layer = mesh.uv_layers.active or mesh.uv_layers.new(name="Height")
+    for loop in mesh.loops:
+        layer.data[loop.index].uv = (0.5, 0.42 + 1.1 * mesh.vertices[loop.vertex_index].co.length)
+    return obj
+
+
+for build in (talisman_mesh, swirl_mesh, shard_mesh, ice_burst_mesh):
     obj = build()
     print(obj.name, sum(len(p.vertices) - 2 for p in obj.data.polygons), "triangles", [round(d, 3) for d in obj.dimensions], "normal", [round(v, 2) for v in obj.data.polygons[0].normal])
     c.export_fbx(os.path.join(MODELS, obj.name + ".fbx"), [obj])

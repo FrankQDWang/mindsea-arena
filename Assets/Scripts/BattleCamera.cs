@@ -45,7 +45,7 @@ namespace Mindsea.Game
 
         void Update() => Fit();
         void OnEnable() => Fit();
-        void OnDisable() => Scale(1);
+        void OnDisable() { Scale(1); Shader.DisableKeyword(NearEdge); }
 
         void Fit()
         {
@@ -59,6 +59,16 @@ namespace Mindsea.Game
         static void Scale(float scale)
         {
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline) pipeline.renderScale = scale;
+        }
+
+        // Near the edge of the stage, trees and stones between the camera and the pilot dissolve, see Way.hlsl.
+        // It is on for the first moment too, so that the graphics chip has it ready before it is needed.
+        const string NearEdge = "_NEAR_EDGE";
+
+        static void MakeWay(bool wanted)
+        {
+            if (wanted || Time.timeSinceLevelLoad < 0.5f) Shader.EnableKeyword(NearEdge);
+            else Shader.DisableKeyword(NearEdge);
         }
 
         void OnApplicationFocus(bool focused) { if (!focused) MouseCaptured = false; }
@@ -106,6 +116,7 @@ namespace Mindsea.Game
             if (Mathf.Abs(side - sideGoal) > 0.15f) free = Mathf.Max(free, 0.55f);      // the way is about to be free
             reach = Mathf.Lerp(reach, free, 1 - Mathf.Exp((free < reach ? -9 : -3) * Time.deltaTime));
             Place(pilot + rotation * Shoulder(side) * reach, rotation);
+            MakeWay(new Vector2(steadyPosition.x, steadyPosition.z).magnitude > 11.5f);     // pillars stand at 17 m
         }
 
         Vector3 Shoulder(float right) => new Vector3(right, shoulder.y, shoulder.z);
@@ -155,6 +166,7 @@ namespace Mindsea.Game
             float behind = Mathf.InverseLerp(4, 14, Quaternion.Angle(transform.rotation, toBoth));
             Place(position, Quaternion.Slerp(transform.rotation, toBoth, cut ? 1 : 1 - Mathf.Exp(-Mathf.Lerp(5, 25, behind) * Time.deltaTime)));
             Yaw = transform.eulerAngles.y;
+            MakeWay(false);
         }
 
         // Backs off, and up where the ring ends, just as far as it takes to see both pilots at once.

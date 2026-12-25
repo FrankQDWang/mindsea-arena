@@ -90,7 +90,7 @@ namespace Mindsea.Art.Editor
             ParticleSystem.MainModule main = fire.main;
             main.loop = true;
             ParticleSystem.EmissionModule emission = fire.emission;
-            emission.rateOverTime = 34;
+            emission.rateOverTime = 26;
             emission.rateOverDistance = 5;
         }
 
@@ -167,14 +167,16 @@ namespace Mindsea.Art.Editor
 
         static void FrostCast(GameObject root)
         {
-            Spin(Flash(root, "Crystal", "Frost", 0.6f, 2.6f, 0.3f, 1.3f, true), -0.8f);
+            Solid(Flash(root, "Spikes", null, 0.34f, 1.5f, 0.3f, 1f, true), "IceBurst", 1.3f);
         }
 
         static void FrostBurst(GameObject root)
         {
-            Flash(root, "Wave", "Shockwave", 0.35f, 6.2f, 0.08f, 0.8f);
-            Flash(root, "Crystal", "Frost", 0.65f, 6.4f, 0.25f, 1f);
-            Flash(root, "Crystal Flat", "Frost", 0.65f, 6.4f, 0.25f, 0.9f, true).transform.localRotation = Quaternion.Euler(90, 0, 0);
+            // Spikes shoot out, stand for a moment, then crumble.
+            ParticleSystem spikes = Solid(Flash(root, "Spikes", null, 0.70f, 6.2f, 0.2f, 1f, true), "IceBurst", 1.25f);
+            Grow(spikes, new AnimationCurve(new Keyframe(0, 0.2f, 0, 12), new Keyframe(0.13f, 0.96f, 1, 0.1f), new Keyframe(1, 1, 0, 0)));
+            Flash(root, "Wave", "Shockwave", 0.24f, 6.2f, 0.15f, 0.45f);
+            Flash(root, "Frost Flat", "Frost", 0.60f, 6.2f, 0.25f, 0.4f, true).transform.localRotation = Quaternion.Euler(90, 0, 0);
             Shine(Flash(root, "Flash", "Glow", 0.16f, 4f, 0.5f, 1f), 14, 34);
             Shards(root, "Shards", 46, 0.25f, 0.75f);
             Puffs(root, "Fixed Cold", 16, 1.2f, 1.4f, 2.4f, 3f);
@@ -211,7 +213,7 @@ namespace Mindsea.Art.Editor
             ParticleSystem.MainModule main = arcs.main;
             main.loop = true;
             ParticleSystem.EmissionModule emission = arcs.emission;
-            emission.rateOverTime = 34;
+            emission.rateOverTime = 26;
             ParticleSystem trail = Bolts(root, "Crackle", 0, 2.5f, 5f, 0.12f, 0.30f);
             main = trail.main;
             main.loop = true;
@@ -222,7 +224,7 @@ namespace Mindsea.Art.Editor
 
         static void ThunderCast(GameObject root)
         {
-            Bolts(root, "Arcs", 9, 1.2f, 2.6f, 0.10f, 0.40f);
+            Bolts(root, "Arcs", 6, 1.0f, 2.1f, 0.08f, 0.26f);
         }
 
         static void ThunderBurst(GameObject root)
@@ -304,27 +306,45 @@ namespace Mindsea.Art.Editor
 
         static void PalmBody(GameObject root)
         {
-            for (int i = 0; i < 3; i++)  // layers one behind the other give the hand some depth
-            {
-                ParticleSystem hand = Loop(root, "Hand " + i, "Palm", 1, 6.4f - 0.5f * i, i == 0 ? 1.8f : 1.2f);
-                hand.transform.localPosition = new Vector3(0, 0, -0.45f * i);
-                hand.GetComponent<ParticleSystemRenderer>().alignment = ParticleSystemRenderSpace.Local;
-            }
-            Comet(root, "Tail", 0.4f, 3.4f);
+            Solid(Loop(root, "Hand", null, 1, 6.0f, 1.0f), "Palm", 1.5f);
+            Comet(root, "Tail", 0.4f, 2.4f);
         }
 
         static void PalmCast(GameObject root)
         {
-            Flash(root, "Hand", "Palm", 0.5f, 1.5f, 0.5f, 1.2f, true);
+            Solid(Flash(root, "Hand", null, 0.34f, 1.5f, 0.5f, 1f, true), "Palm", 1.0f);
         }
 
+        // The hand pushes on through the place it hit and is torn to wisps.
         static void PalmBurst(GameObject root)
         {
-            Flash(root, "Hand", "Palm", 0.60f, 5.2f, 0.45f, 1.2f);
-            Flash(root, "Wave", "Shockwave", 0.40f, 6.6f, 0.08f, 1f);
-            Flash(root, "Wave Flat", "Shockwave", 0.50f, 6.6f, 0.05f, 0.9f, true).transform.localRotation = Quaternion.Euler(90, 0, 0);
-            Shine(Flash(root, "Flash", "Glow", 0.14f, 4f, 0.5f, 1f), 14, 34);
+            ParticleSystem hand = Solid(Flash(root, "Hand", null, 0.60f, 4.7f, 0.62f, 1f, true), "Palm", 1.25f);
+            ParticleSystem.VelocityOverLifetimeModule push = hand.velocityOverLifetime;
+            push.enabled = true;
+            push.space = ParticleSystemSimulationSpace.Local;
+            push.x = push.y = new ParticleSystem.MinMaxCurve(1, AnimationCurve.Constant(0, 1, 0));
+            push.z = new ParticleSystem.MinMaxCurve(9, new AnimationCurve(new Keyframe(0, 1, 0, -3), new Keyframe(0.6f, 0.05f, 0, 0), new Keyframe(1, 0)));
+            Flash(root, "Wave", "Shockwave", 0.24f, 6.6f, 0.15f, 0.45f);
+            Flash(root, "Wave Flat", "Shockwave", 0.45f, 6.6f, 0.05f, 0.7f, true).transform.localRotation = Quaternion.Euler(90, 0, 0);
+            Shine(Flash(root, "Flash", "Glow", 0.10f, 2.6f, 0.5f, 1f), 14, 34);
+            Streaks(root, "Lines", 30, 40, 9, 18, Qi, 0);
             Puffs(root, "Fixed Dust", 24, 1.1f, 1.6f, 2.8f, 4.5f);
+        }
+
+        /// <summary>Draws the particle as a thing of qi with a real body, such as a hand, instead of a picture.</summary>
+        static ParticleSystem Solid(ParticleSystem system, string model, float brightness)
+        {
+            string path = Root + "Materials/Spirit x" + brightness + ".mat";
+            var material = AssetDatabase.LoadAssetAtPath<UnityEngine.Material>(path);
+            if (!material) AssetDatabase.CreateAsset(material = new UnityEngine.Material(Shader.Find("MindSea/Spirit")), path);
+            material.SetFloat("_Bright", brightness);
+            EditorUtility.SetDirty(material);
+            var renderer = system.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Mesh;
+            renderer.mesh = ModelMesh(model);
+            renderer.alignment = ParticleSystemRenderSpace.Local;
+            renderer.sharedMaterial = material;
+            return system;
         }
 
         // Shared ----------------------------------------------------------------

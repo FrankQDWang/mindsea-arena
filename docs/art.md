@@ -93,6 +93,7 @@
 - 法阵只亮约三分之一秒，免得挡住对手和来剑。
 - 被击中时画面里的人停顿最多 0.07 秒再跟上。规则和时间不停，也不改 `Time.timeScale`。
 - `BattleCamera.Shake` 按距离减弱，只晃画面。
+- 镜头贴近台边时，离镜头不到 4 米的树、石头和石柱会溶掉（`Way.hlsl`），柱脚留着。这会让每个像素变慢，所以只在玩家视角、镜头离台心超过 11.5 米时打开。
 
 ## 怎样看懂对手的剑
 
@@ -123,7 +124,7 @@
 - 剑的模型由 `ArtSource/swords.py` 生成，新外观放在 `Assets/Art/Models/Looks/`。
 
 ![十一种兵器外观](images/looks-swords.png)
-六种法术和五种符咒的形状如下。这张图是换灵气画法之前拍的，颜色和光感以“特效”一节的图为准。
+六种法术和五种符咒的形状如下。这张图是换灵气画法之前拍的，颜色和光感以“特效”一节的图为准；掌、霜、雷后来又重做过。
 
 ![六种法术和五种符咒外观](images/looks-spells.png)
 
@@ -141,11 +142,11 @@
 | `TalismanPaper` `TalismanInk` | 符纸，以及触发时单独发光的符文 |
 | `Mist` | 雾气，2 × 2 共四种 |
 | `Flame` `Bolt` | 火舌和闪电，2 × 2 共四种 |
-| `Swoosh` `Frost` `Palm` | 风团、冰晶、手掌 |
+| `Swoosh` `Frost` | 风团、雪花 |
 | `Soft` | 没有亮心的柔光，几个排在一起能连成一片 |
 | `Fallen` | 四种落叶，2 × 2 |
 
-`Palm` 由 `ArtSource/palm.py` 照着修士的左手画出（需要 MPFB），其余由 `effects.py` 画。
+掌和霜不用图片，用有厚度的模型：`Palm.fbx` 由 `ArtSource/palm.py` 照着修士的左手做出（需要 MPFB），`IceBurst.fbx` 由 `effects.py` 做出。它们用 `Assets/Shaders/Spirit.shader`：中间透、边缘亮，消失时被噪声撕碎。模型贴图坐标的高度决定从哪一头先碎。
 
 粒子和拖尾都用 `Assets/Shaders/Qi.shader`：稀薄处颜色深，浓密处炽亮，边缘按空间里的噪声撕开，靠近地面时淡出。它既加亮又略微遮挡，所以在亮天空前仍看得见。每张贴图的参数在 `EffectBuilder.cs` 的 `Manner` 里。撞击、伤口、法术和飞剑带点光源，会照亮人和地面，渲染方式因此是 Forward+。
 
