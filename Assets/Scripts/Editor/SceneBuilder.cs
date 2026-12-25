@@ -41,8 +41,12 @@ namespace Mindsea.Game.Editor
             battle.spellCast = Effect("SpellCast");
             battle.spellBurst = Effect("SpellBurst");
             battle.talismanTrigger = Effect("TalismanTrigger");
+            battle.launch = Effect("Launch");
             PrefabUtility.InstantiatePrefab(Effect("Mist"));
             battle.vein = Vein();
+            battle.threats = new GameObject("Threats").AddComponent<ThreatView>();
+            battle.threats.arrow = Picture("ThreatArrow");
+            battle.threats.ring = Picture("ThreatRing");
             battle.view = View();
             var sounds = new GameObject("Sounds").AddComponent<Sounds>();
             sounds.clips = AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/Sound" }).Select(id => AssetDatabase.LoadAssetAtPath<AudioClip>(AssetDatabase.GUIDToAssetPath(id)))
@@ -144,14 +148,33 @@ namespace Mindsea.Game.Editor
         {
             var controller = AnimatorController.CreateAnimatorControllerAtPath(Generated + "/Cultivator.controller");
             AnimatorStateMachine machine = controller.layers[0].stateMachine;
+            controller.AddLayer(new AnimatorControllerLayer { name = "Arms", defaultWeight = 0, avatarMask = Arms(controller), stateMachine = new AnimatorStateMachine { name = "Arms", hideFlags = HideFlags.HideInHierarchy } });
+            AnimatorStateMachine arms = controller.layers[1].stateMachine;
+            AssetDatabase.AddObjectToAsset(arms, controller);
             var clips = AssetDatabase.LoadAllAssetsAtPath("Assets/Art/Models/Cultivator.fbx").OfType<AnimationClip>().Where(c => !c.name.StartsWith("__"));
             foreach (AnimationClip clip in clips)
             {
-                AnimatorState state = machine.AddState(clip.name);
+                AnimatorState state = (ArmClips.Contains(clip.name) ? arms : machine).AddState(clip.name);
                 state.motion = clip;
                 if (clip.name == "Idle") machine.defaultState = state;
             }
             return controller;
+        }
+
+        static readonly string[] ArmClips = { "Raise", "Draw" };
+
+        static AvatarMask Arms(AnimatorController controller)
+        {
+            Transform model = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Models/Cultivator.fbx").transform;
+            Transform[] bones = model.GetComponentsInChildren<Transform>();
+            var mask = new AvatarMask { name = "Arms", transformCount = bones.Length };
+            for (int i = 0; i < bones.Length; i++)
+            {
+                mask.SetTransformPath(i, AnimationUtility.CalculateTransformPath(bones[i], model));
+                mask.SetTransformActive(i, bones[i].GetComponentsInParent<Transform>(true).Any(t => t.name.StartsWith("upperarm_")));
+            }
+            AssetDatabase.AddObjectToAsset(mask, controller);
+            return mask;
         }
 
         static PilotView Pilot(int side, AnimatorController motions)
@@ -172,6 +195,7 @@ namespace Mindsea.Game.Editor
             root.trail = ((GameObject)PrefabUtility.InstantiatePrefab(Effect("SwordTrail"), root.transform)).GetComponent<TrailRenderer>();
             root.trail.widthMultiplier *= trailWidth;
             PrefabUtility.InstantiatePrefab(Effect("SwordGlow"), root.transform);
+            root.gather = (GameObject)PrefabUtility.InstantiatePrefab(Effect("SwordGather"), root.transform);
             root.gameObject.SetActive(false);
             return root;
         }
@@ -199,6 +223,8 @@ namespace Mindsea.Game.Editor
             renderer.receiveShadows = false;
             return renderer;
         }
+
+        static Texture Picture(string name) => AssetDatabase.LoadAssetAtPath<Texture>("Assets/Art/Effects/Textures/" + name + ".png");
 
         static GameObject Effect(string name) => AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Effects/" + name + ".prefab");
 

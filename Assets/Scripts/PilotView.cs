@@ -12,11 +12,16 @@ namespace Mindsea.Game
         string current;
         float busyUntil;
         bool defeated;
+        string gathers;
+        float armed;
+        const int Arms = 1;     // the animation layer that moves the arms alone, so a pilot can gather while flying
 
         public void Restart(Color robe)
         {
             defeated = false;
             busyUntil = 0;
+            gathers = null;
+            animator.SetLayerWeight(Arms, armed = 0);
             current = null;
             Play("Idle", 0);
             UnityEngine.Material[] materials = body.sharedMaterials;
@@ -36,6 +41,17 @@ namespace Mindsea.Game
             if (facing.sqrMagnitude > 0.01f && !defeated)
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(facing), 1 - Mathf.Exp(-12 * Time.deltaTime));
             if (!defeated && Time.time >= busyUntil) Play(MoveState(transform.InverseTransformDirection(velocity)), 0.2f);
+        }
+
+        /// <summary>"Raise" while a blade gathers overhead, "Draw" while it gathers behind, null otherwise. Call every frame.</summary>
+        public void Gather(string pose)
+        {
+            bool free = !defeated && Time.time >= busyUntil;
+            if (pose != null && pose != gathers) animator.CrossFadeInFixedTime(pose, armed > 0.1f ? 0.15f : 0, Arms, 0);
+            if (pose != null) gathers = pose;
+            armed = Mathf.MoveTowards(armed, free && pose != null ? 1 : 0, Time.deltaTime * (free ? 5 : 14));
+            if (armed == 0) gathers = null;
+            animator.SetLayerWeight(Arms, armed);
         }
 
         static string MoveState(Vector3 local)

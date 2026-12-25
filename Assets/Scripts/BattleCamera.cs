@@ -83,10 +83,36 @@ namespace Mindsea.Game
             float height = Mathf.Max(distance * 0.25f, Mathf.Sqrt(Mathf.Max(0, distance * distance - level * level)));
             goal = new Vector3(flat.x, middle.y + height, flat.y);
 
-            float move = cut ? 1 : 1 - Mathf.Exp(-1.6f * Time.deltaTime), turn = cut ? 1 : 1 - Mathf.Exp(-5 * Time.deltaTime);
-            Vector3 position = Vector3.Lerp(transform.position, goal, move);
-            Place(position, Quaternion.Slerp(transform.rotation, Quaternion.LookRotation((a - position).normalized + (b - position).normalized), turn));
+            // It hurries when the pilots are about to leave the picture on both sides.
+            float spread = Mathf.InverseLerp(45, 70, Vector3.Angle(a - transform.position, b - transform.position));
+            float move = cut ? 1 : 1 - Mathf.Exp(-Mathf.Lerp(1.6f, 6, spread) * Time.deltaTime);
+            Vector3 position = Apart(Vector3.Lerp(transform.position, goal, move), middle, a, b);
+            Quaternion toBoth = Quaternion.LookRotation((a - position).normalized + (b - position).normalized);
+            float behind = Mathf.InverseLerp(4, 14, Quaternion.Angle(transform.rotation, toBoth));
+            Place(position, Quaternion.Slerp(transform.rotation, toBoth, cut ? 1 : 1 - Mathf.Exp(-Mathf.Lerp(5, 25, behind) * Time.deltaTime)));
             Yaw = transform.eulerAngles.y;
+        }
+
+        // Backs off, and up where the ring ends, just as far as it takes to see both pilots at once.
+        Vector3 Apart(Vector3 from, Vector3 middle, Vector3 a, Vector3 b)
+        {
+            const float widest = 62, most = 14;     // degrees, metres
+            Vector3 away = (from - middle + Vector3.up).normalized;
+            Vector3 At(float back)
+            {
+                Vector3 at = from + away * back;
+                Vector2 flat = Vector2.ClampMagnitude(new Vector2(at.x, at.z), watchRadius);
+                return new Vector3(flat.x, at.y + new Vector2(at.x - flat.x, at.z - flat.y).magnitude, flat.y);
+            }
+            bool Fits(Vector3 at) => Vector3.Angle(a - at, b - at) <= widest;
+            if (Fits(from)) return from;
+            float near = 0, far = most;
+            for (int i = 0; i < 12; i++)
+            {
+                float half = (near + far) / 2;
+                if (Fits(At(half))) far = half; else near = half;
+            }
+            return At(far);
         }
 
         // How much of the way from the pilot to the camera is free of pillars, 0 to 1.

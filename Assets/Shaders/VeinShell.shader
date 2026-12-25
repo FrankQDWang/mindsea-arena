@@ -1,4 +1,5 @@
 // The edge of the spirit vein: a thin dome, brightest where it is seen at a slant and where it meets the floor.
+// Only the foot takes the holder's colour. A coloured dome would hide a blade of the same colour behind it.
 Shader "MindSea/Vein Shell"
 {
     Properties
@@ -38,10 +39,11 @@ Shader "MindSea/Vein Shell"
             half4 Fragment(Varyings i) : SV_Target
             {
                 float slant = 1 - abs(dot(normalize(i.normal), normalize(GetWorldSpaceViewDir(i.world))));
-                float edge = pow(slant, 3.5);
+                float edge = pow(slant, 5);
                 float flow = 0.75 + 0.25 * sin(i.world.y * 4 - _Time.y * 2 + sin(atan2(i.world.z, i.world.x) * 3 + _Time.y));
                 float foot = exp(-max(i.world.y, 0) * 2.2);
-                return half4(_Color.rgb * 1.3, saturate((edge * 0.6 + foot * 0.35) * flow * _Strength));
+                half3 color = lerp(half3(0.88, 0.95, 0.97), _Color.rgb * 1.3, saturate(foot * 1.6));
+                return half4(color, saturate((edge * 0.34 + foot * 0.45) * flow * _Strength));
             }
             ENDHLSL
         }

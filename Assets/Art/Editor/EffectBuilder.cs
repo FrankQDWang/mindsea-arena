@@ -29,6 +29,8 @@ namespace Mindsea.Art.Editor
             }
             SwordTrail();
             SwordGlow();
+            SwordGather();
+            Launch();
             Sparks();
             SpellBody();
             SpellCast();
@@ -45,7 +47,7 @@ namespace Mindsea.Art.Editor
         {
             var root = new GameObject("SwordTrail");
             var trail = root.AddComponent<TrailRenderer>();
-            trail.time = 0.35f;
+            trail.time = 0.45f;
             trail.minVertexDistance = 0.08f;
             trail.widthMultiplier = 0.32f;
             trail.widthCurve = new AnimationCurve(new Keyframe(0, 0.6f), new Keyframe(0.15f, 1), new Keyframe(1, 0.25f));
@@ -63,6 +65,50 @@ namespace Mindsea.Art.Editor
                 ParticleSystem halo = Loop(root, "Halo " + i, "Soft", 1, 0.46f, 1.6f);
                 halo.transform.localPosition = new Vector3(0, 0, 0.62f - 0.12f * i);
             }
+            Save(root);
+        }
+
+        /// <summary>Qi streaming into a blade that waits overhead or behind for its strike. Runs until its emission is turned off.</summary>
+        static void SwordGather()
+        {
+            var root = new GameObject("SwordGather");
+            ParticleSystem core = Add(root, "Core", "Glow", 1.8f);
+            ParticleSystem.MainModule main = core.main;
+            main.startLifetime = 0.45f;
+            main.startSpeed = 0;
+            main.startSize = 2.6f;
+            ParticleSystem.EmissionModule emission = core.emission;
+            emission.rateOverTime = 7;
+            NoShape(core);
+            Grow(core, AnimationCurve.Linear(0, 1, 1, 0.25f));
+            Fade(core, 0.4f, 0.7f);
+
+            ParticleSystem stream = Add(root, "Stream", "Spark", 2);
+            main = stream.main;
+            main.startLifetime = 0.42f;
+            main.startSpeed = -4.2f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.07f, 0.14f);
+            emission = stream.emission;
+            emission.rateOverTime = 60;
+            ParticleSystem.ShapeModule shape = stream.shape;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = 1.9f;
+            shape.radiusThickness = 0.15f;
+            var renderer = stream.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Stretch;
+            renderer.velocityScale = 0.10f;
+            renderer.lengthScale = 1;
+            Fade(stream, 0.3f);
+            Save(root);
+        }
+
+        /// <summary>The moment a blade sets off. +Z is the way it goes.</summary>
+        static void Launch()
+        {
+            var root = new GameObject("Launch");
+            Flash(root, "Flash", "Glow", 0.22f, 3.2f, 0.4f, 1.1f);
+            Flash(root, "Ring", "Shockwave", 0.34f, 3.4f, 0.12f, 1.2f, true);
+            Streaks(root, "Rush", 18, 14, 9, 18, Qi, 0);
             Save(root);
         }
 

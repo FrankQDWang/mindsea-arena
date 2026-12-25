@@ -334,7 +334,32 @@ def soft():
     save("Soft", 0.24 * np.exp(-(r / 0.48) ** 2) * smooth(1 - r, 0, 0.35))
 
 
-for draw in (flame, bolt, swoosh, frost, palm, soft):
+def marker(name, field):
+    """A screen marker from a distance field: white inside, with a dark rim so it also shows on a pale background."""
+    inside = smooth(-field, -0.012, 0.012)
+    rim = 0.75 * np.exp(-(np.clip(field, 0, None) / 0.055) ** 2)
+    save(name, np.maximum(inside, rim), np.repeat(inside[..., None], 3, axis=2))
+
+
+def threat_arrow():
+    """Points up: a sword tip on a short arc of a circle around the crosshair."""
+    x, y = grid(256, 256)
+    side = np.abs(x)
+    tip = np.maximum((side - 0.30 * (0.80 - y)) * 0.95, 0.02 - y)
+    r = np.hypot(x, y + 2.0)
+    arc = np.maximum(np.abs(r - 1.86) - 0.06 * np.clip(1 - (side / 0.86) ** 2, 0, 1), side - 0.80)
+    marker("ThreatArrow", np.minimum(tip, arc))
+
+
+def threat_ring():
+    """A thin ring with four marks pointing inward."""
+    x, y = grid(256, 256)
+    r = np.hypot(x, y)
+    marks = np.maximum(np.minimum(np.abs(x), np.abs(y)) - 0.045, np.abs(r - 0.70) - 0.13)
+    marker("ThreatRing", np.minimum(np.abs(r - 0.82) - 0.030, marks))
+
+
+for draw in (flame, bolt, swoosh, frost, palm, soft, threat_arrow, threat_ring):
     draw()
 
 

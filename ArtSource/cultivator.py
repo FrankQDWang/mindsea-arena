@@ -686,6 +686,8 @@ SPREAD = ((-0.78, -0.02, -0.62), (-0.86, -0.24, -0.44), (-0.90, -0.30, -0.20), (
 GUARD = ((-0.40, -0.55, -0.73), (0.18, -0.90, 0.30), (0.15, -0.70, 0.70), (0.5, 0.5, -0.4))           # reaching ahead while backing off
 HOLD = ((-0.55, -0.15, -0.82), (0.55, -0.80, 0.10), (0.35, -0.90, 0.20), (0.95, 0.1, -0.1))           # one half of a ball held between the palms
 PUSH = ((-0.22, -0.92, -0.20), (0.10, -0.98, 0.12), (0.10, -0.62, 0.78), (0.0, -0.85, -0.50))         # palm pushed ahead
+RAISED = ((-0.30, -0.12, 0.94), (0.10, -0.10, 0.99), (0.08, -0.12, 0.99), (0.9, 0.2, 0.0))             # sword fingers held up to the sky
+COILED = ((-0.72, 0.62, 0.10), (0.42, -0.60, 0.66), (0.10, -0.98, 0.18), (0.3, 0.1, -0.9))            # elbow far back at shoulder height, fingers on the foe
 ACROSS = ((-0.10, -0.62, -0.62), (0.82, -0.40, 0.34), (0.70, -0.25, 0.66), (0.2, 0.9, -0.2))          # drawn across to the other shoulder
 FLICK = ((-0.62, -0.68, -0.22), (-0.42, -0.90, 0.12), (-0.40, -0.90, 0.05), (0.2, 0.0, -1.0))         # flung open to the outside
 FLUNG = ((-0.78, -0.50, -0.10), (-0.55, -0.74, 0.30), (-0.50, -0.70, 0.40), (0.0, 0.0, -1.0))         # thrown forward by a blow
@@ -812,6 +814,14 @@ def talisman():
     return [(1, idle(), STILL), (4, wind, STILL), (8, flick, (0, -0.03, 0)), (14, flick, (0, -0.03, 0)), (24, idle(), STILL)]
 
 
+def hold(right, left, sway):
+    """The arms while a blade gathers. The game plays these on the arms alone, over any flight clip."""
+    def make(a):
+        s = math.sin(a)
+        return pose_of(right=blend(right, SEAL, 0.03 + 0.03 * s), left=blend(left, SEAL, 0.03 - 0.03 * s), flow=(0, sway * s, 0), sag=0.08 * s, ripple=a)
+    return loop(60, make, 0)
+
+
 def hit():
     hurt = pose_of(hips=(forward(-12),), spine=(forward(-10),), chest=(forward(12), (Z, 14)), head=(forward(-10),), right=FLUNG, left=FLUNG,
                    cloth=(forward(-26),), hem=(forward(-40),), hair=(forward(-14),), hair_tip=(forward(-24),), flow=(0, -0.9, 0), knee=(20, 34), knee_l=(10, 26))
@@ -825,7 +835,8 @@ def defeat():
 
 
 CLIPS = {"Idle": loop(90, idle, 0.025), "Fly": loop(40, fly, 0.015), "FlyBack": loop(48, fly_back), "FlyLeft": loop(48, fly_side(1)), "FlyRight": loop(48, fly_side(-1)),
-         "Cast": cast(), "Spell": spell(), "Talisman": talisman(), "Hit": hit(), "Defeat": defeat()}
+         "Cast": cast(), "Spell": spell(), "Talisman": talisman(), "Hit": hit(), "Defeat": defeat(),
+         "Raise": hold(RAISED, BEHIND, 0.15), "Draw": hold(COILED, PUSH, 0.15)}
 actions = {name: clip(name, keys) for name, keys in CLIPS.items()}
 
 os.makedirs(os.path.dirname(OUTPUT), exist_ok=True)
@@ -836,7 +847,7 @@ print("triangles", sum(len(p.vertices) - 2 for p in body.data.polygons), "bones"
 if PREVIEW:
     os.makedirs(PREVIEW, exist_ok=True)
     views = {"front": (1.5, -3.5, 1.35), "side": (3.8, -0.4, 1.2), "back": (-1.6, 3.4, 1.5)}
-    for name, frames in (("Idle", (1,)), ("Fly", (11,)), ("FlyBack", (13,)), ("FlyLeft", (13,)), ("FlyRight", (13, 37)), ("Cast", (5, 9)), ("Spell", (6, 10)), ("Talisman", (4, 8)), ("Hit", (4,)), ("Defeat", (36,))):
+    for name, frames in (("Idle", (1,)), ("Fly", (11,)), ("FlyBack", (13,)), ("FlyLeft", (13,)), ("FlyRight", (13, 37)), ("Cast", (5, 9)), ("Spell", (6, 10)), ("Talisman", (4, 8)), ("Hit", (4,)), ("Defeat", (36,)), ("Raise", (1,)), ("Draw", (1,))):
         for frame in frames:
             for view, camera in views.items():
                 rig.animation_data.action = actions[name]

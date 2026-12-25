@@ -22,14 +22,15 @@ namespace Mindsea.Game
         public BattleCamera view;
         public BattleHud hud;
         public VeinView vein;
+        public ThreatView threats;
         public PilotView[] pilots = new PilotView[2];
         public WeaponView lightSword, heavySword;
-        public GameObject sparks, spellBody, spellCast, spellBurst, talismanTrigger;
+        public GameObject sparks, spellBody, spellCast, spellBurst, talismanTrigger, launch;
         public Match match = new Match();       // what the setup screen edits
         public Match Shown { get; private set; }   // what the fight on stage was set up with
         public float startDistance = 12;
         public bool keepRecords = true;
-        public Color[] robes = { new Color(0.09f, 0.27f, 0.33f), new Color(0.36f, 0.08f, 0.07f) };
+        public Color[] robes = { new Color(0.09f, 0.27f, 0.33f), new Color(0.50f, 0.10f, 0.07f) };
         public Color[] qiColors = { new Color(0.15f, 0.8f, 1f), new Color(1f, 0.38f, 0.1f) };
 
         public Arena World { get; private set; }
@@ -46,7 +47,7 @@ namespace Mindsea.Game
         readonly Loadout[] loadouts = new Loadout[2];
         readonly IPilotControl[] control = new IPilotControl[2];
         readonly InputFrame[] input = new InputFrame[2];
-        readonly bool[] wasHeld = new bool[2];
+        readonly StrikeWatch strikes = new StrikeWatch();
         readonly List<WeaponView> weapons = new List<WeaponView>();
         readonly GameObject[] spells = new GameObject[2];
         readonly int[,] talismansUsed = new int[2, 2];
@@ -156,7 +157,7 @@ namespace Mindsea.Game
             }
             input[0] = input[1] = default;
             record = setup.Open || replay != null || Shown.Training ? null : new BattleRecord(World, loadouts, Shown, startDistance);
-            wasHeld[0] = wasHeld[1] = false;
+            strikes.Restart(World);
             pending = 0;
             lastHit = roundDamage = sinceHit = 0;
             over = false;
@@ -264,20 +265,13 @@ namespace Mindsea.Game
         void Advance()
         {
             for (int i = 0; i < World.B.Length; i++) if (World.B[i] != null) previous[i] = World.B[i].P.ToUnity();
-            for (int side = 0; side < 2; side++)
-            {
-                input[side] = control[side].Read(World, side);
-                if (input[side].Held && !wasHeld[side])
-                {
-                    pilots[side].Cast();
-                    Sounds.Play("Launch", World.B[side].P.ToUnity(), 0.7f);
-                }
-                wasHeld[side] = input[side].Held;
-            }
+            for (int side = 0; side < 2; side++) input[side] = control[side].Read(World, side);
             record?.Before(World, input[0], input[1]);
             World.Step(input[0], input[1]);
             record?.After(World);
             Agents.After(World);
+            strikes.Read(World);
+            foreach (int blade in strikes.Launches) Launch(blade);
             float hurt = 0;
 
             for (int i = 0; i < World.ImpactCount; i++)
@@ -295,6 +289,15 @@ namespace Mindsea.Game
             if (Playing) WatchQi();
             if (Shown.Training) Train(hurt);
             else if (World.Finished) Finish();
+        }
+
+        // The pilot's gesture, a flash and a sound for every single strike, also when the key stays held.
+        void Launch(int blade)
+        {
+            Body body = World.B[blade];
+            pilots[blade % 2].Cast();
+            Sounds.Play("Launch", body.P.ToUnity(), blade % 2 == 0 ? 0.6f : 0.85f);
+            Effects.Burst(launch, body.P.ToUnity(), body.Velocity.ToUnity(), qiColors[blade % 2]);
         }
 
         // Training has no loser: life fills up again after a pause, and it starts over when the time is up.
@@ -421,11 +424,14 @@ namespace Mindsea.Game
                 Body b = World.B[side];
                 Vector3 facing = side == 0 && Playing && !setup.Open ? input[0].Aim.ToUnity() : at[1 - side] - at[side];
                 pilots[side].Show(at[side], b.Radius + b.HalfHeight, b.Velocity.ToUnity(), facing);
+                int gathering = over || setup.Open ? -1 : strikes.Gathering(side);
+                pilots[side].Gather(gathering < 0 ? null : strikes.Blades[gathering].Overhead ? "Raise" : "Draw");
             }
             for (int side = 0; side < 2; side++) DrawSpell(side, at);
             for (int i = 2; i < weapons.Count; i++)
-                if (weapons[i]) weapons[i].Show(at[i], World.B[i].Velocity.ToUnity(), World.B[i % 2].Velocity.ToUnity(), input[i % 2].Aim.ToUnity());
+                if (weapons[i]) weapons[i].Show(at[i], World.B[i].Velocity.ToUnity(), World.B[i % 2].Velocity.ToUnity(), input[i % 2].Aim.ToUnity(), over || setup.Open ? BladeState.Rest : strikes.Blades[i].State);
             if (setup.Open || !Playing) view.Watch(at[0], at[1], World.Tick == 0); else view.Follow(at[0], at[1], World.Laws.Pillars);
+            if (Playing && !setup.Open && !over && !paused) threats.Show(World, strikes, at, view.GetComponent<Camera>(), qiColors[1]); else threats.Hide();
             vein.Show(World, qiColors, setup.Open);
             if (setup.Open) return;
             hud.Show(World, talismansUsed, view.GetComponent<Camera>(), qiColors);
