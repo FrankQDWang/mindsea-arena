@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -62,8 +63,14 @@ namespace Mindsea.Game
         const float TapStrike = 0.8f, TapCast = 0.1f;     // seconds that a short tap counts for
         readonly BattleCamera view;
         readonly Press strike = new Press(), change = new Press(), cast = new Press();
+        readonly HashSet<string> fingers = new HashSet<string>();     // keys that are down
         bool armed;     // false until the click that started or resumed the fight is let go
         public int Focus = 1;
+        /// <summary>How much longer each key counts: 1 while it is down, then falling to 0.</summary>
+        public float Strike => strike.Share(TapStrike);
+        public float Change => change.Share(TapStrike);
+        /// <summary>What the fingers did since the list was last cleared, for the record of the fight.</summary>
+        public readonly List<string> Fingers = new List<string>();
 
         /// <summary>
         /// A key that is on while it is down, and for a set time after a tap. A tap on a trackpad can go down
@@ -74,11 +81,14 @@ namespace Mindsea.Game
             float left;
             bool down;
             public bool On => down || left > 0;
+            public float Share(float tap) => down ? 1 : Mathf.Clamp01(left / tap);
             public void Poll(bool began, bool isDown, float tap)
             {
                 left = began ? tap : left - Time.deltaTime;
                 down = isDown;
             }
+            /// <summary>Forgets a tap, but not a finger that is still on the key.</summary>
+            public void DropTap() { left = 0; }
             public void Clear() { left = 0; down = false; }
         }
 
@@ -98,15 +108,30 @@ namespace Mindsea.Game
                 return;
             }
             bool left = armed && mouse.leftButton.wasPressedThisFrame || keys.jKey.wasPressedThisFrame, right = armed && mouse.rightButton.wasPressedThisFrame || keys.kKey.wasPressedThisFrame;
+            // A tap was meant for the weapon that was in hand then. A key that is held down goes along to the next one.
+            int chosen = keys.digit1Key.wasPressedThisFrame ? 1 : keys.digit2Key.wasPressedThisFrame && weaponCount > 1 ? 2 : Focus;
+            if (chosen != Focus)
+            {
+                strike.DropTap();
+                change.DropTap();
+                Focus = chosen;
+            }
             // The newer of two taps counts.
             if (right) strike.Clear();
             if (left) change.Clear();
-            strike.Poll(left, armed && mouse.leftButton.isPressed || keys.jKey.isPressed, TapStrike);
-            change.Poll(right, armed && mouse.rightButton.isPressed || keys.kKey.isPressed, TapStrike);
-            cast.Poll(keys.eKey.wasPressedThisFrame, keys.eKey.isPressed, TapCast);
+            Follow("left", strike, left, armed && mouse.leftButton.isPressed || keys.jKey.isPressed, TapStrike);
+            Follow("right", change, right, armed && mouse.rightButton.isPressed || keys.kKey.isPressed, TapStrike);
+            Follow("cast", cast, keys.eKey.wasPressedThisFrame, keys.eKey.isPressed, TapCast);
             armed |= !mouse.leftButton.isPressed && !mouse.rightButton.isPressed;
-            if (keys.digit1Key.wasPressedThisFrame) Focus = 1;
-            if (keys.digit2Key.wasPressedThisFrame && weaponCount > 1) Focus = 2;
+        }
+
+        void Follow(string name, Press key, bool began, bool isDown, float tap)
+        {
+            bool was = fingers.Contains(name);
+            if (began) Fingers.Add("press," + name);
+            if (isDown) fingers.Add(name); else fingers.Remove(name);
+            if (!isDown && (was || began)) Fingers.Add("release," + name);
+            key.Poll(began, isDown, tap);
         }
 
         public InputFrame Read(Arena world, int side)

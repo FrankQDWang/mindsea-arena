@@ -79,14 +79,16 @@ namespace Mindsea.Game
             var parts = new List<string>();
             if (focus >= 1 && focus <= weapons.Length)
             {
-                if (weapons.Length > 1) parts.Add("【" + (weapons[focus - 1].Material == "light" ? "轻剑" : weapons[focus - 1].Material == "heavy" ? "重剑" : "石块") + "】");
+                if (weapons.Length > 1) parts.Add("【" + NameOf(weapons[focus - 1]) + "】");
                 parts.AddRange(Keys(weapons[focus - 1]).Select(k => k.Key + " " + k.Value));
             }
             return string.Join("    ", parts);
         }
 
         // As the engine counts them: an empty first slot is closed up.
-        static Part[] Weapons(Build build) => Enumerable.Range(0, 2).Select(i => build[i]).Where(p => p != null).ToArray();
+        public static Part[] Weapons(Build build) => Enumerable.Range(0, 2).Select(i => build[i]).Where(p => p != null).ToArray();
+
+        public static string NameOf(Part weapon) => weapon.Material == "light" ? "轻剑" : weapon.Material == "heavy" ? "重剑" : "石块";
 
         static IEnumerable<KeyValuePair<string, string>> Keys(Part weapon)
         {

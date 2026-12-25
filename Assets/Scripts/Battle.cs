@@ -62,6 +62,9 @@ namespace Mindsea.Game
         bool over, paused;
         int veinHolder, veinWarned;
         float veinSounded, heldBack;
+        readonly SteeringWatch[] steers = { new SteeringWatch(), new SteeringWatch() };
+        readonly bool[] castWas = new bool[2];
+        readonly string[] refusals = new string[2];
 
         void Start()
         {
@@ -164,6 +167,8 @@ namespace Mindsea.Game
             veinHolder = -1;
             veinWarned = 0;
             veinSounded = -10;
+            foreach (SteeringWatch s in steers) s.Restart();
+            castWas[0] = castWas[1] = false;
 
             foreach (WeaponView w in weapons) if (w) Destroy(w.gameObject);
             weapons.Clear();
@@ -266,12 +271,23 @@ namespace Mindsea.Game
         {
             for (int i = 0; i < World.B.Length; i++) if (World.B[i] != null) previous[i] = World.B[i].P.ToUnity();
             for (int side = 0; side < 2; side++) input[side] = control[side].Read(World, side);
+            if (player != null)
+            {
+                foreach (string finger in player.Fingers) record?.Note(World, 0, finger);
+                player.Fingers.Clear();
+            }
             record?.Before(World, input[0], input[1]);
+            for (int side = 0; side < 2; side++)
+            {
+                refusals[side] = input[side].Cast && !castWas[side] ? Readings.SpellRefusal(World, side) : null;
+                castWas[side] = input[side].Cast;
+            }
             World.Step(input[0], input[1]);
             record?.After(World);
             Agents.After(World);
             strikes.Read(World);
             foreach (int blade in strikes.Launches) Launch(blade);
+            Compare();
             float hurt = 0;
 
             for (int i = 0; i < World.ImpactCount; i++)
@@ -291,10 +307,26 @@ namespace Mindsea.Game
             else if (World.Finished) Finish();
         }
 
+        // What the keys asked for against what came of it, for the person and for the record.
+        void Compare()
+        {
+            for (int i = 0; i < World.EventCount; i++) if (World.Events[i].Kind == EventKind.Cast) refusals[World.Events[i].Side] = null;
+            for (int side = 0; side < 2; side++)
+            {
+                if (refusals[side] != null)
+                {
+                    record?.Note(World, side, "refused," + refusals[side]);
+                    if (side == 0 && Playing) hud.Notice(refusals[side], true);
+                }
+                if (steers[side].Read(World, side, input[side].Move)) record?.Note(World, side, "steer," + steers[side].Now.ToString().ToLowerInvariant());
+            }
+        }
+
         // The pilot's gesture, a flash and a sound for every single strike, also when the key stays held.
         void Launch(int blade)
         {
             Body body = World.B[blade];
+            record?.Launched(World, blade);
             pilots[blade % 2].Cast();
             Sounds.Play("Launch", body.P.ToUnity(), blade % 2 == 0 ? 0.6f : 0.85f);
             Effects.Burst(launch, body.P.ToUnity(), body.Velocity.ToUnity(), qiColors[blade % 2]);
@@ -364,6 +396,7 @@ namespace Mindsea.Game
                     break;
                 case EventKind.Talisman:
                     talismansUsed[e.Side, e.Index]++;
+                    if (e.Side == 0 && Playing) hud.Notice(BattleHud.TalismanNames[e.Index] + "触发，还剩 " + (World.Laws.TalismanUses - talismansUsed[0, e.Index]) + " 次", false);
                     pilots[e.Side].Cast("Talisman");
                     Sounds.Play("Talisman", at, 0.8f);
                     Effects.Burst(Effects.Look("talisman", Shown.builds[e.Side].TalismanLook(e.Index), talismanTrigger), at, direction, qiColors[e.Side]);
@@ -436,6 +469,7 @@ namespace Mindsea.Game
             if (setup.Open) return;
             hud.Show(World, talismansUsed, view.GetComponent<Camera>(), qiColors);
             hud.ShowAgents(Agents);
+            if (Playing && !over && !paused) hud.ShowHand(player, steers[0]); else hud.HideHand();
         }
     }
 }

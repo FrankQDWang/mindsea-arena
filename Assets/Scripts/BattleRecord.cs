@@ -56,12 +56,15 @@ namespace Mindsea.Game
     public sealed class BattleRecord
     {
         public static string Root => Path.Combine(Path.GetDirectoryName(Library.Own), "Battles");
-        const string ReportFile = "battle.json", InputFile = "inputs.csv", TraceFile = "trace.csv";
+        const string ReportFile = "battle.json", InputFile = "inputs.csv", TraceFile = "trace.csv", EventFile = "events.csv";
 
         public readonly BattleReport Report = new BattleReport();
         readonly Loadout[] loadouts;
         readonly StringBuilder inputs = new StringBuilder("aim.x,aim.y,aim.z,move.x,move.y,move.z,held,alt,focus,cast,(the same for side b)\n");
         readonly StringBuilder trace = new StringBuilder();
+        readonly StringBuilder events = new StringBuilder("t,side,event,what,amount,left\n");
+        readonly InputFrame[] pressed = new InputFrame[2];
+        int holder = -1, saturated;
         readonly float[] life = new float[2], last, near;
         readonly int weaponEnd;
         double apart;
@@ -111,8 +114,29 @@ namespace Mindsea.Game
             inputs.Append(',');
             Write(inputs, b);
             inputs.Append('\n');
+            Effective(world, 0, a);
+            Effective(world, 1, b);
             if (world.Tick % 6 == 0) Trace(world);
         }
+
+        // What reached the techniques: a tap counts longer than the finger was down.
+        void Effective(Arena world, int side, InputFrame now)
+        {
+            InputFrame was = pressed[side];
+            if (now.Focus != was.Focus || world.Tick == 0) Note(world, side, "focus," + now.Focus);
+            if (now.Held != was.Held) Note(world, side, (now.Held ? "on" : "off") + ",held");
+            if (now.Alt != was.Alt) Note(world, side, (now.Alt ? "on" : "off") + ",alt");
+            pressed[side] = now;
+        }
+
+        /// <summary>One line of events.csv: the event, and what it is about.</summary>
+        public void Note(Arena world, int side, string words)
+        {
+            Number(events, world.Tick * Arena.Dt);
+            events.Append(side == 0 ? ",a," : ",b,").Append(words).Append('\n');
+        }
+
+        public void Launched(Arena world, int blade) => Note(world, blade & 1, "launch," + Report.Sides[blade & 1].Weapons[blade / 2 - 1].File);
 
         /// <summary>Call right after every step.</summary>
         public void After(Arena world)
@@ -129,6 +153,7 @@ namespace Mindsea.Game
                 SideReport attacker = Report.Sides[from];
                 WeaponReport weapon = spell ? null : attacker.Weapons[hit.Other / 2 - 1];
                 Report.Sides[hit.Body].Wounds.Add(new Wound { Time = time, By = (from == 0 ? "a/" : "b/") + (spell ? "spell.mind" : weapon.File), Damage = Round(damage) });
+                Note(world, hit.Body, "hurt," + (from == 0 ? "a/" : "b/") + (spell ? "spell.mind" : weapon.File) + "," + Text(damage) + "," + Text(life[hit.Body]));
                 if (from == hit.Body) attacker.SelfDamage += damage;
                 else if (spell) attacker.SpellDamage += damage;
                 else
@@ -142,9 +167,27 @@ namespace Mindsea.Game
             for (int i = 0; i < world.EventCount; i++)
             {
                 WorldEvent e = world.Events[i];
-                if (e.Kind == EventKind.Cast) Report.Sides[e.Side].Casts++;
-                if (e.Kind == EventKind.Talisman) Report.Sides[e.Side].Talismans[e.Index].Times.Add(time);
+                if (e.Kind == EventKind.Cast)
+                {
+                    Report.Sides[e.Side].Casts++;
+                    Note(world, e.Side, "cast,spell.mind");
+                }
+                if (e.Kind == EventKind.Burst) Note(world, e.Side, "burst,spell.mind");
+                if (e.Kind == EventKind.Talisman)
+                {
+                    TalismanReport talisman = Report.Sides[e.Side].Talismans[e.Index];
+                    talisman.Times.Add(time);
+                    Note(world, e.Side, "talisman," + talisman.File + ",," + (world.Laws.TalismanUses - talisman.Times.Count));
+                }
             }
+            if (world.VeinHolder != holder)
+            {
+                if (holder >= 0) Note(world, holder, "vein,lost");
+                holder = world.VeinHolder;
+                if (holder >= 0) Note(world, holder, "vein,held");
+            }
+            if (world.SaturatedTicks != saturated) Note(world, 0, "physics,saturated");
+            saturated = world.SaturatedTicks;
             for (int k = 2; k < weaponEnd; k++) if (world.B[k] != null) Follow(world, k);
             for (int side = 0; side < 2; side++)
             {
@@ -214,6 +257,7 @@ namespace Mindsea.Game
             File.WriteAllText(Path.Combine(draft, ReportFile), JsonUtility.ToJson(Report, true));
             File.WriteAllText(Path.Combine(draft, InputFile), inputs.ToString());
             File.WriteAllText(Path.Combine(draft, TraceFile), trace.ToString());
+            File.WriteAllText(Path.Combine(draft, EventFile), events.ToString());
             Directory.Move(draft, folder);      // so nobody ever reads half a fight
             return folder;
         }
@@ -270,7 +314,8 @@ namespace Mindsea.Game
             if (world.SpellIndex(side) >= 0) yield return world.SpellIndex(side);
         }
 
-        static void Number(StringBuilder to, float x) => to.Append(x.ToString("0.###", CultureInfo.InvariantCulture));
+        static string Text(float x) => x.ToString("0.###", CultureInfo.InvariantCulture);
+        static void Number(StringBuilder to, float x) => to.Append(Text(x));
         static float Round(float x, int parts = 10) => Mathf.Round(x * parts) / parts;
 
         // Nine digits bring back the same float, which an exact replay needs.

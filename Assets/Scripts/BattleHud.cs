@@ -22,7 +22,12 @@ namespace Mindsea.Game
         KeyGuide guide;
         Battle battle;
         Text again;
-        GameObject dryBack;
+        HandView hand;
+        Image noticeBack;
+        Text notice;
+        const string TooDry = "灵力不够，剑先收着回气";
+        float noticeLeft;   // seconds
+        bool dry;
         bool personal;      // the person plays side 0
         Text keys;
         Image keysBack;
@@ -66,10 +71,9 @@ namespace Mindsea.Game
             again = Ui.Button(result.transform, new Vector2(0.5f, 0), new Vector2(-240, 20), new Vector2(220, 50), "", 23, () => battle.Again()).GetComponentInChildren<Text>();
             Ui.Button(result.transform, new Vector2(0.5f, 0), new Vector2(0, 20), new Vector2(220, 50), "换配置", 23, () => battle.Choose());
             Ui.Button(result.transform, new Vector2(0.5f, 0), new Vector2(240, 20), new Vector2(220, 50), "退出游戏", 23, Application.Quit);
-            dryBack = Ui.Box(transform, new Vector2(0.5f, 0), new Vector2(0, 122), new Vector2(420, 46), new Color(0.05f, 0.07f, 0.09f, 0.75f)).gameObject;
-            Text dry = Ui.Label(dryBack.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(400, 40), 26, TextAnchor.MiddleCenter);
-            dry.text = "灵力不够，剑先收着回气";
-            dry.color = Ui.Warning;
+            hand = new HandView(transform);
+            noticeBack = Ui.Box(transform, new Vector2(0.5f, 0.5f), new Vector2(0, -178), new Vector2(420, 42), new Color(0.05f, 0.07f, 0.09f, 0.75f));
+            notice = Ui.Label(noticeBack.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(800, 40), 24, TextAnchor.MiddleCenter);
             keysBack = Ui.Box(transform, new Vector2(0.5f, 0), new Vector2(0, 66), new Vector2(100, 46), new Color(0.05f, 0.07f, 0.09f, 0.55f));
             keys = Ui.Label(keysBack.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1800, 44), 26, TextAnchor.MiddleCenter);
             guide = new KeyGuide(transform, () => battle.Choose());
@@ -79,7 +83,8 @@ namespace Mindsea.Game
         public void Begin(Battle battle)
         {
             this.battle = battle;
-            Dry(false);
+            Quiet();
+            hand.Begin(battle.Shown.builds[0]);
             names[0].text = battle.NameOf(0);
             names[1].text = battle.NameOf(1);
             title.text = subtitle.text = "";
@@ -164,8 +169,50 @@ namespace Mindsea.Game
             veinPointer.text = arrow + " 灵脉 " + Mathf.Max(0, (world.B[0].P - world.Laws.Vein).Length() - world.Laws.VeinRadius).ToString("0") + " 米";
         }
 
-        /// <summary>Says why a strike does not go out.</summary>
-        public void Dry(bool waits) => dryBack.SetActive(waits);
+        /// <summary>What the person has in hand, and short words about what just happened to it.</summary>
+        public void ShowHand(PlayerControl player, SteeringWatch steers)
+        {
+            hand.Show(player, steers);
+            noticeLeft -= Time.deltaTime;
+            bool says = noticeLeft > 0;
+            noticeBack.gameObject.SetActive(says || dry);
+            if (says || !dry) return;
+            Word(TooDry, Ui.Warning);
+        }
+
+        public void HideHand()
+        {
+            hand.Hide();
+            noticeBack.gameObject.SetActive(false);
+        }
+
+        /// <summary>A strike does not go out, because there is too little qi.</summary>
+        public void Dry(bool waits) => dry = waits;
+
+        /// <summary>Says something for a moment. A refusal is not covered up by lesser news.</summary>
+        public void Notice(string words, bool refusal)
+        {
+            if (!refusal && noticeLeft > 0 && notice.color == Ui.Warning) return;
+            Word(words, refusal ? Ui.Warning : Ui.Paper);
+            noticeLeft = refusal ? 1.4f : 1;
+        }
+
+        void Word(string words, Color color)
+        {
+            if (notice.text != words)
+            {
+                notice.text = words;
+                noticeBack.rectTransform.sizeDelta = new Vector2(notice.preferredWidth + 48, 42);
+            }
+            notice.color = color;
+        }
+
+        void Quiet()
+        {
+            dry = false;
+            noticeLeft = 0;
+            HideHand();
+        }
 
         /// <summary>Says what the keys do with the weapon that is selected.</summary>
         public void Focus(Build build, int focus)
@@ -194,7 +241,7 @@ namespace Mindsea.Game
             for (int side = 0; side < 2; side++) accounts[side].text = Account(report.Sides[side]);
             again.text = replay ? "再看一遍" : "再来一场";
             resultHelp.text = replay ? "" : "这一场已存档，可以重放，也可以让 Agent 拿去分析";
-            Dry(false);
+            Quiet();
         }
 
         static string Account(SideReport side)
@@ -215,18 +262,14 @@ namespace Mindsea.Game
             training.text = "刚才一击 " + last.ToString("0") + "    这一轮 " + total.ToString("0");
         }
 
-        // "法术 就绪    符 3 2": whether the spell can be cast, and the uses left on each talisman.
+        public static readonly string[] TalismanNames = { "符一", "符二" };
+
+        // "法术 就绪    符一剩 3    符二剩 2": whether the spell can be cast, and the uses left on each talisman.
         string Arts(Arena world, int side, int[,] used)
         {
             string line = "";
-            int spell = world.SpellIndex(side);
-            if (spell >= 0)
-            {
-                int wait = Mathf.CeilToInt((world.SpellReadyAt[side] - world.Tick) * Arena.Dt);
-                line = "法术 " + (world.B[spell] != null ? "飞行中" : wait > 0 ? wait + " 秒" : world.Qi[side] < world.Laws.SpellCost ? "灵力不足" : "就绪");
-            }
-            if (talismans[side] > 0) line += "    符";
-            for (int i = 0; i < talismans[side]; i++) line += " " + (world.Laws.TalismanUses - used[side, i]);
+            if (world.SpellIndex(side) >= 0) line = "法术 " + (Readings.SpellWait(world, side) ?? "就绪") + "    ";
+            for (int i = 0; i < talismans[side]; i++) line += TalismanNames[i] + "剩 " + (world.Laws.TalismanUses - used[side, i]) + "    ";
             return line;
         }
 
