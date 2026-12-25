@@ -25,9 +25,8 @@ namespace Mindsea.Game
         HandView hand;
         Image noticeBack;
         Text notice;
-        const string TooDry = "灵力不够，剑先收着回气";
         float noticeLeft;   // seconds
-        bool dry;
+        string trouble;     // with the sword, as long as it lasts, or null
         bool personal;      // the person plays side 0
         Text keys;
         Image keysBack;
@@ -175,9 +174,8 @@ namespace Mindsea.Game
             hand.Show(player, steers);
             noticeLeft -= Time.deltaTime;
             bool says = noticeLeft > 0;
-            noticeBack.gameObject.SetActive(says || dry);
-            if (says || !dry) return;
-            Word(TooDry, Ui.Warning);
+            noticeBack.gameObject.SetActive(says || trouble != null);
+            if (!says && trouble != null) Word(trouble, Ui.Warning);
         }
 
         public void HideHand()
@@ -186,8 +184,8 @@ namespace Mindsea.Game
             noticeBack.gameObject.SetActive(false);
         }
 
-        /// <summary>A strike does not go out, because there is too little qi.</summary>
-        public void Dry(bool waits) => dry = waits;
+        /// <summary>Why the sword does not follow the keys, or null when it does.</summary>
+        public void Trouble(string words) => trouble = words;
 
         /// <summary>Says something for a moment. A refusal is not covered up by lesser news.</summary>
         public void Notice(string words, bool refusal)
@@ -209,7 +207,7 @@ namespace Mindsea.Game
 
         void Quiet()
         {
-            dry = false;
+            trouble = null;
             noticeLeft = 0;
             HideHand();
         }

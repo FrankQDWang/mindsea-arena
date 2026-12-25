@@ -64,6 +64,7 @@ namespace Mindsea.Game
         readonly StringBuilder trace = new StringBuilder();
         readonly StringBuilder events = new StringBuilder("t,side,event,what,amount,left\n");
         readonly InputFrame[] pressed = new InputFrame[2];
+        readonly bool[] lost;
         int holder = -1, jammed, saturated;
         readonly float[] life = new float[2], last, near;
         readonly int weaponEnd;
@@ -74,6 +75,7 @@ namespace Mindsea.Game
             this.loadouts = loadouts;
             weaponEnd = 2 + 2 * world.WeaponSlots;
             last = new float[weaponEnd];
+            lost = new bool[weaponEnd];
             near = Enumerable.Repeat(float.NaN, weaponEnd).ToArray();
             Report.LawsVersion = world.Laws.Version;
             Report.Distance = distance;
@@ -202,6 +204,11 @@ namespace Mindsea.Game
         void Follow(Arena world, int k)
         {
             WeaponReport weapon = Report.Sides[k & 1].Weapons[k / 2 - 1];
+            if (lost[k] == Readings.Linked(world, k))
+            {
+                lost[k] = !lost[k];
+                Note(world, k & 1, (lost[k] ? "lost," : "regained,") + weapon.File);
+            }
             Body blade = world.B[k], foe = world.B[1 - (k & 1)];
             float distance = (blade.P - foe.P).Length();
             if (distance < last[k]) near[k] = distance;
@@ -215,7 +222,7 @@ namespace Mindsea.Game
                 near[k] = float.NaN;
             }
             last[k] = distance;
-            if ((blade.P - world.B[k & 1].P).Length() > world.Laws.LinkRange || world.Qi[k & 1] <= 0) weapon.OutOfControl++;
+            if (lost[k] || world.Qi[k & 1] <= 0) weapon.OutOfControl++;
         }
 
         /// <summary>Completes the report. Write it to disk with Save.</summary>

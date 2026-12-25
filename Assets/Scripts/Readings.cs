@@ -8,6 +8,15 @@ namespace Mindsea.Game
     /// <summary>Tells from the world why something happens or does not. Only the display and the record use it.</summary>
     public static class Readings
     {
+        /// <summary>
+        /// Whether a weapon still obeys. Beyond LinkRange it only drifts. The engine also lets go when there is no
+        /// qi at all, but some comes back in every step, so in a fight the distance is what counts.
+        /// </summary>
+        public static bool Linked(Arena world, int blade)
+        {
+            return world.B[blade] == null || (world.B[blade].P - world.B[blade % 2].P).Length() <= world.Laws.LinkRange;
+        }
+
         /// <summary>Why a spell cannot be cast now, or null if it can.</summary>
         public static string SpellWait(Arena world, int side)
         {

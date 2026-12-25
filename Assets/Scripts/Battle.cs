@@ -61,7 +61,7 @@ namespace Mindsea.Game
         float lastHit, roundDamage, sinceHit;
         bool over, paused;
         int veinHolder, veinWarned;
-        float veinSounded, heldBack;
+        float veinSounded, heldBack, powerless;
         readonly SteeringWatch[] steers = { new SteeringWatch(), new SteeringWatch() };
         readonly bool[] castWas = new bool[2];
         readonly string[] refusals = new string[2];
@@ -256,15 +256,25 @@ namespace Mindsea.Game
 
         static bool OverButton => EventSystem.current && EventSystem.current.IsPointerOverGameObject();
 
-        // Strikes that stay with the pilot because the qi ran low look like a key that does not work, so say it.
-        void WatchQi()
+        // A sword that does not do what the keys ask looks broken, so say why: it is beyond the reach of its
+        // pilot, or there is too little qi, to start a strike or to steer one that is under way.
+        void WatchBlades()
         {
+            Part[] carried = KeyGuide.Weapons(Shown.builds[0]);
+            for (int slot = 1; slot <= carried.Length; slot++)
+                if (!Readings.Linked(World, 2 * slot))
+                {
+                    hud.Trouble((carried.Length > 1 ? slot + " " + KeyGuide.NameOf(carried[slot - 1]) : "剑") + "已失控，太远了");
+                    heldBack = powerless = 0;
+                    return;
+                }
             int k = 2 * input[0].Focus;
             Body blade = k < 2 + 2 * World.WeaponSlots ? World.B[k] : null, pilot = World.B[0];
-            bool stays = input[0].Held && !input[0].Alt && blade != null && World.Qi[0] < 0.46f * World.Laws.Qi
-                && (blade.P - pilot.P).Length() < 2.6f && (blade.Velocity - pilot.Velocity).Length() < 5;
+            float qi = World.Qi[0] / World.Laws.Qi, away = blade == null ? 0 : (blade.P - pilot.P).Length();
+            bool stays = input[0].Held && !input[0].Alt && blade != null && qi < 0.46f && away < 2.6f && (blade.Velocity - pilot.Velocity).Length() < 5;
             heldBack = stays ? heldBack + Arena.Dt : 0;
-            hud.Dry(heldBack > 0.25f);
+            powerless = (input[0].Held || input[0].Alt) && qi < 0.01f && away >= 2.6f ? powerless + Arena.Dt : 0;
+            hud.Trouble(powerless > 0.4f ? "灵力见底，剑使不上劲" : heldBack > 0.25f ? "灵力不够，剑先收着回气" : null);
         }
 
         void Advance()
@@ -302,7 +312,7 @@ namespace Mindsea.Game
             for (int i = 0; i < World.ImpactCount; i++) Sound(World.Impacts[i]);
             for (int i = 0; i < World.EventCount; i++) Show(World.Events[i]);
             HearVein();
-            if (Playing) WatchQi();
+            if (Playing) WatchBlades();
             if (Shown.Training) Train(hurt);
             else if (World.Finished) Finish();
         }
