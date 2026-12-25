@@ -138,7 +138,7 @@ namespace Mindsea.Game.Editor
         static PilotView Pilot(int side, AnimatorController motions)
         {
             var root = new GameObject(side == 0 ? "Pilot A" : "Pilot B").AddComponent<PilotView>();
-            GameObject model = Model("Cultivator", root.transform);
+            GameObject model = Model(side == 0 ? "Cultivator" : "ElderCultivator", root.transform);
             root.animator = model.GetComponent<Animator>();
             root.animator.runtimeAnimatorController = motions;
             root.animator.applyRootMotion = false;
