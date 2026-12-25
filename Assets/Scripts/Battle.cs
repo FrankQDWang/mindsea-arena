@@ -194,7 +194,7 @@ namespace Mindsea.Game
                     : match.opponent == Opponent.Partner ? match.builds[1].ToHarmless() : new Loadout("木桩", new Weapon[0]);
             }
             World = new Arena(Feel.Apply(Shown.feel), loadouts[0], loadouts[1]);
-            float distance = Drill?.Distance ?? startDistance;
+            float distance = Drill?.Distance ?? (replay != null ? replayed.Distance : startDistance);
             Spawn.Place(World, setup.Open ? PreviewDistance * Mathf.Min(1, Camera.main.aspect * 9 / 16) : distance);
             float life = Drill != null ? Mindsea.Game.Drill.Life : replay != null ? replayed.StartLife : 0;
             if (life > 0) World.HP[0] = World.HP[1] = life;
@@ -541,6 +541,12 @@ namespace Mindsea.Game
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Debug.LogWarning("战斗记录没有存下来：" + e.Message); }
             }
             BattleReport report = record?.Report ?? replayed;
+            if (replay != null)
+            {
+                bool same = World.Tick == replayed.Ticks && Mathf.Abs(a - replayed.Sides[0].Life) < 0.01f && Mathf.Abs(b - replayed.Sides[1].Life) < 0.01f;
+                if (same) Debug.Log("The replay ended like the fight");
+                else Debug.LogWarning($"The replay ended differently: step {World.Tick} with {a} and {b}, not {replayed.Ticks} with {replayed.Sides[0].Life} and {replayed.Sides[1].Life}");
+            }
             hud.Message(title, how);
             StartCoroutine(OpenResult(report, winner == 0, a <= 0 || b <= 0));
         }
