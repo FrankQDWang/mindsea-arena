@@ -1,3 +1,4 @@
+using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -103,7 +104,7 @@ namespace Mindsea.Game
             result.SetActive(false);
             help.text = !battle.Shown.playing
                 ? "观战中    Esc 或 Tab 换配置    R 重来    M 静音"
-                : "WASD 移动    空格 上升    Shift 下降" + (battle.Shown.builds[0][3] != null ? "    E 施法" : "") + (battle.Shown.builds[0][1] != null && battle.Shown.builds[0][0] != null ? "    1 / 2 换兵器" : "")
+                : "WASD 移动    空格 上升    Shift 下降" + (battle.Shown.builds[0][3] != null ? "    E 施法" : "") + (KeyGuide.Weapons(battle.Shown.builds[0]).Count(w => w.TakesKeys) > 1 ? "    1 / 2 换兵器" : "")
                     + "    J / K 代替左右键    Q 锁定 / 自由视角    Esc 暂停、看说明、退出    Tab 换配置    R 重来    M 静音";
             keysBack.enabled = false;
             keys.text = "";

@@ -52,7 +52,7 @@ namespace Mindsea.Game
             for (int i = 0; i < weapons.Length; i++)
             {
                 float x = i * (Column + 20), y = top;
-                Label(x, y, Column, (weapons.Length > 1 ? "按 " + (i + 1) + " 选中    " : "") + weapons[i].Title, 26, Ui.Paper);
+                Label(x, y, Column, (weapons.Length < 2 ? "" : !weapons[i].TakesKeys ? "自动，不用选    " : weapons.All(w => w.TakesKeys) ? "按 " + (i + 1) + " 选中    " : "听你指挥    ") + weapons[i].Title, 26, Ui.Paper);
                 y -= 38;
                 Label(x, y, Column, weapons[i].Note, 19, Ui.Faint);
                 y -= 40;
@@ -70,7 +70,7 @@ namespace Mindsea.Game
                 Key(0, at, 2 * Column, "符", "自动触发：" + (talisman.Keys.TryGetValue(Auto, out string when) ? when : talisman.Note));
                 at -= Row;
             }
-            footer.text = "用触控板：点一下就出一剑，按住就一直出；右键是双指点按。也可以用键盘 J 代替左键，K 代替右键\n" + (weapons.Length > 1 ? "一次指挥一把兵器，没选中的那把照“松开”行动\n" : "") + next;
+            footer.text = "用触控板：点一下就出一剑，按住就一直出；右键是双指点按。也可以用键盘 J 代替左键，K 代替右键\n" + (weapons.Length > 1 && weapons.All(w => w.TakesKeys) ? "一次指挥一把兵器，没选中的那把照“松开”行动\n" : "") + next;
             ((RectTransform)panel.transform).sizeDelta = new Vector2(Width, 92 - at + 134);
         }
 
@@ -96,7 +96,7 @@ namespace Mindsea.Game
         // As the engine counts them: an empty first slot is closed up.
         public static Part[] Weapons(Build build) => Enumerable.Range(0, 2).Select(i => build[i]).Where(p => p != null).ToArray();
 
-        public static string NameOf(Part weapon) => (weapon.Material == "light" ? "轻剑" : weapon.Material == "heavy" ? "重剑" : "石块") + (weapon.Uses("held") || weapon.Uses("alt") ? "" : "·自动");
+        public static string NameOf(Part weapon) => (weapon.Material == "light" ? "轻剑" : weapon.Material == "heavy" ? "重剑" : "石块") + (weapon.TakesKeys ? "" : "·自动");
 
         static IEnumerable<KeyValuePair<string, string>> Keys(Part weapon)
         {

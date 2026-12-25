@@ -38,6 +38,9 @@ namespace Mindsea.Game
         /// <summary>A body technique that never reads the stick moves on its own.</summary>
         public bool IgnoresStick => Kind == PartKind.Body && !Uses("stick");
 
+        /// <summary>A weapon that reads neither button acts on its own.</summary>
+        public bool TakesKeys => Uses("held") || Uses("alt");
+
         /// <summary>What the author says each key does, by the key names in KeyGuide.</summary>
         public readonly Dictionary<string, string> Keys = new Dictionary<string, string>();
 

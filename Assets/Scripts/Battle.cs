@@ -198,7 +198,7 @@ namespace Mindsea.Game
             Spawn.Place(World, setup.Open ? PreviewDistance * Mathf.Min(1, Camera.main.aspect * 9 / 16) : distance);
             float life = Drill != null ? Mindsea.Game.Drill.Life : replay != null ? replayed.StartLife : 0;
             if (life > 0) World.HP[0] = World.HP[1] = life;
-            player = Shown.playing ? new PlayerControl(view, Drill == null) : null;
+            player = Shown.playing ? new PlayerControl(view, KeyGuide.Weapons(Shown.builds[0]), Drill == null) : null;
             control[0] = Shown.playing ? (IPilotControl)player : new AgentControl(AgentControl.Levels.Length - 1);
             control[1] = Shown.Training ? (IPilotControl)new IdleControl() : new AgentControl(Shown.level);
             if (Drill != null) Mindsea.Game.Drill.Pilots(() => player.ChangeDown).CopyTo(control, 0);
@@ -259,7 +259,8 @@ namespace Mindsea.Game
                 if (World != null) Draw(1);
                 return;
             }
-            player?.Poll(World.WeaponSlots);
+            player?.Poll();
+            if (Playing && player.Refused) hud.Notice("那件兵器自己会动，不用选", true);
             if (Playing && Drill == null) hud.Focus(Shown.builds[0], player.Focus);
             Time.timeScale = Drill != null && !over ? Drill.Speed : 1;
 
