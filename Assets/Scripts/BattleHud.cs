@@ -177,9 +177,9 @@ namespace Mindsea.Game
         }
 
         /// <summary>What the person has in hand, and short words about what just happened to it.</summary>
-        public void ShowHand(PlayerControl player, SteeringWatch steers)
+        public void ShowHand(PlayerControl player, SteeringWatch steers, StrikeWatch blades)
         {
-            hand.Show(player, steers);
+            hand.Show(player, steers, blades);
             noticeLeft -= Time.deltaTime;
             bool says = noticeLeft > 0;
             noticeBack.gameObject.SetActive(says || trouble != null);

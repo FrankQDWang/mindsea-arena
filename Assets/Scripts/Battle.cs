@@ -573,7 +573,7 @@ namespace Mindsea.Game
             hud.Show(World, talismansUsed, view.GetComponent<Camera>(), qiColors);
             hud.ShowAgents(Agents);
             if (Drill != null) hud.ShowDrill(player.ChangeDown, !paused && ready > 0, !over && !paused && ready <= 0);
-            else if (Playing && !over && !paused) hud.ShowHand(player, steers[0]);
+            else if (Playing && !over && !paused) hud.ShowHand(player, steers[0], strikes);
             else hud.HideHand();
         }
     }

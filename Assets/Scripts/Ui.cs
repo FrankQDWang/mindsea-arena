@@ -12,6 +12,8 @@ namespace Mindsea.Game
         public static readonly Color Ink = new Color(0.05f, 0.07f, 0.09f, 0.82f), Paper = new Color(0.96f, 0.96f, 0.92f), Faint = new Color(0.70f, 0.74f, 0.74f);
         /// <summary>Behind words that stand in front of the stage. Light words must stay readable before a bright sky.</summary>
         public static readonly Color Plate = new Color(0.05f, 0.07f, 0.09f, 0.74f);
+        /// <summary>Who decides: the person, the technique as the person wants, or the technique on its own because of a threat.</summary>
+        public static readonly Color Own = new Color(0.86f, 0.83f, 0.70f), OnOwn = new Color(0.08f, 0.10f, 0.12f), Follows = new Color(0.13f, 0.55f, 0.60f), Busy = new Color(0.80f, 0.42f, 0.24f);
         public static readonly Color Field = new Color(0.16f, 0.21f, 0.24f, 0.95f), Chosen = new Color(0.16f, 0.46f, 0.52f, 1), Warning = new Color(1f, 0.62f, 0.45f);
 
         static Font font;

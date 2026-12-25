@@ -6,7 +6,7 @@ namespace Mindsea.Game
 {
     /// <summary>
     /// Under the crosshair, what the person has in hand: which of two weapons listens to the keys, which key is
-    /// still in effect and for how long, and who is moving the pilot.
+    /// still in effect and for how long, what the weapon is doing, and who is moving the pilot.
     /// </summary>
     public sealed class HandView
     {
@@ -23,7 +23,10 @@ namespace Mindsea.Game
 
         readonly GameObject panel;
         readonly Chip[] weapons = new Chip[2], keys = new Chip[2];
-        readonly Chip steering;
+        readonly Chip blade, steering;
+        BladeState seen, shown;
+        float since;        // seconds for which the blade has been in the state that was seen last
+        const float Settle = 0.1f;
         Part[] carried = new Part[0];
 
         public HandView(Transform parent)
@@ -33,7 +36,8 @@ namespace Mindsea.Game
             for (int i = 0; i < 2; i++) keys[i] = Make(72);
             keys[0].Word.text = KeyGuide.Strike;
             keys[1].Word.text = KeyGuide.Change;
-            steering = Make(100);
+            blade = Make(112);
+            steering = Make(150);
         }
 
         Chip Make(float width)
@@ -54,7 +58,7 @@ namespace Mindsea.Game
 
         public void Hide() => panel.SetActive(false);
 
-        public void Show(PlayerControl player, SteeringWatch steers)
+        public void Show(PlayerControl player, SteeringWatch steers, StrikeWatch watch)
         {
             panel.SetActive(true);
             Part held = player.Focus <= carried.Length ? carried[player.Focus - 1] : null;
@@ -62,9 +66,23 @@ namespace Mindsea.Game
             for (int i = 0; i < 2; i++) Lay(weapons[i], carried.Length > 1, Off, i + 1 == player.Focus ? Ui.Paper : Quiet, i + 1 == player.Focus ? 1 : 0, ref x);
             Lay(keys[0], held != null && held.Uses("held"), player.Strike, ref x);
             Lay(keys[1], held != null && held.Uses("alt"), player.Change, ref x);
-            steering.Word.text = steers.Now == Steering.Own ? "你在走" : steers.Now == Steering.Dodge ? "自动避让" : steers.Now == Steering.Auto ? "自动走位" : "停着";
-            Lay(steering, true, Off, steers.Overruled ? Ui.Warning : steers.Now == Steering.Own ? Ui.Paper : Quiet, 0, ref x);
+            Follow(2 * player.Focus < watch.Blades.Length ? watch.Blades[2 * player.Focus].State : BladeState.Rest);
+            blade.Word.text = shown == BladeState.Strike ? "剑：逼近" : shown == BladeState.Gather ? "剑：蓄势" : shown == BladeState.Return ? "剑：回来" : shown == BladeState.Pass ? "剑：飞离" : "剑：待命";
+            Lay(blade, held != null, shown == BladeState.Strike ? Ui.Follows : Off, shown == BladeState.Rest ? Quiet : Ui.Paper, 0, ref x);
+            // The same three colors as in the drill: the person, the technique, the technique busy with a threat.
+            Steering now = steers.Now;
+            steering.Word.text = now == Steering.Own ? "走位：你" : now == Steering.Dodge ? "走位：在躲剑" : now == Steering.Auto ? "走位：功法" : "走位：停着";
+            Lay(steering, true, now == Steering.Own ? Ui.Own : now == Steering.Dodge ? Ui.Busy : now == Steering.Auto ? Ui.Follows : Off,
+                now == Steering.Own ? Ui.OnOwn : now == Steering.Still ? Quiet : Ui.Paper, 0, ref x);
             ((RectTransform)panel.transform).sizeDelta = new Vector2(x - Gap, High);
+        }
+
+        // Leaves out states too short to read.
+        void Follow(BladeState state)
+        {
+            since = state == seen ? since + Time.deltaTime : 0;
+            seen = state;
+            if (since >= Settle) shown = state;
         }
 
         // The bar under a key is how much of a tap is left. A key that is held down keeps it full.

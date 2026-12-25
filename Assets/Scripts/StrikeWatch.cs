@@ -16,6 +16,8 @@ namespace Mindsea.Game
         const float Straight = 0.6f;            // blades that circle at speed are not strikes
         const float AwayFromHand = 1.9f, NearHand = 1.6f;   // metres: a blade that waits farther out is gathering, until it comes near again
         const int Pause = 20;                   // ticks between two launches of one blade
+        const int Parting = 24;                 // ticks for which a blade counts as leaving after its strike
+        const float Away = -2;                  // m/s
 
         public struct Blade
         {
@@ -23,6 +25,8 @@ namespace Mindsea.Game
             public bool Overhead;               // while gathering: above the pilot rather than behind
             public float Arrival;               // seconds until a striking blade reaches its foe
             public int Launched;                // tick of the last launch
+            public float Closing;               // m/s toward its foe, less than zero when it moves away
+            public int Ended;                   // tick at which its last strike stopped, by a hit, a parry or a miss
         }
 
         public Blade[] Blades { get; private set; } = new Blade[0];
@@ -32,7 +36,7 @@ namespace Mindsea.Game
         public void Restart(Arena world)
         {
             Blades = new Blade[world.B.Length];
-            for (int i = 0; i < Blades.Length; i++) Blades[i].Launched = -Pause;
+            for (int i = 0; i < Blades.Length; i++) Blades[i].Launched = Blades[i].Ended = -Parting;
             Launches.Clear();
         }
 
@@ -53,6 +57,8 @@ namespace Mindsea.Game
                 bool strikes = was ? own > Slow && closing > Turned : own > Fast && closing > Closing && closing > Straight * speed;
                 if (i >= spells) strikes = closing > Turned;    // a spell has no hand to rest at
                 Blades[i].Arrival = strikes ? distance / closing : 0;
+                Blades[i].Closing = closing;
+                if (was && !strikes) Blades[i].Ended = world.Tick;
                 if (strikes)
                 {
                     if (!was && i < spells && world.Tick - Blades[i].Launched >= Pause)
@@ -69,6 +75,17 @@ namespace Mindsea.Game
                 Blades[i].State = own > Slow && away ? home ? BladeState.Return : BladeState.Pass : gathers ? BladeState.Gather : BladeState.Rest;
                 Blades[i].Overhead = fromPilot.Y > 0.6f * fromPilot.Length();
             }
+        }
+
+        /// <summary>
+        /// How far a blade that struck a moment ago has gone from danger, from 0 to 1, or -1 when it is not
+        /// leaving. One that has stopped striking but still hangs about its foe is not leaving.
+        /// </summary>
+        public float Leaving(Arena world, int blade)
+        {
+            Blade b = Blades[blade];
+            int since = world.Tick - b.Ended;
+            return b.State != BladeState.Strike && since >= 0 && since < Parting && b.Closing < Away ? (float)since / Parting : -1;
         }
 
         /// <summary>The first gathering blade of a side, or -1.</summary>
