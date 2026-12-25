@@ -1,5 +1,8 @@
-#if UNITY_EDITOR
+#if UNITY_EDITOR || MINDSEA_FILM
+using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Unity.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -8,7 +11,7 @@ using UnityEngine.InputSystem.LowLevel;
 namespace Mindsea.Game
 {
     /// <summary>
-    /// Editor only. Saves every frame of a battle as an image at a fixed frame rate, so a battle can be
+    /// For the editor and for builds made with -filmable, never in the released game. Saves every frame of a battle as an image at a fixed frame rate, so a battle can be
     /// filmed without a window. The sound goes to sound.f32 (stereo, 32-bit float) instead of the speakers. Added by the "Film" editor command.
     /// </summary>
     [DefaultExecutionOrder(1000)]
@@ -21,14 +24,82 @@ namespace Mindsea.Game
         public int drill = -1;      // the round of the drill to play, with the key let go after so many seconds
         public float release;
         public Battle battle;
-        public System.Action done;
+        public Action done;
         const float ReadingTime = 4;
         RenderTexture target;
         Texture2D image;
         Camera lens;
         int saved;
+        readonly List<float> drawn = new List<float>();
         System.Diagnostics.Stopwatch clock;
         FileStream sound;
+
+#if !UNITY_EDITOR
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static async void InBuild()
+        {
+            if (!Given("-film")) return;
+            await Awaitable.NextFrameAsync();       // the battle starts first
+            Begin(Application.Quit);
+        }
+#endif
+
+        /// <summary>Starts the battle that the command line asks for, and films it.</summary>
+        public static void Begin(Action<int> quit)
+        {
+            var battle = FindAnyObjectByType<Battle>();
+            Library.Scan();
+            string[] pair = Argument("-pair", "听风,初试").Split(',');
+            for (int side = 0; side < 2; side++) battle.match.builds[side].Use(Library.FindKit(pair[side]));
+            var film = new GameObject("Film").AddComponent<Film>();
+            film.play = Given("-play");
+            battle.match.playing = film.play;
+            battle.keepRecords = Given("-save");
+            battle.match.opponent = (Opponent)Enum.Parse(typeof(Opponent), Argument("-opponent", "Agent"));
+            battle.match.level = int.Parse(Argument("-level", "2"));
+            string guests = Argument("-guest", "");
+            for (int side = 0; side < 2; side++) battle.match.guest[side] = guests.Contains(side.ToString());
+            film.live = guests != "";
+            film.wait = float.Parse(Argument("-wait", "0"), System.Globalization.CultureInfo.InvariantCulture);
+            film.battle = battle;
+            if (Given("-replay"))
+            {
+                var saved = BattleRecord.List(1);
+                if (saved.Count == 0)
+                {
+                    Debug.LogError("There is no saved fight to show");
+                    quit(1);
+                    return;
+                }
+                var newest = saved[0];
+                battle.Replay(newest.Key, newest.Value);
+            }
+            else if (Given("-drill"))
+            {
+                film.drill = int.Parse(Argument("-drill", "0"));
+                film.release = float.Parse(Argument("-release", "1.5"), System.Globalization.CultureInfo.InvariantCulture);
+                battle.Practise(film.drill);
+            }
+            else if (Given("-setup") || Given("-wait")) battle.Choose();
+            else battle.Begin();
+            film.setup = Given("-setup");
+            film.folder = Argument("-film", "Recordings");
+            film.frames = int.Parse(Argument("-frames", "900"));
+            string[] size = Argument("-size", "1280x720").Split('x');
+            film.width = int.Parse(size[0]);
+            film.height = int.Parse(size[1]);
+            Directory.CreateDirectory(film.folder);
+            film.done = () => quit(0);
+        }
+
+        static bool Given(string name) => Array.IndexOf(Environment.GetCommandLineArgs(), name) >= 0;
+
+        public static string Argument(string name, string fallback)
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, name);
+            return i >= 0 && i + 1 < args.Length ? args[i + 1] : fallback;
+        }
 
         void Start()
         {
@@ -36,7 +107,9 @@ namespace Mindsea.Game
             if (play || setup || drill >= 0)
             {
                 InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+#if UNITY_EDITOR
                 InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+#endif
                 InputSystem.AddDevice<Keyboard>().MakeCurrent();
                 InputSystem.AddDevice<Mouse>().MakeCurrent();
             }
@@ -107,13 +180,23 @@ namespace Mindsea.Game
         {
             if (saved >= frames) return;
             if (live) KeepTime();
+            var drawing = System.Diagnostics.Stopwatch.StartNew();
             lens.Render();
             RenderTexture.active = target;
             image.ReadPixels(new Rect(0, 0, width, height), 0, 0);
             RenderTexture.active = null;
+            // Reading the picture back waits for the graphics chip. A second time there is nothing to wait for, which tells how long the copying takes.
+            double whole = drawing.Elapsed.TotalMilliseconds;
+            RenderTexture.active = target;
+            image.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+            RenderTexture.active = null;
+            drawn.Add(Mathf.Max(0, (float)(2 * whole - drawing.Elapsed.TotalMilliseconds)));
             File.WriteAllBytes(Path.Combine(folder, saved.ToString("00000") + ".jpg"), image.EncodeToJPG(92));
             RecordSound();
             if (++saved < frames) return;
+            string slowest = string.Join(", ", Enumerable.Range(0, frames).OrderByDescending(i => drawn[i]).Take(8).Select(i => $"{i}: {drawn[i]:0}"));
+            drawn.Sort();
+            Debug.Log($"Film: {frames} pictures of {width} x {height}, each drawn in {drawn[frames / 2]:0.0} ms (median), {drawn[frames * 99 / 100]:0.0} ms (99 in 100). Slowest, by number: {slowest}");
             sound.Dispose();
             AudioRenderer.Stop();
             done?.Invoke();

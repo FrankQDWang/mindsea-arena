@@ -63,14 +63,18 @@ namespace Mindsea.Game.Editor
             Debug.Log("Arena scene rebuilt");
         }
 
-        /// <summary>To Builds/MindSea.app, or to the path after -out, for when that game is still open.</summary>
+        /// <summary>To Builds/MindSea.app, or to the path after -out, for when that game is still open. With -filmable it can film itself, see FilmCommand; that one is for tests.</summary>
         public static void BuildMac()
         {
             Build();
             string[] args = System.Environment.GetCommandLineArgs();
             int given = System.Array.IndexOf(args, "-out");
             string app = given < 0 ? "Builds/MindSea.app" : args[given + 1];
-            var report = BuildPipeline.BuildPlayer(new[] { ScenePath }, app, BuildTarget.StandaloneOSX, BuildOptions.None);
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = new[] { ScenePath }, locationPathName = app, target = BuildTarget.StandaloneOSX,
+                extraScriptingDefines = System.Array.IndexOf(args, "-filmable") < 0 ? null : new[] { "MINDSEA_FILM" },
+            });
             if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(1);
             else if (Directory.Exists(Forge) && !(Run("/bin/cp", "-R", Forge, app + "/Contents/Resources/Data/StreamingAssets/Forge") && Run("/usr/bin/codesign", "--force", "--sign", "-", app))) EditorApplication.Exit(1);
         }
