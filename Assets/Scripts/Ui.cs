@@ -115,7 +115,7 @@ namespace Mindsea.Game
             return Sprite.Create(picture, new Rect(0, 0, size, size), Vector2.one / 2, 100, 0, SpriteMeshType.FullRect, Vector4.one * border);
         }
 
-        static Sprite Rounded => rounded ? rounded : rounded = Draw(32, 12, (x, y) => 8.5f - new Vector2(Mathf.Max(0, Mathf.Abs(x) - 8), Mathf.Max(0, Mathf.Abs(y) - 8)).magnitude);
+        public static Sprite Rounded => rounded ? rounded : rounded = Draw(32, 12, (x, y) => 8.5f - new Vector2(Mathf.Max(0, Mathf.Abs(x) - 8), Mathf.Max(0, Mathf.Abs(y) - 8)).magnitude);
 
         public static Image Disc(Transform parent, Vector2 anchor, Vector2 position, float size, Color color)
         {

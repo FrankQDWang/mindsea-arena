@@ -234,12 +234,13 @@ namespace Mindsea.Game
             InputSystem.QueueStateEvent(Mouse.current, new MouseState().WithButton(MouseButton.Left, again || now && asked == "左键").WithButton(MouseButton.Right, now && asked == "右键"));
         }
 
-        // Reads the page, clicks it away, and holds the key until the fight has gone on for a given time.
+        // Pauses to read the page, clicks it away, and holds the key until the fight has gone on for a given time.
         void Hold()
         {
             float t = (float)saved / Time.captureFramerate;     // the drill slows the game's own clock
             InputSystem.QueueStateEvent(Mouse.current, new MouseState().WithButton(MouseButton.Left, t > 2 && t < 2.2f));
             var keys = new KeyboardState();
+            keys.Set(Key.Escape, t > 1 && t < 1.1f);
             keys.Set(Key.K, t > 3.5f && !battle.Over && battle.World.Tick < release * 60);
             InputSystem.QueueStateEvent(Keyboard.current, keys);
         }

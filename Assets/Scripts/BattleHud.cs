@@ -149,7 +149,7 @@ namespace Mindsea.Game
             crosshair.SetActive(build == null);
         }
 
-        /// <summary>The page that explains the drill, shown before it and while it is paused.</summary>
+        /// <summary>The page that explains the drill while it is paused.</summary>
         public void DrillGuide(bool there)
         {
             drill.Explain(battle.Drill, there);

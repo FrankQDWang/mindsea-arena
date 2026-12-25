@@ -102,7 +102,7 @@ namespace Mindsea.Game
             if (keepRecords) PlayerPrefs.SetString(SavedMatch, JsonUtility.ToJson(match));
             replay = null;
             Drill = null;
-            Enter(false);
+            Enter();
         }
 
         /// <summary>Starts a round of the drill, in which only the second key is the person's.</summary>
@@ -110,9 +110,8 @@ namespace Mindsea.Game
         {
             replay = null;
             float speed = Drill?.Speed ?? Mindsea.Game.Drill.Slow;
-            bool first = Drill == null;
             Drill = new Drill(round, KitOf(Mindsea.Game.Drill.Kit).ToLoadout()) { Speed = speed };
-            Enter(first);
+            Enter();
         }
 
         static Build KitOf(string name)
@@ -136,10 +135,10 @@ namespace Mindsea.Game
             replay = folder;
             replayed = report;
             Drill = null;
-            Enter(false);
+            Enter();
         }
 
-        void Enter(bool explain)
+        void Enter()
         {
             setup.Hide();
             hud.gameObject.SetActive(true);
@@ -148,9 +147,8 @@ namespace Mindsea.Game
             ready = ReadySeconds;
             lifted = false;
             Ready();
-            view.MouseCaptured = Playing && !explain;
-            paused = Playing && explain;
-            if (paused) Explain();
+            view.MouseCaptured = Playing;
+            paused = false;
         }
 
         void Ready()
@@ -288,7 +286,7 @@ namespace Mindsea.Game
         public void Again()
         {
             if (replay != null) Replay(replay, replayed);
-            else Enter(false);
+            else Enter();
         }
 
         void HandleKeys()
