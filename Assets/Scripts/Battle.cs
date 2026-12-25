@@ -627,6 +627,11 @@ namespace Mindsea.Game
             {
                 Body b = World.B[side];
                 Vector3 facing = side == 0 && Playing && !setup.Open ? input[0].Aim.ToUnity() : at[1 - side] - at[side];
+                if (setup.Open)     // turned halfway to the person, so that both faces can be seen
+                {
+                    Vector3 here = Vector3.ProjectOnPlane(view.transform.position - at[side], Vector3.up);
+                    facing = Vector3.ProjectOnPlane(facing, Vector3.up).normalized + 1.1f * here.normalized;
+                }
                 pilots[side].Show(at[side], b.Radius + b.HalfHeight, b.Velocity.ToUnity(), facing);
                 int gathering = over || setup.Open ? -1 : strikes.Gathering(side);
                 pilots[side].Gather(gathering < 0 ? null : strikes.Blades[gathering].Overhead ? "Raise" : "Draw");
