@@ -148,7 +148,8 @@ namespace Mindsea.Game
         }
 
         // Reads the key guide for a moment, then strafes left and right, rises now and then, casts, changes
-        // weapons, and strikes for two seconds out of three, every other time with the second button.
+        // weapons, and strikes for two seconds out of three, every other time with the second button. Every
+        // other of those times the first button stays down too, so that the second one comes in the middle of a strike.
         void Update()
         {
             if (setup && Time.timeSinceLevelLoad < Clicks.Length + 1) { Click(); return; }
@@ -168,7 +169,7 @@ namespace Mindsea.Game
             if (t % 12 > 6 && t % 12 < 6.2f) keys.Set(Key.Digit2, true);
             if (t % 12 < 0.2f) keys.Set(Key.Digit1, true);
             InputSystem.QueueStateEvent(Keyboard.current, keys);
-            InputSystem.QueueStateEvent(Mouse.current, new MouseState().WithButton(t % 6 < 3 ? MouseButton.Left : MouseButton.Right, t % 3 < 2));
+            InputSystem.QueueStateEvent(Mouse.current, new MouseState().WithButton(MouseButton.Left, t % 6 < 2 || t % 12 >= 8 && t % 12 < 11).WithButton(MouseButton.Right, t % 12 >= 3 && t % 12 < 5 || t % 12 >= 9 && t % 12 < 11));
         }
 
         // Reads the page, clicks it away, and holds the key until the fight has gone on for a given time.

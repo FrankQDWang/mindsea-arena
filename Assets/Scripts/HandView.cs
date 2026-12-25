@@ -34,7 +34,7 @@ namespace Mindsea.Game
         {
             panel = Ui.Place<RectTransform>(parent, new Vector2(0.5f, 0.5f), new Vector2(0, -128), new Vector2(10, High)).gameObject;
             for (int i = 0; i < 2; i++) weapons[i] = Make(92);
-            for (int i = 0; i < 2; i++) keys[i] = Make(72);
+            for (int i = 0; i < 2; i++) keys[i] = Make(i == 0 ? 72 : 150);
             keys[0].Word.text = KeyGuide.Strike;
             keys[1].Word.text = KeyGuide.Change;
             blade = Make(112);
@@ -66,25 +66,36 @@ namespace Mindsea.Game
 
         public void Hide() => panel.SetActive(false);
 
-        public void Show(PlayerControl player, SteeringWatch steers, StrikeWatch watch)
+        public void Show(PlayerControl player, SteeringWatch steers, StrikeWatch watch, ChangeStep change, bool clash)
         {
             panel.SetActive(true);
             Part held = player.Focus <= carried.Length ? carried[player.Focus - 1] : null;
             float x = 0;
             for (int i = 0; i < 2; i++) Lay(weapons[i], carried.Length > 1, Off, i + 1 == player.Focus ? Ui.Paper : Quiet, i + 1 == player.Focus ? 1 : 0, ref x);
             Lay(keys[0], held != null && held.Uses("held"), player.Strike, ref x);
-            Lay(keys[1], steersByKey || held != null && held.Uses("alt"), player.Change, ref x);
+            // What became of the key, step by step, and only what can be told from the fight.
+            bool on = player.Change > 0 && change != ChangeStep.Off;
+            keys[1].Word.text = KeyGuide.Change + (!on ? "" : change == ChangeStep.Acting ? "：起效" : change == ChangeStep.Striking ? "：剑还在刺" : "：收到");
+            Lay(keys[1], steersByKey || held != null && held.Uses("alt"), !on ? player.Change > 0 ? On : Off : change == ChangeStep.Acting ? Ui.Follows : change == ChangeStep.Striking ? Ui.Busy : On,
+                player.Change > 0 ? Ui.Paper : Quiet, player.Change, ref x);
             Follow(2 * player.Focus < watch.Blades.Length ? watch.Blades[2 * player.Focus].State : BladeState.Rest);
-            blade.Word.text = shown == BladeState.Strike ? "剑：逼近" : shown == BladeState.Gather ? "剑：蓄势" : shown == BladeState.Return ? "剑：回来" : shown == BladeState.Pass ? "剑：飞离" : "剑：待命";
-            Lay(blade, held != null, shown == BladeState.Strike ? Ui.Follows : Off, shown == BladeState.Rest ? Quiet : Ui.Paper, 0, ref x);
+            blade.Word.text = clash ? "两剑相撞" : shown == BladeState.Strike ? "剑：逼近" : shown == BladeState.Gather ? "剑：蓄势" : shown == BladeState.Return ? "剑：回来" : shown == BladeState.Pass ? "剑：飞离" : "剑：待命";
+            Dark(blade, clash);
+            Lay(blade, held != null, clash ? Ui.Own : shown == BladeState.Strike ? Ui.Follows : Off, clash ? Ui.OnOwn : shown == BladeState.Rest ? Quiet : Ui.Paper, 0, ref x);
             // The same three colors as in the drill: the person, the technique, the technique busy with a threat.
             Steering now = steers.Now;
             steering.Word.text = now == Steering.Own ? "走位：你" : now == Steering.Dodge ? "走位：在躲剑" : now == Steering.Auto ? "走位：功法" : "走位：停着";
-            steering.Word.GetComponent<Shadow>().enabled = now != Steering.Own;     // a dark shadow smears dark letters, and they look thinner than light ones
-            steering.Word.fontStyle = now == Steering.Own ? FontStyle.Bold : FontStyle.Normal;
+            Dark(steering, now == Steering.Own);
             Lay(steering, true, now == Steering.Own ? Ui.Own : now == Steering.Dodge ? Ui.Busy : now == Steering.Auto ? Ui.Follows : Off,
                 now == Steering.Own ? Ui.OnOwn : now == Steering.Still ? Quiet : Ui.Paper, 0, ref x);
             ((RectTransform)panel.transform).sizeDelta = new Vector2(x - Gap, High);
+        }
+
+        // A dark shadow smears dark letters, and they look thinner than light ones.
+        static void Dark(Chip chip, bool dark)
+        {
+            chip.Word.GetComponent<Shadow>().enabled = !dark;
+            chip.Word.fontStyle = dark ? FontStyle.Bold : FontStyle.Normal;
         }
 
         // Leaves out states too short to read.

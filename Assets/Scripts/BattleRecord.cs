@@ -61,7 +61,7 @@ namespace Mindsea.Game
     public sealed class BattleRecord
     {
         public static string Root => Path.Combine(Path.GetDirectoryName(Library.Own), "Battles");
-        const string ReportFile = "battle.json", InputFile = "inputs.csv", TraceFile = "trace.csv", EventFile = "events.csv";
+        const string ReportFile = "battle.json", InputFile = "inputs.csv", TraceFile = "trace.csv", EventFile = "events.csv", KeyFile = "keys.csv";
 
         public readonly BattleReport Report = new BattleReport();
         readonly Loadout[] loadouts;
@@ -98,7 +98,7 @@ namespace Mindsea.Game
                 SideReport report = Report.Sides[side];
                 Build build = match.builds[side];
                 report.Name = loadouts[side].Name;
-                report.PlayedBy = side == 0 && match.playing ? "人" : "Agent（" + AgentControl.Levels[side == 0 ? AgentControl.Levels.Length - 1 : match.level] + "）";
+                report.PlayedBy = side == 0 && match.playing ? Battle.Person : "Agent（" + AgentControl.Levels[side == 0 ? AgentControl.Levels.Length - 1 : match.level] + "）";
                 report.BodyFrom = build[2]?.Id ?? "";
                 report.SpellFrom = build[3]?.Id ?? "";
                 string[] weapons = Enumerable.Range(0, 2).Select(i => build[i]).Where(p => p != null).Select(p => p.Id).ToArray();
@@ -116,9 +116,14 @@ namespace Mindsea.Game
             return "talisman" + (i + 1) + "." + (target == Talisman.Self ? "self" : target == Talisman.Spell ? "spell" : target.ToString()) + ".mind";
         }
 
+        /// <summary>What went into every step so far, for both sides.</summary>
+        public readonly List<InputFrame>[] Given = { new List<InputFrame>(), new List<InputFrame>() };
+
         /// <summary>Call with the inputs right before every step.</summary>
         public void Before(Arena world, InputFrame a, InputFrame b)
         {
+            Given[0].Add(a);
+            Given[1].Add(b);
             Write(inputs, a);
             inputs.Append(',');
             Write(inputs, b);
@@ -293,6 +298,9 @@ namespace Mindsea.Game
             Directory.Move(draft, folder);      // so nobody ever reads half a fight
             return folder;
         }
+
+        /// <summary>Adds what each press of the second key changed, which is known a moment after the fight.</summary>
+        public static void SaveKeys(string folder, KeyReview keys) => File.WriteAllText(Path.Combine(folder, KeyFile), keys.Csv());
 
         static IEnumerable<KeyValuePair<string, string>> Files(Loadout loadout)
         {

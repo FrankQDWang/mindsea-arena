@@ -77,6 +77,9 @@ namespace Mindsea.Game
         /// <summary>Whether the right button changes how the pilot moves, whichever weapon is in hand.</summary>
         public static bool SteersByKey(Build build) => build[2] != null && build[2].Uses("alt");
 
+        /// <summary>Whether any weapon or the body technique of a kit reads the right button.</summary>
+        public static bool ListensToChange(Loadout kit) => kit.Weapons.Select(w => w.Technique).Append(kit.Body).Any(t => t != null && Regex.IsMatch(Regex.Replace(t, "#.*", ""), @"\balt\b"));
+
         static string ChangeOfBody(Build build) => build[2].Keys.TryGetValue(Change, out string text) ? text : "换一种走位，作者没写说明";
 
         /// <summary>The keys of the weapon in hand on one line, for the edge of the screen.</summary>
@@ -108,12 +111,15 @@ namespace Mindsea.Game
             if (weapon.Uses("alt") && !weapon.Keys.ContainsKey(Change)) yield return new KeyValuePair<string, string>(Change, "有变招，作者没写说明");
         }
 
-        void Label(float x, float y, float width, string text, int size, Color color)
+        Text Label(float x, float y, float width, string text, int size, Color color)
         {
             Text label = Ui.Label(rows, new Vector2(0, 1), new Vector2(x, y), new Vector2(width, 36), size, TextAnchor.MiddleLeft);
             label.text = text;
             label.color = color;
+            return label;
         }
+
+        const string Simulated = "（程序对打的结果，不是真人）";
 
         // How to play the kit, in two columns above the keys. Returns where the keys begin.
         float Card(Kit kit)
@@ -123,11 +129,16 @@ namespace Mindsea.Game
             int placed = 0;
             foreach (string line in Kit.CardLines)
             {
-                if (!kit.Card.TryGetValue(line, out string text)) continue;
+                if (line == Kit.Detail || !kit.Card.TryGetValue(line, out string text)) continue;
                 bool measured = line == "实测";
                 if (measured && placed % 2 == 1) placed++;      // a row of its own
                 y = -(placed / 2) * Row;
-                Key(placed % 2 * (Column + 20), y, measured ? 2 * Column : Column, line, measured ? text + "（程序对打的结果，不是真人）" : text, Tip);
+                Text shown = Key(placed % 2 * (Column + 20), y, measured ? 2 * Column : Column, line, measured ? text + Simulated : text, Tip);
+                if (measured && kit.Card.TryGetValue(Kit.Detail, out string numbers))
+                {
+                    bool open = false;
+                    Ui.Button(rows, new Vector2(0, 1), new Vector2(Width - 80 - 84, y), new Vector2(84, 36), Kit.Detail, 21, () => shown.text = (open = !open) ? numbers : text + Simulated);
+                }
                 placed++;
             }
             y -= Row + 8;
@@ -137,11 +148,11 @@ namespace Mindsea.Game
 
         void Key(float x, float y, float width, string key, string text) => Key(x, y, width, key, text, Ui.Chosen);
 
-        void Key(float x, float y, float width, string key, string text, Color color)
+        Text Key(float x, float y, float width, string key, string text, Color color)
         {
             Image chip = Ui.Box(rows, new Vector2(0, 1), new Vector2(x, y), new Vector2(84, 36), color);
             Ui.Label(chip.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(84, 36), 21, TextAnchor.MiddleCenter).text = key;
-            Label(x + 100, y, width - 100, text, 23, Ui.Paper);
+            return Label(x + 100, y, width - 100, text, 23, Ui.Paper);
         }
     }
 }

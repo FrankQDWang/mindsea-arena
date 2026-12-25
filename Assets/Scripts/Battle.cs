@@ -50,6 +50,7 @@ namespace Mindsea.Game
         readonly IPilotControl[] control = new IPilotControl[2];
         readonly InputFrame[] input = new InputFrame[2];
         readonly StrikeWatch strikes = new StrikeWatch();
+        readonly ChangeWatch change = new ChangeWatch();
         readonly List<WeaponView> weapons = new List<WeaponView>();
         readonly GameObject[] spells = new GameObject[2];
         readonly int[,] talismansUsed = new int[2, 2];
@@ -215,6 +216,7 @@ namespace Mindsea.Game
             record = setup.Open || replay != null || Shown.Training ? null : new BattleRecord(World, loadouts, Shown, distance);
             if (Drill != null) (record.Report.Sides[0].PlayedBy, record.Report.Sides[1].PlayedBy) = ("人（试炼，只管右键）", "试炼对手");
             strikes.Restart(World);
+            change.Restart();
             pending = 0;
             lastHit = roundDamage = sinceHit = 0;
             over = false;
@@ -361,6 +363,8 @@ namespace Mindsea.Game
             }
             record?.Before(World, input[0], input[1]);
             if (Drill != null) WatchKey();
+            else if (Playing && change.Read(World, input[0], strikes))
+                record?.Note(World, 0, "key," + (change.Now == ChangeStep.Acting ? "acting" : change.Now == ChangeStep.Striking ? "striking" : change.Now == ChangeStep.Heard ? "heard" : "off"));
             for (int side = 0; side < 2; side++)
             {
                 refusals[side] = input[side].Cast && !castWas[side] ? Readings.SpellRefusal(World, side) : null;
@@ -368,6 +372,7 @@ namespace Mindsea.Game
             }
             World.Step(input[0], input[1]);
             record?.After(World);
+            if (Playing && Drill == null && change.ReadClash(World, input[0].Focus)) record?.Note(World, 0, "clash," + input[0].Focus);
             Agents.After(World);
             strikes.Read(World);
             foreach (int blade in strikes.Launches) Launch(blade);
@@ -533,11 +538,12 @@ namespace Mindsea.Game
             int winner = World.Winner;
             string title = winner < 0 ? "平局" : !Playing ? loadouts[winner].Name + " 胜" : winner == 0 ? "胜" : "败";
             string how = a <= 0 || b <= 0 ? "" : winner >= 0 && VeinView.Share(World, winner) >= 1 ? (!Playing ? "" : winner == 0 ? "你" : "对手") + "占满了灵脉" : winner >= 0 ? "时间到，剩血多的一方胜" : "时间到";
+            string saved = null;
             if (record != null)
             {
                 record.Finish(World);
                 for (int side = 0; side < 2; side++) record.Report.Sides[side].PlayedBy = Agents.PlayedBy(side) ?? record.Report.Sides[side].PlayedBy;
-                try { if (keepRecords) record.Save(); }
+                try { if (keepRecords) saved = record.Save(); }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Debug.LogWarning("战斗记录没有存下来：" + e.Message); }
             }
             BattleReport report = record?.Report ?? replayed;
@@ -549,6 +555,35 @@ namespace Mindsea.Game
             }
             hud.Message(title, how);
             StartCoroutine(OpenResult(report, winner == 0, a <= 0 || b <= 0));
+            if (Drill == null && report != null && report.Sides[0].PlayedBy == Person && KeyGuide.ListensToChange(loadouts[0])) ReviewKeys(saved);
+        }
+
+        /// <summary>How a record names the person.</summary>
+        public const string Person = "人";
+
+        // The fight is run again beside the stage, once for every press of the second key.
+        async void ReviewKeys(string folder)
+        {
+            Arena fought = World;
+            Loadout[] kits = { loadouts[0], loadouts[1] };
+            float distance = replay != null ? replayed.Distance : startDistance;
+            InputFrame[][] frames = replay != null ? BattleRecord.ReadInputs(replay) : record.Given.Select(g => g.ToArray()).ToArray();
+            int level = Shown.level;
+            // An agent from outside cannot be asked again, so it does what it did.
+            bool outside = Shown.Guest(1);
+            var review = new KeyReview(() =>
+            {
+                var world = new Arena(fought.Laws, kits[0], kits[1]);
+                Spawn.Place(world, distance);
+                return world;
+            }, frames[0], () => outside ? (IPilotControl)new ReplayControl(frames[1]) : new AgentControl(level));
+            bool Gone() => World != fought;
+            await System.Threading.Tasks.Task.Run(() => review.Run(Gone));
+            if (!this || Gone()) return;
+            hud.Review(review.Words());
+            if (folder == null) return;
+            try { BattleRecord.SaveKeys(folder, review); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Debug.LogWarning("右键的复盘没有存下来：" + e.Message); }
         }
 
         // The page with the result would cover the beaten pilot, so the fall is shown first.
@@ -610,7 +645,7 @@ namespace Mindsea.Game
             hud.Show(World, talismansUsed, view.GetComponent<Camera>(), qiColors);
             hud.ShowAgents(Agents);
             if (Drill != null) hud.ShowDrill(player.ChangeDown, !paused && ready > 0, !over && !paused && ready <= 0);
-            else if (Playing && !over && !paused) hud.ShowHand(player, steers[0], strikes);
+            else if (Playing && !over && !paused) hud.ShowHand(player, steers[0], strikes, change.Now, change.Clashing(World));
             else hud.HideHand();
         }
     }

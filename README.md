@@ -111,6 +111,7 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 | `a/` `b/` | 双方当时用的功法原文 |
 | `events.csv` | 按时间记下按了什么、实际生效了什么、结果如何，见下。以前的记录没有这个文件，照样能重放 |
 | `inputs.csv` | 每一步的按键，供游戏内重放 |
+| `keys.csv` | 真人每一次按右键换来了什么，见下。没按过右键就只有表头 |
 
 `events.csv` 每行是 `t,side,event,what,amount,left`，`side` 是这件事属于谁：
 
@@ -121,12 +122,15 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 | `cast` `refused` `burst` | 法术放出、没放出和原因、炸开 |
 | `steer` | 谁在带人物走：`own` 按键，`auto` 功法，`dodge` 功法在避让，`still` 没动。由指令推算，变化要持续 0.1 秒才记 |
 | `launch` | 兵器开始冲向对手。由速度和方向推算，不是规则里的事件 |
-| `key` | 只在试炼里有。`heard`：此刻右键会改变身法。`covered`：本来会，但功法正忙着躲来剑。`idle`：按不按都一样 |
+| `key` | 右键此刻的状况。对战里：`heard` 收到但没改变什么，`striking` 同样没改变什么，而且剑还在刺，`acting` 剑或人因为它换了动作，`off` 没按。试炼里：`heard` 会改变身法，`covered` 本来会，但功法正忙着躲来剑，`idle` 按不按都一样 |
+| `clash` | 真人手上的剑碰到了对手的剑，`what` 是第几件兵器 |
 | `lost` `regained` | 兵器离主人超过 24 米，失去控制，或重新受控 |
 | `talisman` | 哪张符触发，`left` 是剩余次数 |
 | `hurt` | 被谁的哪件东西打伤，`amount` 是伤害，`left` 是剩余生命 |
 | `vein` | 开始或不再独占灵脉 |
 | `physics` | `jammed`：有东西被夹在中间，引擎直接了结了这次接触。`saturated`：这一步没有算完，不应该出现，请告诉 mindsea-core |
+
+`keys.csv` 由游戏在打完后算出：把这一场从头重打一遍，只去掉这一次右键，比较按下后 1.5 秒。对手会照新的局面重新应对，外接 Agent 除外，它照原样出手。`heard_after` 是多少秒后剑或人开始不一样，`clash_after` 是多少秒后出现了不按就不会有的剑碰剑，空着表示没有。`life_saved` 是少挨的血，负数是多挨的，`extra_damage` 是对手多掉的血。它只说明这一次、这 1.5 秒，不说明胜负。
 
 分析时以 `trace.csv` 为准。游戏外用 .NET 重新计算 `inputs.csv` 会因浮点舍入不同而逐渐偏离，实测 31 秒后双方位置和血量已经对不上。
 

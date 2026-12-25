@@ -11,7 +11,7 @@ namespace Mindsea.Game
         readonly Text[] names = new Text[2], arts = new Text[2], orders = new Text[2];
         readonly string[] artsShown = new string[2];
         readonly int[] talismans = new int[2];
-        Text clock, title, subtitle, help, training, resultHelp;
+        Text clock, title, subtitle, help, training, resultHelp, review;
         /// <summary>From this share of the needed time on, a side is about to win by the vein.</summary>
         public const float VeinUrgent = 0.67f;
         readonly Image[] veinBars = new Image[2];
@@ -68,11 +68,12 @@ namespace Mindsea.Game
             subtitle = Label(new Vector2(0.5f, 0.5f), new Vector2(0, 0), new Vector2(1400, 90), 28, TextAnchor.MiddleCenter);
             helpBack = Ui.Box(transform, new Vector2(0.5f, 0), new Vector2(0, 26), new Vector2(100, 40), Ui.Plate);
             help = Label(new Vector2(0.5f, 0), new Vector2(0, 28), new Vector2(1700, 40), 22, TextAnchor.MiddleCenter);
-            result = Ui.Box(transform, new Vector2(0.5f, 0.5f), new Vector2(0, -140), new Vector2(1120, 390), Ui.Ink).gameObject;
+            result = Ui.Box(transform, new Vector2(0.5f, 0.5f), new Vector2(0, -170), new Vector2(1120, 450), Ui.Ink).gameObject;
             for (int side = 0; side < 2; side++)
                 accounts[side] = Ui.Label(result.transform, new Vector2(side, 1), new Vector2(side == 0 ? 36 : -36, -24), new Vector2(510, 250), 23, TextAnchor.UpperLeft);
             resultHelp = Ui.Label(result.transform, new Vector2(0.5f, 0), new Vector2(0, 80), new Vector2(1080, 34), 20, TextAnchor.MiddleCenter);
             resultHelp.color = Ui.Faint;
+            review = Ui.Label(result.transform, new Vector2(0.5f, 0), new Vector2(0, 120), new Vector2(1048, 64), 22, TextAnchor.MiddleCenter);
             again = Ui.Button(result.transform, new Vector2(0.5f, 0), new Vector2(-240, 20), new Vector2(220, 50), "", 23, () => battle.Again()).GetComponentInChildren<Text>();
             Ui.Button(result.transform, new Vector2(0.5f, 0), new Vector2(0, 20), new Vector2(220, 50), "换配置", 23, () => battle.Choose());
             Ui.Button(result.transform, new Vector2(0.5f, 0), new Vector2(240, 20), new Vector2(220, 50), "退出游戏", 23, Application.Quit);
@@ -102,6 +103,7 @@ namespace Mindsea.Game
             crosshair.SetActive(personal);
             training.text = "";
             result.SetActive(false);
+            review.text = "";
             help.text = !battle.Shown.playing
                 ? "观战中    Esc 或 Tab 换配置    R 重来    M 静音"
                 : "WASD 移动    空格 上升    Shift 下降" + (battle.Shown.builds[0][3] != null ? "    E 施法" : "") + (KeyGuide.Weapons(battle.Shown.builds[0]).Count(w => w.TakesKeys) > 1 ? "    1 / 2 换兵器" : "")
@@ -180,9 +182,9 @@ namespace Mindsea.Game
         }
 
         /// <summary>What the person has in hand, and short words about what just happened to it.</summary>
-        public void ShowHand(PlayerControl player, SteeringWatch steers, StrikeWatch blades)
+        public void ShowHand(PlayerControl player, SteeringWatch steers, StrikeWatch blades, ChangeStep change, bool clash)
         {
-            hand.Show(player, steers, blades);
+            hand.Show(player, steers, blades, change, clash);
             noticeLeft -= Time.deltaTime;
             bool says = noticeLeft > 0;
             noticeBack.gameObject.SetActive(says || trouble != null);
@@ -276,6 +278,9 @@ namespace Mindsea.Game
             resultHelp.text = replay ? "" : "这一场已存档，可以重放，也可以让 Agent 拿去分析";
             Quiet();
         }
+
+        /// <summary>What the second key was good for. It comes a moment after the result.</summary>
+        public void Review(string words) => review.text = words;
 
         static string Account(SideReport side)
         {
