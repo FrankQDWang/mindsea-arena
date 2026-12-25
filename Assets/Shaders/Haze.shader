@@ -53,6 +53,9 @@ Shader "MindSea/Haze"
                 // Density falls off with height, so the sum along the way has a closed form.
                 float slope = dir.y / _Fall, along = far * slope;
                 float thick = _Density * exp(-from.y / _Fall) * (abs(along) < 1e-3 ? far : (1 - exp(-along)) / slope);
+                // Mist rises from the sea of clouds and lies round the feet of the peaks. It ends below the stage.
+                float low = dir.y / 5.5, climb = far * low;
+                thick += 0.032 * exp(-(from.y + 12) / 5.5) * (abs(climb) < 1e-3 ? far : (1 - exp(-max(climb, -40))) / low);
                 float through = open ? 1 : exp(-thick);
                 half3 color = HazeColor(dir, sun) * (1 - through);
 

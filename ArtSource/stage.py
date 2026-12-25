@@ -412,7 +412,7 @@ def sword_graves():
             (228, 52, -14, 31, 0.12, 12), (263, 36, -9.0, 23, 0.20, 8.5), (292, 60, -17, 38, -0.13, 14), (322, 37, -8, 20, 0.22, 7.5), (16, 54, -14, 33, 0.14, 12))):
         a = math.radians(degrees)
         p = polar(r, a)
-        tower(p.x, p.y, stack * 0.62, z + 1.5, 40 + i, -48, (64, 60))
+        peak(p.x, p.y, stack * 0.8, z + 1.5, 40 + i)
         great_sword((p.x, p.y, z), length, lean, a + 1.2 + i, broken=i in (3, 6))
 
 
@@ -546,38 +546,71 @@ def finished(name, angle):
 
 
 # Far peaks -----------------------------------------------------------------
-def tower(x, y, wide, high, seed, foot=-70, detail=(110, 96)):
-    """A karst tower: upright joints, ledges where the layers differ, a broken crown."""
-    levels, segments = detail
+def column(x, y, wide, high, seed, foot=-45):
+    """One upright splinter of a cliff: a few flat sides, stepped where its layers break, a slanted and chipped top."""
     rng = random.Random(seed)
-    lean = polar(rng.uniform(0, 0.18) * wide, rng.uniform(0, 6.28))
-    squash = rng.uniform(0.6, 1.0)
-    turn = rng.uniform(0, 3.14)
+    corners = rng.randint(5, 7)
+    angles = sorted((k + rng.uniform(-0.32, 0.32)) * 2 * math.pi / corners for k in range(corners))
+    outline = [polar(rng.uniform(0.78, 1.12), a) for a in angles]
+    around = []                     # two points on every side besides the corners, for cracks
+    for k, p in enumerate(outline):
+        q = outline[(k + 1) % corners]
+        around += [p, p.lerp(q, rng.uniform(0.25, 0.42)), p.lerp(q, rng.uniform(0.58, 0.75))]
+    dent = [0 if k % 3 == 0 else rng.uniform(-0.02, 0.13) for k in range(len(around))]
+    lean = polar(rng.uniform(0, 0.07), rng.uniform(0, 6.28))
+    slope = polar(rng.uniform(0.25, 0.9), rng.uniform(0, 6.28))
+    # Layers of uneven thickness. Each stands a little back from the one below, and now and then a ledge sticks out.
+    heights, z = [foot], min(-15, high - 6)           # the clouds hide everything below
+    while z < high - 1.5:
+        heights.append(z)
+        z += rng.uniform(0.24, 0.60) * wide
+    size = 1.22
     rings = []
-    for k in range(levels):
-        t = k / (levels - 1)
-        z = foot + (high - foot) * t
-        body = 1.35 - 0.55 * t ** 0.8
-        crown = 1 if t < 0.86 else max(0.0, 1 - ((t - 0.86) / 0.14) ** 3.2) ** 0.5
-        ledge = noise.noise(Vector((seed * 3.7, 0, z / 14))) * 0.12 + noise.noise(Vector((seed * 1.3, 5, z / 5))) * 0.03
-        ring = []
-        for s in range(segments):
-            a = 2 * math.pi * s / segments
-            d = Vector((math.cos(a), math.sin(a) * squash, 0))
-            q = Vector((d.x * 1.0, d.y * 1.0, z / wide / 3.2))
-            big = noise.noise(q * 1.1 + Vector((seed * 5, 0, 0))) * 0.55
-            joint = (1 - abs(noise.noise(Vector((d.x * 2.4, d.y * 2.4, z / wide / 9 + seed)))) * 2.2) * 0.26
-            fine = rough((d.x * wide, d.y * wide, z * 0.8), 5.5, 0.10, seed) + rough((d.x * wide, d.y * wide, z), 1.7, 0.035, seed)
-            r = wide * (body + big + joint + ledge + fine) * crown
-            p = Vector((math.cos(a) * r, math.sin(a) * r * squash))
-            p = Vector((p.x * math.cos(turn) - p.y * math.sin(turn), p.x * math.sin(turn) + p.y * math.cos(turn)))
-            ring.append(Vector((x + p.x + lean.x * t * t * 3, y + p.y + lean.y * t * t * 3, z + (3.5 * noise.noise(Vector((d.x * 1.8, d.y * 1.8, seed))) + 2.0 * rough(d, 0.5, 1, seed)) * min(1, t * 2) * min(1, wide / 12))))
-        rings.append(ring)
-    add(c.loft("peak", rings, ROCK, False, True))
-    return rings
+    for k, z in enumerate(heights):
+        t = (z - foot) / (high - foot)
+        size = max(0.5, size - rng.uniform(0, 0.055)) if rng.random() < 0.72 else min(1.3, size + rng.uniform(0.0, 0.05))
+        shift = polar(rng.uniform(0, 0.05), rng.uniform(0, 6.28))
+        top = heights[k + 1] if k + 1 < len(heights) else high
+        for at, grow in ((z + 0.02, 1.0), (top - 0.10 * (top - z), 0.985 - 0.03 * rng.random())):
+            ring = []
+            for p, d in zip(around, dent):
+                crack = d * (0.6 + 0.8 * noise.noise(Vector((p.x * 3, p.y * 3, z / wide + seed))))
+                q = (p * (1 - crack) * size * grow + shift) * wide
+                chip = rough((q.x, q.y, at), 0.45 * wide, 0.10 * wide, seed)
+                q *= 1 + chip / max(q.length, 0.1)
+                ring.append(Vector((x + q.x + lean.x * (at - foot), y + q.y + lean.y * (at - foot), at)))
+            rings.append(ring)
+    # The top is broken off at a slant.
+    last = rings[-1]
+    middle = sum(last, Vector()) / len(last)
+    for shrink, up in ((0.86, 0.10), (0.45, 0.24)):
+        rings.append([middle + (v - middle) * shrink * rng.uniform(0.85, 1.1) + UP * wide * (up + 0.35 * slope.dot(Vector(((v.x - middle.x), (v.y - middle.y)))) / wide * shrink + rng.uniform(-0.05, 0.07)) for v in last])
+    for v in last:
+        v.z += 0.35 * slope.dot(Vector((v.x - middle.x, v.y - middle.y)))
+    add(c.loft("peak", rings, ROCK, False, True, smooth=False), rng.random())
+    return middle + UP * wide * 0.2
+
+
+def peak(x, y, wide, high, seed):
+    """A group of splinters, tallest in the middle. Returns the tops, the highest first."""
+    rng = random.Random(seed)
+    tops = [column(x, y, wide * rng.uniform(0.34, 0.44), high, seed * 100)]
+    count = 6 + int(wide / 3)
+    squash, turn = rng.uniform(0.55, 0.95), rng.uniform(0, 3.14)
+    for k in range(count):
+        a = 2.4 * k + rng.uniform(-0.4, 0.4)
+        d = wide * (0.32 + 0.68 * ((k + 0.5) / count) ** 0.7)
+        q = Vector((math.cos(a) * d, math.sin(a) * d * squash, 0))
+        q = Matrix.Rotation(turn, 3, "Z") @ q
+        fall = (d / wide) ** 1.3
+        size = wide * rng.uniform(0.20, 0.36) * (1.1 - 0.3 * fall)
+        tops.append(column(x + q.x, y + q.y, size, max(-6, high * (1 - 0.72 * fall) + rng.uniform(-0.12, 0.10) * high - 5 * fall), seed * 100 + k + 1))
+    return sorted(tops, key=lambda v: -v.z)
 
 
 def peaks():
+    global needles
+    needles = Cards("needles", NEEDLES)
     rng = random.Random(9)
     for i in range(17):
         a = 2 * math.pi * i / 17 + rng.uniform(-0.12, 0.12)
@@ -586,12 +619,15 @@ def peaks():
         high = rng.uniform(4, 26) if near else rng.uniform(25, 82)
         wide = rng.uniform(9, 14) if near else rng.uniform(15, 27)
         p = polar(r, a)
-        rings = tower(p.x, p.y, wide, high, i + 1)
-        if near:
-            top = max(rings[-6], key=lambda v: v.z)
-            if i % 2 == 0:
-                great_sword((p.x, p.y, high - 1), 44, rng.uniform(-0.2, 0.2), rng.uniform(0, 6))
-    return finished("Peaks", 50)
+        tops = peak(p.x, p.y, wide, high, i + 1)
+        if near and i % 2 == 0:
+            great_sword((p.x, p.y, high - 1), 44, rng.uniform(-0.2, 0.2), rng.uniform(0, 6))
+        # Pines hold on to the broken tops.
+        for k, top in enumerate(tops[1:4] if near else tops[:3]):
+            if top.z > 2:
+                pine(top - UP * 1.0, rng.uniform(5, 7) if near else rng.uniform(8, 12), 300 + 10 * i + k, rng.uniform(0, 6.28))
+    parts.append(needles.finish())
+    return finished("Peaks", 32)
 
 
 os.makedirs(MODELS, exist_ok=True)

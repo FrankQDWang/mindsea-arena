@@ -32,6 +32,7 @@
 - `Haze.shader` 在实心物体之后、透明物体之前画雾和光柱，因此剑光、光圈和提示不会被雾盖住。改暗画面时要保持这个顺序。
 - 太阳周围的天空压在纯白以下，因为血条和文字会叠在上面。
 - 重做台子和远山：`blender --background --factory-startup --python ArtSource/stage.py -- Assets/Art/Models`。松针、草和落叶的贴图由 `ArtSource/leaves.py` 画。
+- 远山由 `stage.py` 的 `column` 和 `peak` 生成：一座山是一簇竖直裂开的石柱，中间高、外圈低，按岩层一级级收窄，顶端斜着断开。云海以下不建细节。山脚的薄雾在 `Haze.shader` 里，只在台面以下变浓。
 
 在 M4 上按 2560 × 1600 逐帧渲染空场景约 10 到 12 毫秒。
 
