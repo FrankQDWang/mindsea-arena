@@ -47,7 +47,11 @@ namespace Mindsea.Game
         public float Seconds, Distance, AverageDistance;
         public SideReport[] Sides = { new SideReport(), new SideReport() };
         public Match Choices;
+        public Smoothness Picture = new Smoothness();
     }
+
+    /// <summary>How fast the pictures came during a fight, in milliseconds of real time.</summary>
+    [Serializable] public sealed class Smoothness { public int Frames, Width, Height; public float Typical, Slow, Worst; }
 
     /// <summary>
     /// Watches one fight and writes it down, for the player, for an agent that improves the techniques,
@@ -65,6 +69,7 @@ namespace Mindsea.Game
         readonly StringBuilder events = new StringBuilder("t,side,event,what,amount,left\n");
         readonly InputFrame[] pressed = new InputFrame[2];
         readonly bool[] lost;
+        readonly List<float> frames = new List<float>();
         int holder = -1, jammed, saturated;
         readonly float[] life = new float[2], last, near;
         readonly int weaponEnd;
@@ -225,9 +230,25 @@ namespace Mindsea.Game
             if (lost[k] || world.Qi[k & 1] <= 0) weapon.OutOfControl++;
         }
 
+        /// <summary>Call for every picture drawn while the fight runs, with the real time since the one before.</summary>
+        public void Drawn(float seconds) => frames.Add(seconds * 1000);
+
+        // Half of the pictures came faster than Typical, and one in a hundred slower than Slow.
+        void Smooth()
+        {
+            if (frames.Count == 0) return;
+            frames.Sort();
+            Report.Picture = new Smoothness
+            {
+                Frames = frames.Count, Width = Screen.width, Height = Screen.height,
+                Typical = Round(frames[frames.Count / 2]), Slow = Round(frames[frames.Count * 99 / 100]), Worst = Round(frames[frames.Count - 1]),
+            };
+        }
+
         /// <summary>Completes the report. Write it to disk with Save.</summary>
         public void Finish(Arena world)
         {
+            Smooth();
             Report.Ticks = world.Tick;
             Report.Seconds = Round(world.Tick * Arena.Dt);
             Report.AverageDistance = Round((float)(apart / world.Tick));

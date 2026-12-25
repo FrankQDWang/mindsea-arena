@@ -271,7 +271,11 @@ namespace Mindsea.Game
                 else if (lifted) ready = 0;
                 if (ready <= 0) hud.Message("", "");
             }
-            else pending += passed;
+            else
+            {
+                pending += passed;
+                if (passed > 0 && !over) record?.Drawn(Time.unscaledDeltaTime);
+            }
             while (pending >= Arena.Dt)
             {
                 pending -= Arena.Dt;

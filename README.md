@@ -104,7 +104,7 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 
 | 文件 | 内容 |
 | --- | --- |
-| `battle.json` | 谁胜、伤害来源、受伤时刻、擦过次数、符咒触发时刻、灵力状况，以及每个零件来自哪套配置的哪个文件。字段名与 mindsea-core 的 `duel --json` 相同 |
+| `battle.json` | 谁胜、伤害来源、受伤时刻、擦过次数、符咒触发时刻、灵力状况，以及每个零件来自哪套配置的哪个文件。`Picture` 是画面流畅度，单位毫秒，`Slow` 表示一百帧里只有一帧比它慢。字段名与 mindsea-core 的 `duel --json` 相同 |
 | `trace.csv` | 每 0.1 秒一行的位置、速度、生命和灵力，列与 `duel --trace` 相同 |
 | `a/` `b/` | 双方当时用的功法原文 |
 | `events.csv` | 按时间记下按了什么、实际生效了什么、结果如何，见下。以前的记录没有这个文件，照样能重放 |
