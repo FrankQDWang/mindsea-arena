@@ -7,7 +7,7 @@ namespace Mindsea.Game
     public sealed class BattleHud : MonoBehaviour
     {
         readonly Image[] life = new Image[2], qi = new Image[2];
-        readonly Text[] names = new Text[2], arts = new Text[2];
+        readonly Text[] names = new Text[2], arts = new Text[2], orders = new Text[2];
         readonly string[] artsShown = new string[2];
         readonly int[] talismans = new int[2];
         Text clock, title, subtitle, help, training, resultHelp;
@@ -31,6 +31,8 @@ namespace Mindsea.Game
                 life[side] = Ui.Bar(transform, corner, new Vector2(48 * sign, -74), new Vector2(560, 20), new Color(0.80f, 0.27f, 0.22f), side);
                 qi[side] = Ui.Bar(transform, corner, new Vector2(48 * sign, -102), new Vector2(420, 10), new Color(0.36f, 0.80f, 0.88f), side);
                 arts[side] = Label(corner, new Vector2(48 * sign, -118), new Vector2(560, 34), 22, side == 0 ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight);
+                orders[side] = Label(corner, new Vector2(48 * sign, -154), new Vector2(760, 64), 20, side == 0 ? TextAnchor.UpperLeft : TextAnchor.UpperRight);
+                orders[side].supportRichText = false;       // an agent's own words
             }
             clock = Label(new Vector2(0.5f, 1), new Vector2(0, -34), new Vector2(200, 44), 32, TextAnchor.MiddleCenter);
             vein = Ui.Box(transform, new Vector2(0.5f, 1), new Vector2(0, -84), new Vector2(620, 34), new Color(0.05f, 0.07f, 0.09f, 0.5f)).gameObject;
@@ -86,6 +88,12 @@ namespace Mindsea.Game
             int seconds = Mathf.CeilToInt((world.Laws.MatchTicks - world.Tick) * Arena.Dt - 0.01f);
             seconds = Mathf.Max(seconds, 0);
             clock.text = seconds / 60 + ":" + (seconds % 60).ToString("00");
+        }
+
+        /// <summary>What an agent of the person's own was told to do, and what it says.</summary>
+        public void ShowAgents(AgentLine agents)
+        {
+            for (int side = 0; side < 2; side++) orders[side].text = agents.Caption(side) ?? "";
         }
 
         void ShowVein(Arena world, Camera view, Color[] qiColors)

@@ -36,6 +36,10 @@ namespace Mindsea.Game
         public int TalismanCount(int side) => loadouts[side].Talismans.Length;
         public string NameOf(int side) => side == 1 && Shown.opponent == Opponent.Partner ? "陪练" : loadouts[side].Name;
         bool Playing => player != null;
+        /// <summary>A fight that can still be influenced is on stage, though the person may have paused it.</summary>
+        public bool Fighting => World != null && !setup.Open && replay == null && !over;
+        public bool Over => over;
+        public AgentLine Agents { get; private set; }
 
         readonly Loadout[] loadouts = new Loadout[2];
         readonly IPilotControl[] control = new IPilotControl[2];
@@ -60,6 +64,7 @@ namespace Mindsea.Game
         {
             string saved = PlayerPrefs.GetString(SavedMatch);
             if (saved != "") JsonUtility.FromJsonOverwrite(saved, match);
+            Agents = AgentLine.Open(this);
             setup = new GameObject("Setup").AddComponent<SetupScreen>();
             setup.Build(this);
             Choose();
@@ -84,7 +89,7 @@ namespace Mindsea.Game
         public void Begin()
         {
             if (match.builds.Any(b => b.Problem(Laws.Draft02) != null)) return;
-            PlayerPrefs.SetString(SavedMatch, JsonUtility.ToJson(match));
+            if (keepRecords) PlayerPrefs.SetString(SavedMatch, JsonUtility.ToJson(match));
             replay = null;
             Enter();
         }
@@ -128,6 +133,10 @@ namespace Mindsea.Game
             player = Shown.playing ? new PlayerControl(view) : null;
             control[0] = Shown.playing ? (IPilotControl)player : new AgentControl(AgentControl.Levels.Length - 1);
             control[1] = Shown.Training ? (IPilotControl)new IdleControl() : new AgentControl(Shown.level);
+            Agents.Clear();
+            if (!setup.Open && replay == null)
+                for (int side = 0; side < 2; side++)
+                    if (Shown.Guest(side)) control[side] = Agents.Seated(side, control[side]);
             if (replay != null)
             {
                 InputFrame[][] frames = BattleRecord.ReadInputs(replay);
@@ -235,6 +244,7 @@ namespace Mindsea.Game
             record?.Before(World, input[0], input[1]);
             World.Step(input[0], input[1]);
             record?.After(World);
+            Agents.After(World);
             float hurt = 0;
 
             for (int i = 0; i < World.ImpactCount; i++)
@@ -359,6 +369,7 @@ namespace Mindsea.Game
             if (record != null)
             {
                 record.Finish(World);
+                for (int side = 0; side < 2; side++) record.Report.Sides[side].PlayedBy = Agents.PlayedBy(side) ?? record.Report.Sides[side].PlayedBy;
                 try { if (keepRecords) record.Save(); }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Debug.LogWarning("战斗记录没有存下来：" + e.Message); }
             }
@@ -382,7 +393,9 @@ namespace Mindsea.Game
                 if (weapons[i]) weapons[i].Show(at[i], World.B[i].Velocity.ToUnity(), World.B[i % 2].Velocity.ToUnity(), input[i % 2].Aim.ToUnity());
             if (setup.Open || !Playing) view.Watch(at[0], at[1], World.Tick == 0); else view.Follow(at[0], at[1], World.Laws.Pillars);
             vein.Show(World, qiColors, setup.Open);
-            if (!setup.Open) hud.Show(World, talismansUsed, view.GetComponent<Camera>(), qiColors);
+            if (setup.Open) return;
+            hud.Show(World, talismansUsed, view.GetComponent<Camera>(), qiColors);
+            hud.ShowAgents(Agents);
         }
     }
 }

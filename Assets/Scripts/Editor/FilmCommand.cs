@@ -8,9 +8,11 @@ namespace Mindsea.Game.Editor
 {
     /// <summary>
     /// Films a battle from the command line, without -quit:
-    /// Unity -batchmode -projectPath . -executeMethod Mindsea.Game.Editor.FilmCommand.Run -film folder [-frames 900] [-pair 听风,镇岳] [-play] [-opponent Agent|Partner|Dummy] [-level 0..2] [-setup] [-replay] [-save]
+    /// Unity -batchmode -projectPath . -executeMethod Mindsea.Game.Editor.FilmCommand.Run -film folder [-frames 900] [-pair 听风,镇岳] [-play] [-opponent Agent|Partner|Dummy] [-level 0..2] [-guest 0|1|01 [-wait seconds]] [-setup] [-replay] [-save]
     /// With -play, scripted key and mouse events play side A through the real controls. With -setup, the film
     /// shows the screen before the fight instead and clicks through it.
+    /// With -guest, the given sides are open to outside agents, and the film runs no faster than real time. It
+    /// shows the screen before the fight for -wait seconds first, so that they can join.
     /// With -replay, it shows the newest saved fight again.
     /// Filmed fights are not added to the player's own records unless -save is given.
     /// </summary>
@@ -44,12 +46,17 @@ namespace Mindsea.Game.Editor
                 battle.keepRecords = Given("-save");
                 battle.match.opponent = (Opponent)Enum.Parse(typeof(Opponent), Argument("-opponent", "Agent"));
                 battle.match.level = int.Parse(Argument("-level", "2"));
+                string guests = Argument("-guest", "");
+                for (int side = 0; side < 2; side++) battle.match.guest[side] = guests.Contains(side.ToString());
+                film.live = guests != "";
+                film.wait = float.Parse(Argument("-wait", "0"), System.Globalization.CultureInfo.InvariantCulture);
+                film.battle = battle;
                 if (Given("-replay"))
                 {
                     var newest = BattleRecord.List(1)[0];
                     battle.Replay(newest.Key, newest.Value);
                 }
-                else if (Given("-setup")) battle.Choose();
+                else if (Given("-setup") || Given("-wait")) battle.Choose();
                 else battle.Begin();
                 film.setup = Given("-setup");
                 film.folder = Argument("-film", "Recordings");

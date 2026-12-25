@@ -116,8 +116,12 @@ namespace Mindsea.Game
         public Build[] builds = { new Build(), new Build() };
         public bool playing = true;     // the person plays side 0; otherwise an agent does
         public Opponent opponent;
+        public bool[] guest = new bool[2];  // an agent of the person's own plays this side, where an agent plays at all
         public int level = 1;
         public int feel = 1;
+
+        /// <summary>Whether the person's own agent is to play this side.</summary>
+        public bool Guest(int side) => guest[side] && (side == 0 ? !playing : opponent == Opponent.Agent);
 
         public bool Training => opponent != Opponent.Agent;
     }

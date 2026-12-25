@@ -1,0 +1,4 @@
+# Codex 只在你信任这个文件夹时读取这里。
+[mcp_servers.mindsea]
+url = "http://127.0.0.1:47620/mcp"
+default_tools_approval_mode = "approve"

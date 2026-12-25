@@ -16,12 +16,15 @@ namespace Mindsea.Game
     {
         public string folder;
         public int frames = 900, width = 1280, height = 720;
-        public bool play, setup;
+        public bool play, setup, live;
+        public float wait;
+        public Battle battle;
         public System.Action done;
         RenderTexture target;
         Texture2D image;
         Camera lens;
         int saved;
+        System.Diagnostics.Stopwatch clock;
         FileStream sound;
 
         void Start()
@@ -67,6 +70,11 @@ namespace Mindsea.Game
         void Update()
         {
             if (setup && Time.timeSinceLevelLoad < Clicks.Length + 1) { Click(); return; }
+            if (wait > 0 && Time.timeSinceLevelLoad > wait)
+            {
+                wait = 0;
+                battle.Begin();
+            }
             if (!play) return;
             float t = Time.time;
             var keys = new KeyboardState(t % 6 < 3 ? Key.D : Key.A);
@@ -80,6 +88,7 @@ namespace Mindsea.Game
         void LateUpdate()
         {
             if (saved >= frames) return;
+            if (live) KeepTime();
             lens.Render();
             RenderTexture.active = target;
             image.ReadPixels(new Rect(0, 0, width, height), 0, 0);
@@ -90,6 +99,14 @@ namespace Mindsea.Game
             sound.Dispose();
             AudioRenderer.Stop();
             done?.Invoke();
+        }
+
+        // An outside agent thinks in real time, so the fight must not run ahead of it.
+        void KeepTime()
+        {
+            clock = clock ?? System.Diagnostics.Stopwatch.StartNew();
+            int ahead = saved * 1000 / Time.captureFramerate - (int)clock.ElapsedMilliseconds;
+            if (ahead > 0) System.Threading.Thread.Sleep(ahead);
         }
 
         void RecordSound()

@@ -22,6 +22,9 @@ namespace Mindsea.Game
         // Every control redraws itself from the match, so no choice is stored twice.
         readonly List<Action> refresh = new List<Action>();
 
+        const string OwnAgent = "你的 Agent";
+        readonly Text[] agentHints = new Text[2];
+
         public bool Open => gameObject.activeSelf;
 
         public void Build(Battle owner)
@@ -58,6 +61,12 @@ namespace Mindsea.Game
             Changed();
         }
 
+        // An agent may come or go while the screen is open.
+        void Update()
+        {
+            for (int side = 0; side < 2; side++) if (match.Guest(side)) agentHints[side].text = battle.Agents.Readiness;
+        }
+
         void Changed()
         {
             foreach (Action action in refresh) action();
@@ -73,11 +82,19 @@ namespace Mindsea.Game
 
             if (side == 0)
             {
-                Choice(panel, 24, -72, new[] { "我来打", "Agent 代打" }, () => match.playing ? 0 : 1, i => match.playing = i == 0);
+                Choice(panel, 24, -72, new[] { "我来打", "内置 Agent", OwnAgent }, () => match.playing ? 0 : match.guest[0] ? 2 : 1, i =>
+                {
+                    match.playing = i == 0;
+                    match.guest[0] = i == 2;
+                });
             }
             else
             {
-                Choice(panel, 24, -72, new[] { "Agent", "陪练", "木桩" }, () => (int)match.opponent, i => match.opponent = (Opponent)i);
+                Choice(panel, 24, -72, new[] { "内置 Agent", OwnAgent, "陪练", "木桩" }, () => match.opponent != Opponent.Agent ? (int)match.opponent + 1 : match.guest[1] ? 1 : 0, i =>
+                {
+                    match.opponent = i < 2 ? Opponent.Agent : (Opponent)(i - 1);
+                    match.guest[1] = i == 1;
+                });
             }
             Text hint = Label(panel, 24, -120, Width - 48, 26, 17);
             hint.color = Ui.Faint;
@@ -86,7 +103,8 @@ namespace Mindsea.Game
                 GameObject levels = Choice(panel, 24, -150, AgentControl.Levels, () => match.level, i => match.level = i);
                 refresh.Add(() => levels.SetActive(match.opponent == Opponent.Agent));
             }
-            refresh.Add(() => hint.text = side == 0
+            agentHints[side] = hint;
+            refresh.Add(() => hint.text = match.Guest(side) ? battle.Agents.Readiness : side == 0
                 ? match.playing ? "你来操控，配置里的功法照常运行" : "让 Agent 用这套配置上场"
                 : match.opponent == Opponent.Dummy ? "站着不动，也不还手。双方的血会自己回满"
                 : match.opponent == Opponent.Partner ? "只会按功法躲闪，不还手。双方的血会自己回满" : "对手怎么出手：");
@@ -155,11 +173,12 @@ namespace Mindsea.Game
         /// <summary>A row of buttons of which one is chosen.</summary>
         GameObject Choice(Transform parent, float x, float y, string[] names, Func<int> read, Action<int> write)
         {
-            var group = Ui.Place<RectTransform>(parent, TopLeft, new Vector2(x, y), new Vector2(names.Length * 164, 42));
+            float step = names.Length > 3 ? 125 : 164;      // up to four fit side by side
+            var group = Ui.Place<RectTransform>(parent, TopLeft, new Vector2(x, y), new Vector2(names.Length * step, 42));
             for (int i = 0; i < names.Length; i++)
             {
                 int index = i;
-                Button button = Ui.Button(group, TopLeft, new Vector2(i * 164, 0), new Vector2(156, 42), names[i], 20, () => { write(index); Changed(); });
+                Button button = Ui.Button(group, TopLeft, new Vector2(i * step, 0), new Vector2(step - 8, 42), names[i], 20, () => { write(index); Changed(); });
                 refresh.Add(() => button.image.color = read() == index ? Ui.Chosen : Ui.Field);
             }
             return group.gameObject;
