@@ -1,6 +1,6 @@
 """Builds the two pilots (修士): a young wanderer with a sword case on his back, and with "elder" the old master in a torn cape.
 
-Run: blender --background --python-exit-code 1 --python ArtSource/pilot.py -- <output.fbx> [elder] [preview=<dir>] [cache=<dir>]
+Run: blender --background --python-exit-code 1 --python ArtSource/pilot.py -- <output.fbx> [elder] [skin=<dir for the painted face>] [preview=<dir>] [cache=<dir>]
 Needs the MPFB add-on (see docs/art.md), so do not pass --factory-startup. The cloth takes a few minutes; with a
 cache folder it is only simulated again when a piece has changed its cut.
 Blender space: Z up, the character faces -Y. Units are metres.
@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as c  # noqa: E402
 import pilot_body  # noqa: E402
 import pilot_clothes as k  # noqa: E402
+import pilot_face  # noqa: E402
 import pilot_motion  # noqa: E402
 
 args = sys.argv[sys.argv.index("--") + 1:]
@@ -42,11 +43,12 @@ LEATHER = c.material("Leather", (0.075, 0.05, 0.035), 0.55)
 WOOD = c.material("Wood", (0.05, 0.03, 0.022), 0.45)
 TROUSER = c.material("Trouser", (0.03, 0.028, 0.028), 0.9)
 SKIN = c.material("Skin", (0.55, 0.38, 0.29), 0.55)
-LIP = c.material("Lip", (0.48, 0.30, 0.235), 0.5)
+FACE = c.material("ElderFace" if ELDER else "Face", (0.55, 0.38, 0.29), 0.55)
 HAIR = c.material("ElderHair" if ELDER else "Hair", (0.42, 0.41, 0.40) if ELDER else (0.022, 0.018, 0.018), 0.5)
 FUR = c.material("Fur", (0.10, 0.075, 0.06), 0.8)
 GOLD = c.material("Gold", (0.50, 0.36, 0.17), 0.4, 0.9)
 EYE = c.material("Eye", (0.02, 0.012, 0.008), 0.15)
+IRIS = c.material("Iris", (0.10, 0.05, 0.025), 0.15)
 EYE_WHITE = c.material("EyeWhite", (0.55, 0.52, 0.48), 0.3)
 
 FRONT, UP = k.FRONT, k.UP
@@ -145,10 +147,16 @@ shown = [f for f in body.faces if all(share(i, "head", "neck") > 0.35 or share(i
 used = sorted({i for f in shown for i in f})
 index = {i: n for n, i in enumerate(used)}
 face = c.mesh_object("skin", [body.points[i] for i in used], [tuple(index[i] for i in f) for f in shown], SKIN)
-face.data.materials.append(LIP)
+face.data.materials.append(FACE)
+of_head = [f for f in shown if all(share(i, "hand_l", "hand_r") < 0.05 for i in f)]
+wrap = pilot_face.Wrap([body.points[i] for i in used if body.weights[i].get("head", 0) + body.weights[i].get("neck", 0) > 0.35])
+layer = face.data.uv_layers.new(name="UV").data
 for poly, f in zip(face.data.polygons, shown):
-    if all("lips" in body.marks[i] for i in f):
-        poly.material_index = 1
+    corners = [body.points[i] for i in f]
+    head = all(share(i, "hand_l", "hand_r") < 0.05 for i in f)
+    poly.material_index = 1 if head else 0
+    for loop, spot in zip(poly.loop_indices, wrap.uvs(corners) if head else [(p.x, p.z) for p in corners]):
+        layer[loop].uv = spot
 source = [body.weights[i] for i in used]
 part(face, lambda p, i: source[i])
 
@@ -161,18 +169,28 @@ for side, sign in (("l", 1), ("r", -1)):
     centre = sum(ball, Vector()) / len(ball)
     radius = max((p - centre).length for p in ball) * 0.985
     eyes[side] = (centre, radius)
-    eye = c.ellipsoid("eye", (0, 0, 0), (radius, radius, radius), EYE_WHITE, 32, 20, lambda p: Vector((p.x, p.z, p.y)))
+    eye = c.ellipsoid("eye", (0, 0, 0), (radius, radius, radius), EYE_WHITE, 48, 60, lambda p: Vector((p.x, p.z, p.y)))
     eye.data.materials.append(EYE)
+    eye.data.materials.append(IRIS)
     look = Vector((sign * 0.03, -1, -0.02)).normalized()
     for poly in eye.data.polygons:
-        if poly.center.normalized().angle(look) < math.radians(27):
-            poly.material_index = 1
+        off = math.degrees(poly.center.normalized().angle(look))
+        poly.material_index = 1 if off < 11 or 25 < off < 28 else 2 if off < 25 else 0       # pupil, a dark ring, and the iris between them
     for v in eye.data.vertices:
         v.co += centre
+    # The upper lid and its lashes throw a shadow on the eye.
+    k.paint(eye, [1.0] * len(eye.data.vertices))
+    for v in eye.data.vertices:
+        eye.data.color_attributes["Col"].data[v.index].color = (0.35 + 0.65 * lerp01(centre.z + radius * 0.42 - v.co.z, 0, radius * 0.34), 1, 0, 1)
     part(eye, HEAD)
 
+if "skin" in option:
+    pilot_face.paint(body, wrap, of_head, eyes, ELDER, os.path.join(os.path.abspath(option["skin"]), FACE.name))
+
 # Clothes -------------------------------------------------------------------
-stand = c.mesh_object("stand", body.points, body.faces, SKIN)
+below = [f for f in body.faces if any(share(i, "head") < 0.9 for i in f)]      # without the head, so a new face does not mean new cloth
+standing = {i: n for n, i in enumerate(sorted({i for f in below for i in f}))}
+stand = c.mesh_object("stand", [body.points[i] for i in standing], [tuple(standing[i] for i in f) for f in below], SKIN)
 k.solid(stand)
 
 
@@ -411,22 +429,23 @@ part(cap, HEAD)
 edge = [i for i in scalp if any("scalp" not in body.marks[j] for f in shown if i in f for j in f)]
 roots = sorted(edge, key=lambda i: math.atan2(body.points[i].x, body.points[i].y))
 picked = []
-for ring, count in ((0.0, 64), (0.30, 44), (0.55, 28)):
+for ring, count in ((0.0, 230), (0.10, 120), (0.50, 50)):
     for n in range(count):
         q = body.points[roots[int(n * len(roots) / count)]]
-        picked.append((q.lerp(TIE, ring) if ring else q, ring))
+        # No straight edge: some hairs begin a little further in.
+        picked.append((q.lerp(TIE, ring + (rng.uniform(0, 0.07) if ring else rng.uniform(-0.035, 0.03))), ring))
 for q, ring in picked:
-    if ELDER and ring == 0 and q.y > skull.y + 0.02 and rng.random() < 0.8:
+    if ELDER and ring == 0 and q.y > skull.y + 0.02 and rng.random() < 0.5:
         continue
     points, normals = [], []
     for i in range(9):
         t = i / 8
         at = q.lerp(TIE, t)
-        spot, d = on_skull(at, 0.0045 + 0.010 * math.sin(math.pi * min(1, t * 1.1)) + ring * 0.006 + rng.uniform(0, 0.002))
+        spot, d = on_skull(at, 0.0030 + 0.007 * math.sin(math.pi * min(1, t * 1.1)) + ring * 0.005 + rng.uniform(0, 0.0025))
         points.append(spot.lerp(TIE, t ** 5))
         normals.append(d)
     points[0] -= normals[0] * 0.006
-    part(strip("comb", points, lambda t: 0.0125 * (1 - 0.45 * t), normals, shade=rng.uniform(0.75, 1.0)), HEAD)
+    part(strip("comb", points, lambda t: 0.0085 * (0.22 + 0.78 * lerp01(t, 0, 0.16)) * (1 - 0.40 * t), normals, shade=rng.uniform(0.6, 1.0)), HEAD)
 
 HAIR_BONES = [TIE + Vector((0, 0.02, 0.0)), Vector((0, skull.y + 0.17, CROWN_Z - 0.24)), Vector((0, skull.y + 0.185, CROWN_Z - 0.46)), Vector((0, skull.y + 0.17, CROWN_Z - 0.70))]
 
@@ -463,24 +482,17 @@ else:
 bun = [strip("bun", [TIE + Vector((0.030 * math.cos(a) * math.sin(b), 0.030 * math.sin(a) * math.sin(b), 0.022 + 0.032 * math.cos(b))) for b in (math.pi * (0.08 + 0.9 * i / 8) for i in range(9))], lambda t: 0.013, Vector((math.cos(a), math.sin(a), 0.3)).normalized()) for a in (2 * math.pi * n / 12 for n in range(12))]
 for obj in bun:
     part(obj, HEAD)
-loose = 5 if not ELDER else 3
-for sign in (-1, 1):            # locks that have come loose at the temples
-    for n in range(loose):
-        q, d = on_skull(skull + Vector((sign * (0.058 + 0.004 * n), -0.062 + 0.012 * n, 0.045 - 0.004 * n)), 0.004)
-        end = rng.uniform(0.17, 0.30)
-        points = [q + Vector((sign * (0.020 * math.sin(t * 2.4) + 0.006 * math.sin(t * 9 + n)), -0.018 * math.sin(t * 2.6) + 0.02 * t * n / 3, -end * t ** 1.15 + 0.012 * math.sin(t * math.pi))) for t in (i / 11 for i in range(12))]
-        part(strip("lock", points, lambda t: 0.0075 * (1 - 0.6 * t), d, shade=0.95), HEAD)
-for side, sign in (("l", 1), ("r", -1)):      # eyebrows
-    centre, radius = eyes[side]
-    points, normals = [], []
-    for i in range(7):
-        t = i / 6
-        x = centre.x + sign * (-0.019 + 0.046 * t)
-        z = centre.z + 0.0185 + 0.006 * math.sin(t * 2.2) - 0.004 * t
-        hit = top_tree.ray_cast(Vector((x, -0.4, z)), Vector((0, 1, 0)))
-        points.append(hit[0] + Vector((0, -0.0012, 0)))
-        normals.append(hit[1])
-    part(strip("brow", points, lambda t: (0.0042 if not ELDER else 0.0062) * (1 - 0.55 * t), normals, shade=0.8), HEAD)
+for sign in (-1, 1):            # locks that have come loose: two long ones frame the face, thin ones hang before the ears
+    for n in range(4 if not ELDER else 3):
+        q, d = on_skull(skull + Vector((sign * (0.034 + 0.004 * n), -0.080 + 0.004 * n, 0.060 - 0.004 * n)), 0.003)
+        end = rng.uniform(0.25, 0.33) if not ELDER else rng.uniform(0.18, 0.26)
+        points = [q + Vector((sign * (0.048 * math.sin(min(1, t * 2.6) * math.pi / 2) - 0.020 * t * t + 0.004 * math.sin(t * 7 + n)), -0.020 * math.sin(t * 3.0) + 0.012 * t, -end * t ** 1.25 + 0.010 * math.sin(min(1, t * 3) * math.pi))) for t in (i / 15 for i in range(16))]
+        part(strip("lock", points, lambda t: 0.0062 * (0.55 + 0.7 * math.sin(math.pi * min(1, t * 1.2 + 0.1))) * (1 - 0.65 * t ** 3), (d + Vector((sign * 0.7, -0.6, 0))).normalized(), shade=rng.uniform(0.8, 1)), HEAD)
+    for n in range(7):
+        q, d = on_skull(skull + Vector((sign * 0.066, -0.052 + 0.007 * n, 0.030 - 0.003 * n)), 0.002)
+        end = rng.uniform(0.06, 0.17)
+        points = [q + Vector((sign * (0.010 * math.sin(t * 2.4) + 0.003 * math.sin(t * 9 + n)), -0.006 * math.sin(t * 2.6), -end * t ** 1.1)) for t in (i / 9 for i in range(10))]
+        part(strip("wisp", points, lambda t: 0.0042 * (1 - 0.6 * t), d, shade=rng.uniform(0.7, 1)), HEAD)
 
 if ELDER:       # moustache and beard
     chin = min((p for p in head_points if abs(p.x) < 0.01 and p.y < skull.y - 0.05), key=lambda p: p.z)

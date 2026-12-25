@@ -43,7 +43,7 @@ namespace Mindsea.Game.Editor
             battle.heavySword = Weapon("HeavySword", 1.8f);
             battle.sparks = Effect("Sparks");
             battle.wound = Effect("Wound");
-            battle.robes = new[] { new Color(0.040f, 0.105f, 0.145f).gamma, new Color(0.230f, 0.030f, 0.020f).gamma };
+            battle.robes = new[] { new Color(0.036f, 0.092f, 0.125f).gamma, new Color(0.185f, 0.030f, 0.021f).gamma };
             battle.spellBody = Effect("SpellBody");
             battle.spellCast = Effect("SpellCast");
             battle.spellBurst = Effect("SpellBurst");

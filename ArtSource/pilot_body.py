@@ -5,6 +5,7 @@ bone weights, all in our own bone names. Blender space: Z up, the character face
 """
 import importlib
 import math
+import os
 
 import bpy
 import numpy as np
@@ -23,8 +24,26 @@ for s in "lr":
 
 YOUNG = dict(gender=1.0, age=0.56, muscle=0.66, weight=0.36, height=0.63, proportions=0.85)
 OLD = dict(gender=1.0, age=0.90, muscle=0.58, weight=0.40, height=0.66, proportions=0.70)
-# Extra shape targets, by file name, with their strength.
-YOUNG_FACE = {"chin-jaw-drop-decr": 0.15, "head-angle-in": 0.0, "nose-scale-horiz-decr": 0.25, "eyes-slant-in": 0.0}
+# A lean face with a high nose and long eyes. "l-" stands for both sides.
+YOUNG_FACE = {
+    "head/head-oval": 0.25, "head/head-fat-decr": 0.60, "head/head-scale-horiz-decr": 0.15, "head/head-scale-vert-decr": 0.25, "head/head-angle-in": 0.10,
+    "cheek/l-cheek-volume-decr": 0.55, "cheek/l-cheek-bones-incr": 0.30, "cheek/l-cheek-inner-decr": 0.25,
+    "chin/chin-width-decr": 0.10, "chin/chin-prominent-incr": 0.30, "chin/chin-jaw-drop-decr": 0.25, "chin/chin-bones-incr": 0.45,
+    "eyes/l-eye-scale-incr": 0.42, "eyes/l-eye-corner2-up": 0.45, "eyes/l-eye-corner1-down": 0.15, "eyes/l-eye-height2-incr": 0.05, "eyes/l-eye-height3-decr": 0.10, "eyes/l-eye-bag-decr": 0.30, "eyes/l-eye-epicanthus-out": 0.25,
+    "eyebrows/eyebrows-trans-forward": 0.22, "eyebrows/eyebrows-trans-down": 0.30, "eyebrows/eyebrows-angle-up": 0.20,
+    "nose/nose-width1-decr": 0.35, "nose/nose-width2-decr": 0.35, "nose/nose-width3-decr": 0.55, "nose/nose-greek-incr": 0.35, "nose/nose-flaring-decr": 0.40, "nose/nose-point-width-decr": 0.35, "nose/nose-scale-depth-incr": 0.25, "nose/nose-volume-decr": 0.15, "nose/nose-scale-vert-decr": 0.25,
+    "neck/neck-scale-horiz-incr": 0.30,
+    "mouth/mouth-scale-horiz-decr": 0.32, "mouth/mouth-lowerlip-volume-decr": 0.30, "mouth/mouth-upperlip-volume-decr": 0.15, "mouth/mouth-cupidsbow-incr": 0.35,
+}
+OLD_FACE = {
+    "head/head-fat-decr": 0.75, "head/head-rectangular": 0.25, "head/head-scale-horiz-decr": 0.25, "head/head-age-incr": 0.25,
+    "cheek/l-cheek-volume-decr": 0.95, "cheek/l-cheek-bones-incr": 0.75, "cheek/l-cheek-inner-decr": 0.45,
+    "chin/chin-bones-incr": 0.35, "chin/chin-prominent-incr": 0.25,
+    "eyes/l-eye-scale-incr": 0.25, "eyes/l-eye-corner2-up": 0.30, "eyes/l-eye-bag-incr": 0.45, "eyes/l-eye-push1-in": 0.30, "eyes/l-eye-eyefold-down": 0.25, "eyes/l-eye-epicanthus-out": 0.20,
+    "eyebrows/eyebrows-trans-forward": 0.65, "eyebrows/eyebrows-angle-down": 0.20, "forehead/forehead-temple-decr": 0.45,
+    "nose/nose-hump-incr": 0.45, "nose/nose-greek-incr": 0.30, "nose/nose-width1-decr": 0.35, "nose/nose-width3-decr": 0.35, "nose/nose-point-down": 0.30, "nose/nose-scale-depth-incr": 0.30, "nose/nose-flaring-decr": 0.25,
+    "mouth/mouth-lowerlip-volume-decr": 0.45, "mouth/mouth-upperlip-volume-decr": 0.45, "mouth/mouth-angles-down": 0.25,
+}
 
 
 OPEN_HAND = False       # the left hand flat with its fingers spread, for palm.py
@@ -37,6 +56,12 @@ def make_body(elder):
     detail.update(OLD if elder else YOUNG)
     detail["race"] = {"asian": 1.0, "caucasian": 0.0, "african": 0.0} if not elder else {"asian": 0.8, "caucasian": 0.2, "african": 0.0}
     body = human.create_human(mask_helpers=False, detailed_helpers=True, extra_vertex_groups=True, feet_on_ground=True, scale=0.1, macro_detail_dict=detail)
+    folder = os.path.join(os.path.dirname(importlib.import_module(MPFB).__file__), "data", "targets")
+    for name, strength in (OLD_FACE if elder else YOUNG_FACE).items():
+        for each in {name, name.replace("/l-", "/r-")}:
+            path = os.path.join(folder, each + ".target.gz")
+            assert os.path.exists(path), path
+            targets.load_target(body, path, weight=strength, name=os.path.basename(each))
     rig = human.add_builtin_rig(body, "game_engine")
     pose(rig)
     bpy.context.view_layer.update()

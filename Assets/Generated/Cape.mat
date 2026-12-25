@@ -24,6 +24,14 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
+    - _Face2D:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _FaceHeight2D:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _Fret2D:
         m_Texture: {fileID: 2800000, guid: 07493aa3e9eb94e3c8821589d12803e2, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -48,6 +56,7 @@ Material:
     - _Fuzz: 1.2
     - _Hair: 0
     - _Metal: 0
+    - _Painted: 0
     - _Relief: 2.2
     - _Size: 0.22
     - _Smooth: 0.14

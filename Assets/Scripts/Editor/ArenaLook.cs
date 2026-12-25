@@ -153,6 +153,7 @@ namespace Mindsea.Game.Editor
             public string weave;
             public Color color, fret;
             public float size, relief, thread, smooth, metal, fuzz, through, torn, dust, hair, flesh;
+            public bool painted;        // has a picture of its own, from pilot_face.py
         }
 
         static Garment Cloth(string weave, float r, float g, float b, float smooth, float fuzz, float torn, float dust, float through = 0.5f) =>
@@ -174,8 +175,10 @@ namespace Mindsea.Game.Editor
             ["Leather"] = Plain("Leather", 0.055f, 0.034f, 0.023f, 0.45f, 0),
             ["Wood"] = Plain("Leather", 0.034f, 0.017f, 0.012f, 0.55f, 0, 0.7f, 0.5f),
             ["Gold"] = Plain("Leather", 0.42f, 0.27f, 0.12f, 0.62f, 0.85f, 1.6f, 1.2f),
-            ["Skin"] = new Garment { weave = "Leather", color = new Color(0.44f, 0.285f, 0.205f), size = 0.12f, relief = 0.35f, thread = 0.12f, smooth = 0.42f, through = 0.15f, flesh = 1 },
-            ["Lip"] = new Garment { weave = "Leather", color = new Color(0.36f, 0.185f, 0.145f), size = 0.12f, relief = 0.5f, thread = 0.12f, smooth = 0.5f, flesh = 1 },
+            ["Skin"] = new Garment { weave = "Leather", color = new Color(0.385f, 0.258f, 0.190f), size = 0.12f, relief = 0.35f, thread = 0.12f, smooth = 0.42f, through = 0.15f, flesh = 1 },
+            ["Face"] = new Garment { weave = "Leather", color = Color.white, size = 0.05f, relief = 0.22f, thread = 0.05f, smooth = 0.40f, through = 0.15f, flesh = 1, painted = true },
+            ["ElderFace"] = new Garment { weave = "Leather", color = Color.white, size = 0.05f, relief = 0.30f, thread = 0.05f, smooth = 0.36f, through = 0.12f, flesh = 1, painted = true },
+            ["Iris"] = new Garment { weave = "Silk", color = new Color(0.085f, 0.040f, 0.018f), size = 1, smooth = 0.92f },
             ["EyeWhite"] = new Garment { weave = "Silk", color = new Color(0.42f, 0.39f, 0.35f), size = 1, smooth = 0.75f },
             ["Eye"] = new Garment { weave = "Silk", color = new Color(0.014f, 0.008f, 0.005f), size = 1, smooth = 0.92f },
             ["Hair"] = new Garment { weave = "Silk", color = new Color(0.020f, 0.017f, 0.017f), size = 1, smooth = 0.55f, through = 0.7f, hair = 1 },
@@ -198,6 +201,12 @@ namespace Mindsea.Game.Editor
             m.SetTexture("_Strand2D", Picture("Strands"));
             m.SetTexture("_Fret2D", Picture("Fret"));
             m.SetColor("_BaseColor", g.color.gamma);
+            if (g.painted)
+            {
+                m.SetTexture("_Face2D", Picture(name));
+                m.SetTexture("_FaceHeight2D", Picture(name + "Mask"));
+            }
+            m.SetFloat("_Painted", g.painted ? 1 : 0);
             Color fret = g.fret.gamma;
             fret.a = g.fret.maxColorComponent > 0 ? 1 : 0;
             m.SetColor("_FretColor", fret);

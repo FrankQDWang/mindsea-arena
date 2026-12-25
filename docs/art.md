@@ -31,6 +31,7 @@
 - 天空是一张实拍照片，`Air.hlsl` 统一调色。照片里的太阳永远对准场景里的 `Sun`，雾的颜色也从同一张照片取，所以改阳光方向只需转 `Sun`。
 - `Haze.shader` 在实心物体之后、透明物体之前画雾和光柱，因此剑光、光圈和提示不会被雾盖住。改暗画面时要保持这个顺序。
 - 太阳周围的天空压在纯白以下，因为血条和文字会叠在上面。
+- 脸：脸型是 `pilot_body.py` 里的 `YOUNG_FACE` 和 `OLD_FACE`（MakeHuman 自带的形状，CC0）。皮肤、眉毛、嘴唇、发际线和皱纹由 `pilot_face.py` 画成 `Face.jpg`、`ElderFace.jpg`（颜色）和同名 `Mask.jpg`（高低）。运行 `pilot.py` 时加 `skin=Assets/Art/Surfaces` 才会重画。
 - 重做台子和远山：`blender --background --factory-startup --python ArtSource/stage.py -- Assets/Art/Models`。松针、草和落叶的贴图由 `ArtSource/leaves.py` 画。
 - 远山由 `stage.py` 的 `column` 和 `peak` 生成：一座山是一簇竖直裂开的石柱，中间高、外圈低，按岩层一级级收窄，顶端斜着断开。云海以下不建细节。山脚的薄雾在 `Haze.shader` 里，只在台面以下变浓。
 
