@@ -11,7 +11,7 @@
 | 文件 | 约定 |
 | --- | --- |
 | `Cultivator.fbx` | 高约 1.8 米，原点在脚底，Unity 中面朝 +Z。动作：`Idle` `Fly` `FlyBack` `FlyLeft` `FlyRight`（循环），`Cast` `Sweep` `Chop`（出剑）`Spell`（施法）`Talisman`（甩符）`Hit` `Defeat`（单次），`Raise`（剑悬在头顶时举手）`Draw`（剑藏在身后时收肘）由动画控制器的 `Torso` 层叠在飞行动作上。`Robe` 材质用来区分双方颜色，手部骨骼为 `hand_l` `hand_r` |
-| `ElderCultivator.fbx` | 第二位修士：白发、长须、高冠、云肩。骨骼、`Robe` 材质和原点与 `Cultivator.fbx` 完全相同，自身不带动作，直接用 `Cultivator.fbx` 的动作和同一个动画控制器。由 `cultivator.py` 加参数 `elder` 生成 |
+| `ElderCultivator.fbx` | 第二位修士：白须、发冠、毛领斗篷。身材不同，所以自带一套同名动作和自己的动画控制器，另有 `cape_*` 骨骼。其余约定同上 |
 | `LightSword.fbx` `HeavySword.fbx` | 剑尖朝 +Z，原点在重心。场景里没有可供金属反射的东西，剑身金属度要低，否则会发黑 |
 | `Stage.fbx` | 台面 y = 0，半径 18 米。8 根石柱的位置、半径和高度必须与 mindsea-core 的 `Laws.Draft02` 一致，否则会撞到看不见的东西。柱身半径不超过 0.6 米。松树、石灯等高出台面的东西，放在修士能到达的 36 米见方范围之外 |
 | `Peaks.fbx` | 只作远景 |
@@ -37,6 +37,19 @@
 
 ![现在的场景](images/arena.jpg)
 
+## 人物
+
+`ArtSource/pilot.py` 从头生成两位修士，需要 Blender 插件 MPFB（所以运行时不要加 `--factory-startup`）：
+
+- `pilot_body.py`：用 MakeHuman 的标准人体捏出青年和老者，摆好手势，取得骨骼权重。
+- `pilot_clothes.py`：衣服先裁成平整的布片，再由 Blender 的布料模拟垂到身上，褶皱都是算出来的。加 `cache=<目录>` 后，没改过的衣片不会重算；第一次每人约四分钟。
+- `pilot_motion.py`：全部动作片段。两人共用同一套姿势。
+- `pilot_textures.py`：把实拍布纹去掉颜色，画出发丝和回纹镶边。
+
+材质都用 `Pilot.shader`，按材质名在 `ArenaLook.cs` 的 `Garments` 里定。模型带以米为单位的 UV，顶点颜色红色是褶皱深浅，绿色是到破损边缘的距离，衣摆的破口由它算出。
+
+`_Rim` 是带阵营颜色的轮廓光，十几米外更强，让人在暗色山影前也能一眼找到对手。改暗画面时不要去掉它。
+
 ### 素材来源
 
 | 文件 | 来源 | 授权 |
@@ -46,9 +59,14 @@
 | `Surfaces/DarkRock*` | Poly Haven `lichen_rock` | CC0 |
 | `Surfaces/Litter*` | Poly Haven `forest_leaves_02` | CC0 |
 | `Surfaces/Bark*` | Poly Haven `sakura_bark` | CC0 |
+| `Surfaces/Linen*` | Poly Haven `rough_linen` | CC0 |
+| `Surfaces/Wool*` | Poly Haven `poly_wool_herringbone` | CC0 |
+| `Surfaces/Silk*` | Poly Haven `crepe_satin` | CC0 |
+| `Surfaces/Leather*` | Poly Haven `fabric_leather_01` | CC0 |
+| 两位修士的身体（在 `Cultivator.fbx` `ElderCultivator.fbx` 里） | MakeHuman 标准人体，经 MPFB 插件导出 | CC0 |
 | `Surfaces/Sky.hdr` | Poly Haven `scythian_tombs_puresky` | CC0 |
 
-其余贴图和全部模型都是自己用脚本做的。
+其余贴图和模型都是自己用脚本做的。
 
 ## 动作
 
@@ -56,7 +74,7 @@
 
 - 飞行是五个姿势按速度混合，起飞时身体往前倾，急停时往后仰，再摆回来一次。
 - 出剑、施法、甩符和受击只盖住腰以上，所以飞行中出剑不会突然站直。连续出剑轮流用 `Cast`（刺）`Sweep`（横扫）`Chop`（下劈）。
-- 衣摆、袖子和头发的骨骼各有惯性，由 `Tail` 计算。新人物要沿用 `skirt_*` `sleeve_*` `hair_*` 这些骨骼名。
+- 衣摆、袖子和头发的骨骼各有惯性，由 `Tail` 计算。新人物要沿用这些骨骼名：`skirt_0a` 到 `skirt_7c`、`sleeve_l` `sleeve_l2`、`hair_1` 到 `hair_3`、`cape_l_1` 到 `cape_r_3`。
 - 被击中时画面里的人停顿最多 0.07 秒再跟上。规则和时间不停，也不改 `Time.timeScale`。
 - `BattleCamera.Shake` 按距离减弱，只晃画面。
 

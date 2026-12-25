@@ -133,6 +133,8 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 模型由 `ArtSource/` 里的 Blender 脚本生成，修改脚本后重新导出，不直接改 FBX：
 
 ```sh
-Blender --background --factory-startup --python ArtSource/cultivator.py -- Assets/Art/Models/Cultivator.fbx
-Blender --background --factory-startup --python ArtSource/weapons_and_stage.py -- Assets/Art/Models
+Blender --background --python ArtSource/pilot.py -- Assets/Art/Models/Cultivator.fbx
+Blender --background --python ArtSource/pilot.py -- Assets/Art/Models/ElderCultivator.fbx elder
+Blender --background --factory-startup --python ArtSource/stage.py -- Assets/Art/Models
+Blender --background --factory-startup --python ArtSource/weapons.py -- Assets/Art/Models
 ```

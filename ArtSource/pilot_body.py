@@ -1,0 +1,123 @@
+"""The bodies of the two pilots, from the MakeHuman base mesh (CC0) through the Blender add-on MPFB.
+
+make_body() returns the skin with its arms straightened and its fingers posed, the places of the joints, and the
+bone weights, all in our own bone names. Blender space: Z up, the character faces -Y, metres.
+"""
+import importlib
+import math
+
+import bpy
+import numpy as np
+from mathutils import Matrix, Quaternion, Vector
+
+MPFB = "bl_ext.user_default.mpfb"
+
+# Which of our bones takes over the weights of which MakeHuman bone.
+BONES = {"pelvis": "hips", "spine_01": "spine", "spine_02": "spine", "spine_03": "chest", "neck_01": "neck", "head": "head"}
+for s in "lr":
+    BONES.update({"clavicle_" + s: "clav_" + s, "upperarm_" + s: "upperarm_" + s, "lowerarm_" + s: "forearm_" + s, "hand_" + s: "hand_" + s,
+                  "thigh_" + s: "thigh_" + s, "calf_" + s: "shin_" + s, "foot_" + s: "foot_" + s, "ball_" + s: "foot_" + s})
+    for f in ("index", "middle", "ring", "pinky", "thumb"):
+        for k in (1, 2, 3):
+            BONES["%s_0%d_%s" % (f, k, s)] = "hand_" + s
+
+YOUNG = dict(gender=1.0, age=0.56, muscle=0.66, weight=0.36, height=0.63, proportions=0.85)
+OLD = dict(gender=1.0, age=0.90, muscle=0.58, weight=0.40, height=0.66, proportions=0.70)
+# Extra shape targets, by file name, with their strength.
+YOUNG_FACE = {"chin-jaw-drop-decr": 0.15, "head-angle-in": 0.0, "nose-scale-horiz-decr": 0.25, "eyes-slant-in": 0.0}
+
+
+def make_body(elder):
+    human = importlib.import_module(MPFB + ".services.humanservice").HumanService
+    targets = importlib.import_module(MPFB + ".services.targetservice").TargetService
+    detail = targets.get_default_macro_info_dict()
+    detail.update(OLD if elder else YOUNG)
+    detail["race"] = {"asian": 1.0, "caucasian": 0.0, "african": 0.0} if not elder else {"asian": 0.8, "caucasian": 0.2, "african": 0.0}
+    body = human.create_human(mask_helpers=False, detailed_helpers=True, extra_vertex_groups=True, feet_on_ground=True, scale=0.1, macro_detail_dict=detail)
+    rig = human.add_builtin_rig(body, "game_engine")
+    pose(rig)
+    bpy.context.view_layer.update()
+
+    # Freeze shape and pose into plain vertices.
+    shaped = body.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    mesh = shaped.to_mesh()
+    points = np.empty(len(mesh.vertices) * 3, np.float32)
+    mesh.vertices.foreach_get("co", points)
+    points = points.reshape(-1, 3)
+    world = np.array(body.matrix_world)
+    points = points @ world[:3, :3].T + world[:3, 3]
+    shaped.to_mesh_clear()
+    joints = {b.name: ((rig.matrix_world @ b.head).copy(), (rig.matrix_world @ b.tail).copy()) for b in rig.pose.bones}
+
+    names = {g.index: g.name for g in body.vertex_groups}
+    weights, marks = [], []
+    for v in body.data.vertices:
+        w, m = {}, set()
+        for g in v.groups:
+            name = names[g.group]
+            if name in BONES:
+                w[BONES[name]] = w.get(BONES[name], 0) + g.weight
+            elif g.weight > 0.5:
+                m.add(name)
+        total = sum(w.values()) or 1
+        weights.append({k: x / total for k, x in w.items() if x / total > 0.004})
+        marks.append(m)
+    faces = [tuple(p.vertices) for p in body.data.polygons]
+    uv = body.data.uv_layers.active.data
+    uvs = [[tuple(uv[i].uv) for i in p.loop_indices] for p in body.data.polygons]
+    bpy.data.objects.remove(body)
+    bpy.data.objects.remove(rig)
+    return dict(points=[Vector(p) for p in points.tolist()], faces=faces, uvs=uvs, weights=weights, marks=marks, joints=joints)
+
+
+def pose(rig):
+    """Arms straight and lower, the right hand in the sword-finger seal (剑指), the left one at ease."""
+    bones = rig.pose.bones
+
+    def aim(name, direction):
+        bone = bones[name]
+        bpy.context.view_layer.update()
+        now = (bone.tail - bone.head).normalized()
+        turn = now.rotation_difference(Vector(direction).normalized())
+        bone.matrix = Matrix.Translation(bone.head) @ turn.to_matrix().to_4x4() @ Matrix.Translation(-bone.head) @ bone.matrix
+
+    for side, sign in (("l", 1), ("r", -1)):
+        along = Vector((sign * math.cos(0.75), 0, -math.sin(0.75)))
+        aim("upperarm_" + side, along)
+        aim("lowerarm_" + side, along)
+        # Bring the middle finger in line with the arm, so the hand goes straight on from it.
+        bpy.context.view_layer.update()
+        hand = bones["hand_" + side]
+        knuckle = bones["middle_01_" + side]
+        turn = (knuckle.head - hand.head).normalized().rotation_difference(along)
+        hand.matrix = Matrix.Translation(hand.head) @ turn.to_matrix().to_4x4() @ Matrix.Translation(-hand.head) @ hand.matrix
+        bpy.context.view_layer.update()
+        # Then roll it until the knuckles lie across the arm from front to back.
+        across = (bones["index_01_" + side].head - bones["pinky_01_" + side].head)
+        across = (across - along * across.dot(along)).normalized()
+        roll = across.rotation_difference(Vector((0, -1, 0)))
+        hand.matrix = Matrix.Translation(hand.head) @ roll.to_matrix().to_4x4() @ Matrix.Translation(-hand.head) @ hand.matrix
+        palm = Vector((-sign * math.sin(0.75), 0, -math.cos(0.75)))      # the way the palm faces
+
+        def curl(finger, degrees, spread=0.0):
+            for k, d in enumerate(degrees, 1):
+                bpy.context.view_layer.update()
+                bone = bones["%s_0%d_%s" % (finger, k, side)]
+                angle = math.radians(d)
+                base = along * math.cos(angle) + palm * math.sin(angle) + Vector((0, -1, 0)) * spread
+                aim(bone.name, base)
+
+        if side == "r":
+            curl("index", (4, 6, 8), 0.02)
+            curl("middle", (3, 5, 7), 0.0)
+            curl("ring", (62, 150, 205))
+            curl("pinky", (60, 148, 205))
+            thumb = ((0.55, 0.62, -0.55), (0.62, 0.70, -0.10), (0.55, 0.62, 0.42))
+        else:
+            curl("index", (10, 24, 38), 0.05)
+            curl("middle", (16, 34, 50), 0.01)
+            curl("ring", (22, 42, 60), -0.02)
+            curl("pinky", (26, 46, 64), -0.08)
+            thumb = ((0.72, 0.36, -0.60), (0.85, 0.36, -0.36), (0.90, 0.38, -0.15))
+        for k, (a, p, y) in enumerate(thumb, 1):
+            aim("thumb_0%d_%s" % (k, side), along * a + palm * p + Vector((0, 1, 0)) * y)

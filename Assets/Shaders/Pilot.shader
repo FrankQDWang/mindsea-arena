@@ -1,0 +1,223 @@
+// Cloth, leather, metal, skin and hair of the pilots. The models carry a UV in metres.
+// Vertex colour: r = open to the light, g = distance from a worn edge (0 at the edge, 1 far from it).
+// _Rim is a light from behind in the colour of the pilot's side. It is what makes a pilot stand out from dark hills.
+Shader "MindSea/Pilot"
+{
+    Properties
+    {
+        [MainColor] _BaseColor ("Colour", Color) = (1, 1, 1, 1)
+        [HDR] _Rim ("Rim light", Color) = (0, 0, 0, 0)
+        [NoScaleOffset] _Mask2D ("Thread, roughness, hollows", 2D) = "grey" {}
+        [NoScaleOffset] [Normal] _Normal2D ("Normal", 2D) = "bump" {}
+        [NoScaleOffset] _Strand2D ("Strands of hair", 2D) = "white" {}
+        [NoScaleOffset] _Fret2D ("Woven pattern", 2D) = "black" {}
+        _FretColor ("Pattern colour", Color) = (0, 0, 0, 0)
+        _Size ("Metres per tile", Float) = 0.4
+        _Relief ("Relief", Float) = 1
+        _Thread ("Strength of the thread's shade", Range(0, 2)) = 1
+        _Smooth ("Smoothness", Range(0, 1)) = 0.3
+        _Metal ("Metal", Range(0, 1)) = 0
+        _Fuzz ("Fuzz", Range(0, 2)) = 0
+        _Through ("Light through it", Range(0, 2)) = 0
+        _Torn ("Torn edges, metres", Range(0, 0.2)) = 0
+        _Dust ("Dust and fading", Range(0, 1)) = 0
+        _Hair ("Is hair", Range(0, 1)) = 0
+        _Flesh ("Is skin", Range(0, 1)) = 0
+    }
+    SubShader
+    {
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "TransparentCutout" "Queue" = "AlphaTest" }
+        Cull Off
+
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+
+        TEXTURE2D(_Mask2D); TEXTURE2D(_Normal2D); TEXTURE2D(_Strand2D); TEXTURE2D(_Fret2D);
+        SAMPLER(sampler_Mask2D); SAMPLER(sampler_Strand2D); SAMPLER(sampler_Fret2D);
+
+        CBUFFER_START(UnityPerMaterial)
+            half4 _BaseColor, _Rim, _FretColor;
+            float _Size;
+            half _Relief, _Thread, _Smooth, _Metal, _Fuzz, _Through, _Torn, _Dust, _Hair, _Flesh;
+        CBUFFER_END
+
+        struct Attributes { float4 position : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; half4 color : COLOR; };
+        struct Varyings { float4 clip : SV_POSITION; float3 world : TEXCOORD0; float3 normal : TEXCOORD1; float2 uv : TEXCOORD2; half2 worn : TEXCOORD3; };
+
+        Varyings Vertex(Attributes i)
+        {
+            Varyings o;
+            o.world = TransformObjectToWorld(i.position.xyz);
+            o.clip = TransformWorldToHClip(o.world);
+            o.normal = TransformObjectToWorldNormal(i.normal);
+            o.uv = i.uv;
+            o.worn = i.color.rg;
+            return o;
+        }
+
+        float Hash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+
+        float Noise(float2 p)
+        {
+            float2 i = floor(p), f = frac(p);
+            f = f * f * (3 - 2 * f);
+            return lerp(lerp(Hash(i), Hash(i + float2(1, 0)), f.x), lerp(Hash(i + float2(0, 1)), Hash(i + float2(1, 1)), f.x), f.y);
+        }
+
+        float Clouds(float2 p) { return Noise(p) * 0.55 + Noise(p * 2.3 + 7) * 0.30 + Noise(p * 5.1 + 3) * 0.15; }
+
+        // What is left of the material here: strands of hair, or cloth with a ragged hem.
+        half Kept(float2 uv, half edge)
+        {
+            half strand = SAMPLE_TEXTURE2D(_Strand2D, sampler_Strand2D, uv).a;
+            float rag = edge * 0.3 - _Torn * smoothstep(0.35, 0.80, Clouds(uv * 11)) - 0.25 * _Torn * Noise(uv * float2(160, 20));
+            half cloth = _Torn > 0 ? saturate(rag * 180 + 0.5) : 1;
+            return lerp(cloth, strand, _Hair);
+        }
+        ENDHLSL
+
+        Pass
+        {
+            Name "ForwardLit"
+            Tags { "LightMode" = "UniversalForward" }
+            AlphaToMask On
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vertex
+            #pragma fragment Fragment
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+
+            half4 Fragment(Varyings i, bool front : SV_IsFrontFace) : SV_Target
+            {
+                half kept = Kept(i.uv, i.worn.g);
+                clip(kept - 0.3);
+                float3 flat = normalize(i.normal) * (front ? 1 : -1), view = GetWorldSpaceNormalizeViewDir(i.world);
+                half open = i.worn.r * (front ? 1 : 0.6);
+
+                // The directions of the pattern on the surface, from how it changes across the screen.
+                float3 dpx = ddx(i.world), dpy = ddy(i.world);
+                float2 dux = ddx(i.uv), duy = ddy(i.uv);
+                float3 px = cross(dpy, flat), py = cross(flat, dpx);
+                float3 along = px * dux.x + py * duy.x, up = px * dux.y + py * duy.y;
+                float scale = rsqrt(max(max(dot(along, along), dot(up, up)), 1e-20));
+                along *= scale; up *= scale;
+
+                half3 mask = SAMPLE_TEXTURE2D(_Mask2D, sampler_Mask2D, i.uv / _Size).rgb;
+                half3 bump = UnpackNormalScale(SAMPLE_TEXTURE2D(_Normal2D, sampler_Mask2D, i.uv / _Size), _Relief);
+                float3 normal = normalize(flat * bump.z + (along * bump.x + up * bump.y) * (1 - _Hair));
+
+                half3 albedo = _BaseColor.rgb * lerp(1, mask.r * 2, _Thread);
+                half smooth = _Smooth * lerp(1, 1.5 * (1 - mask.g) + 0.35, saturate(_Thread));
+                half metal = _Metal;
+
+                if (_FretColor.a > 0)
+                {
+                    half fret = SAMPLE_TEXTURE2D(_Fret2D, sampler_Fret2D, float2(i.uv.x / 0.055, i.uv.y)).r * _FretColor.a;
+                    fret *= 0.55 + 0.45 * Noise(i.uv * float2(60, 3));             // threads have come out here and there
+                    albedo = lerp(albedo, _FretColor.rgb * (0.6 + 0.8 * mask.r), fret);
+                    smooth = lerp(smooth, 0.55, fret);
+                    metal = lerp(metal, 0.5, fret);
+                }
+
+                // Sun-bleached and dusty, most of all towards the hem.
+                half patches = Clouds(i.uv * 4.5);
+                half hem = saturate(1 - i.worn.g) * step(0.001, _Torn);
+                half3 dust = half3(0.115, 0.098, 0.078);
+                albedo *= 1 + _Dust * (patches - 0.5) * 0.9;
+                albedo = lerp(albedo, dust, _Dust * saturate(hem * hem * (0.35 + patches) + 0.25 * (patches - 0.55)));
+
+                if (_Hair > 0.5)
+                {
+                    half strand = SAMPLE_TEXTURE2D(_Strand2D, sampler_Strand2D, i.uv).r;
+                    albedo = _BaseColor.rgb * (0.35 + 1.1 * strand);
+                    float side = (strand - 0.5) * 0.9;
+                    normal = normalize(normal + normalize(along + 1e-6) * side);
+                    smooth = _Smooth * (0.5 + 0.7 * strand);
+                }
+
+                InputData input = (InputData)0;
+                input.positionWS = i.world;
+                input.positionCS = i.clip;
+                input.normalWS = normal;
+                input.viewDirectionWS = view;
+                input.shadowCoord = TransformWorldToShadowCoord(i.world);
+                input.bakedGI = SampleSH(normal);
+                input.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.clip);
+                input.shadowMask = 1;
+
+                SurfaceData surface = (SurfaceData)0;
+                surface.albedo = albedo * lerp(0.55, 1, open);
+                surface.smoothness = smooth * lerp(0.4, 1, open);
+                surface.metallic = metal;
+                surface.occlusion = open * open * lerp(1, mask.b, 0.7);
+                surface.alpha = 1;
+                half3 color = UniversalFragmentPBR(input, surface).rgb;
+
+                Light sun = GetMainLight(input.shadowCoord);
+                half lit = sun.shadowAttenuation, facing = dot(flat, sun.direction), across = 1 - saturate(dot(normal, view));
+                // Cloth and hair glow where the sun stands behind them, skin turns red where its shadow begins.
+                half behind = saturate(dot(-view, sun.direction));
+                color += albedo * sun.color * lit * _Through * (saturate(-facing) * 0.35 + behind * behind * behind * 0.5) * open;
+                color += half3(0.16, 0.035, 0.018) * albedo * sun.color * lit * _Flesh * saturate(1 - abs(facing) * 3.2);
+                // The fuzz of worn cloth catches light at a flat angle.
+                color += (albedo * 0.7 + 0.03) * _Fuzz * pow(across, 3) * (input.bakedGI * 1.6 + sun.color * lit * 0.22 * saturate(facing + 0.4)) * open;
+                // The side's light comes from behind and above, and holds its strength where the fight is far away.
+                half far = saturate((distance(i.world, _WorldSpaceCameraPos) - 5) / 12);
+                half edge = pow(across, lerp(3.4, 1.7, far)) * (0.55 + 0.45 * normal.y);
+                color += _Rim.rgb * edge * lerp(0.55, 1.25, far) * lerp(0.35, 1, open) * (1 - 0.6 * _Hair);
+                return half4(color, kept);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+            ColorMask 0
+            HLSLPROGRAM
+            #pragma vertex Cast
+            #pragma fragment Hole
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            float3 _LightDirection;
+
+            Varyings Cast(Attributes i)
+            {
+                Varyings o = Vertex(i);
+                o.clip = ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(o.world, o.normal, _LightDirection)));
+                return o;
+            }
+
+            half4 Hole(Varyings i) : SV_Target { clip(Kept(i.uv, i.worn.g) - 0.4); return 0; }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+            ColorMask R
+            HLSLPROGRAM
+            #pragma vertex Vertex
+            #pragma fragment Depth
+            half Depth(Varyings i) : SV_Target { clip(Kept(i.uv, i.worn.g) - 0.3); return i.clip.z; }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode" = "DepthNormals" }
+            HLSLPROGRAM
+            #pragma vertex Vertex
+            #pragma fragment Normals
+            half4 Normals(Varyings i, bool front : SV_IsFrontFace) : SV_Target { clip(Kept(i.uv, i.worn.g) - 0.3); return half4(normalize(i.normal) * (front ? 1 : -1), 0); }
+            ENDHLSL
+        }
+    }
+}

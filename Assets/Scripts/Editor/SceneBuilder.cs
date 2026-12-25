@@ -33,14 +33,13 @@ namespace Mindsea.Game.Editor
             ArenaLook.Dress(Model("Stage", null));
             ArenaLook.Dress(Model("Peaks", null));
 
-            AnimatorController motions = Motions();
             var battle = new GameObject("Battle").AddComponent<Battle>();
-            for (int side = 0; side < 2; side++) battle.pilots[side] = Pilot(side, motions);
+            for (int side = 0; side < 2; side++) battle.pilots[side] = Pilot(side);
             battle.lightSword = Weapon("LightSword", 1);
             battle.heavySword = Weapon("HeavySword", 1.8f);
             battle.sparks = Effect("Sparks");
             battle.wound = Effect("Wound");
-            battle.robes = new[] { new Color(0.018f, 0.042f, 0.058f).gamma, new Color(0.105f, 0.014f, 0.011f).gamma };
+            battle.robes = new[] { new Color(0.040f, 0.105f, 0.145f).gamma, new Color(0.230f, 0.030f, 0.020f).gamma };
             battle.spellBody = Effect("SpellBody");
             battle.spellCast = Effect("SpellCast");
             battle.spellBurst = Effect("SpellBurst");
@@ -120,46 +119,48 @@ namespace Mindsea.Game.Editor
         }
 
         // Flight is one blend of poses for the whole body. Whatever the arms do lies over it, from the waist up.
-        static AnimatorController Motions()
+        static AnimatorController Motions(string who)
         {
-            var controller = AnimatorController.CreateAnimatorControllerAtPath(Generated + "/Cultivator.controller");
+            var controller = AnimatorController.CreateAnimatorControllerAtPath(Generated + "/" + who + ".controller");
             controller.AddParameter("Sideways", AnimatorControllerParameterType.Float);
             controller.AddParameter("Ahead", AnimatorControllerParameterType.Float);
-            var clips = AssetDatabase.LoadAllAssetsAtPath("Assets/Art/Models/Cultivator.fbx").OfType<AnimationClip>().Where(c => !c.name.StartsWith("__")).ToDictionary(c => c.name);
+            var clips = AssetDatabase.LoadAllAssetsAtPath("Assets/Art/Models/" + who + ".fbx").OfType<AnimationClip>().Where(c => !c.name.StartsWith("__")).ToDictionary(c => c.name);
             controller.layers[0].stateMachine.defaultState = controller.CreateBlendTreeInController("Move", out BlendTree move, 0);
             move.blendType = BlendTreeType.FreeformDirectional2D;
             move.blendParameter = "Sideways";
             move.blendParameterY = "Ahead";
             foreach (var (name, way) in new[] { ("Idle", Vector2.zero), ("Fly", Vector2.up), ("FlyBack", Vector2.down), ("FlyLeft", Vector2.left), ("FlyRight", Vector2.right) }) move.AddChild(clips[name], way);
             controller.layers[0].stateMachine.AddState("Defeat").motion = clips["Defeat"];
-            controller.AddLayer(new AnimatorControllerLayer { name = "Torso", defaultWeight = 0, avatarMask = Torso(controller), stateMachine = new AnimatorStateMachine { name = "Torso", hideFlags = HideFlags.HideInHierarchy } });
+            controller.AddLayer(new AnimatorControllerLayer { name = "Torso", defaultWeight = 0, avatarMask = Torso(controller, who), stateMachine = new AnimatorStateMachine { name = "Torso", hideFlags = HideFlags.HideInHierarchy } });
             AnimatorStateMachine torso = controller.layers[1].stateMachine;
             AssetDatabase.AddObjectToAsset(torso, controller);
             foreach (string name in new[] { "Cast", "Sweep", "Chop", "Spell", "Talisman", "Hit", "Raise", "Draw" }) torso.AddState(name).motion = clips[name];
             return controller;
         }
 
-        static AvatarMask Torso(AnimatorController controller)
+        static AvatarMask Torso(AnimatorController controller, string who)
         {
-            Transform model = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Models/Cultivator.fbx").transform;
+            Transform model = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Models/" + who + ".fbx").transform;
             Transform[] bones = model.GetComponentsInChildren<Transform>();
             var mask = new AvatarMask { name = "Torso", transformCount = bones.Length };
             for (int i = 0; i < bones.Length; i++)
             {
                 mask.SetTransformPath(i, AnimationUtility.CalculateTransformPath(bones[i], model));
-                mask.SetTransformActive(i, bones[i].GetComponentsInParent<Transform>(true).Any(t => t.name == "spine") && !bones[i].name.StartsWith("hair"));
+                mask.SetTransformActive(i, bones[i].GetComponentsInParent<Transform>(true).Any(t => t.name == "spine") && !bones[i].name.StartsWith("hair") && !bones[i].name.StartsWith("cape"));
             }
             AssetDatabase.AddObjectToAsset(mask, controller);
             return mask;
         }
 
-        static PilotView Pilot(int side, AnimatorController motions)
+        static PilotView Pilot(int side)
         {
             var root = new GameObject(side == 0 ? "Pilot A" : "Pilot B").AddComponent<PilotView>();
-            GameObject model = Model(side == 0 ? "Cultivator" : "ElderCultivator", root.transform);
+            string who = side == 0 ? "Cultivator" : "ElderCultivator";
+            GameObject model = Model(who, root.transform);
             ArenaLook.Clothe(model);
             root.animator = model.GetComponent<Animator>();
-            root.animator.runtimeAnimatorController = motions;
+            root.animator.runtimeAnimatorController = Motions(who);
+            root.rim = side == 0 ? new Color(0.10f, 0.52f, 0.75f) : new Color(0.95f, 0.25f, 0.07f);
             root.animator.applyRootMotion = false;
             root.body = model.GetComponentInChildren<SkinnedMeshRenderer>();
             return root;

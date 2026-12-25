@@ -130,9 +130,9 @@ namespace Mindsea.Game.Editor
         // By the names the models give their materials.
         static readonly Dictionary<string, Skin> Skins = new Dictionary<string, Skin>
         {
-            ["Stone"] = new Skin { tint = new Color(0.60f, 0.61f, 0.62f), grey = 0.85f, vary = 0.40f, relief = 1.1f, grown = 0.36f, wet = 0.8f },
-            ["StoneWarm"] = new Skin { tint = new Color(0.68f, 0.64f, 0.58f), grey = 0.70f, vary = 0.36f, relief = 1.1f, grown = 0.36f, wet = 0.8f },
-            ["StoneDark"] = new Skin { tint = new Color(0.34f, 0.35f, 0.37f), grey = 0.85f, vary = 0.36f, relief = 1.2f, grown = 0.42f, wet = 0.8f },
+            ["Stone"] = new Skin { tint = new Color(0.60f, 0.61f, 0.62f), grey = 0.85f, vary = 0.40f, relief = 1.1f, grown = 0.36f, wet = 0.5f, shine = 0.75f },
+            ["StoneWarm"] = new Skin { tint = new Color(0.68f, 0.64f, 0.58f), grey = 0.70f, vary = 0.36f, relief = 1.1f, grown = 0.36f, wet = 0.5f, shine = 0.75f },
+            ["StoneDark"] = new Skin { tint = new Color(0.34f, 0.35f, 0.37f), grey = 0.85f, vary = 0.36f, relief = 1.2f, grown = 0.42f, wet = 0.5f, shine = 0.75f },
             ["Rock"] = new Skin { from = "Cliff", tint = new Color(0.60f, 0.62f, 0.65f), grey = 0.85f, size = 8, relief = 1.5f, grown = 0.50f, mossSize = 5 },
             ["Earth"] = new Skin { from = "Litter", tint = new Color(0.55f, 0.52f, 0.46f), grey = 0.45f, size = 2.6f, relief = 1.3f },
             ["Bark"] = new Skin { from = "Bark", tint = new Color(0.40f, 0.37f, 0.35f), grey = 0.5f, size = 0.9f, relief = 1.6f, grown = 0.3f },
@@ -147,27 +147,62 @@ namespace Mindsea.Game.Editor
                 part.sharedMaterials = part.sharedMaterials.Select(m => !m ? m : m.name == "Needles" || m.name == "Grass" ? Leaves(m.name) : Skins.TryGetValue(m.name, out Skin skin) ? Material(m.name, skin) : m).ToArray();
         }
 
-        // Cloth, skin and metal of the pilots, by the names their models give them: colour, smoothness, metal.
-        static readonly Dictionary<string, (Color color, float smooth, float metal)> Garments = new Dictionary<string, (Color, float, float)>
+        /// <summary>One material of a pilot. weave is the photographed thread, size how many metres of it one picture shows.</summary>
+        struct Garment
         {
-            ["Robe"] = (Color.grey, 0.28f, 0), ["RobeInner"] = (new Color(0.30f, 0.28f, 0.25f), 0.22f, 0), ["Trim"] = (new Color(0.20f, 0.18f, 0.15f), 0.3f, 0),
-            ["Sash"] = (new Color(0.15f, 0.028f, 0.024f), 0.35f, 0), ["Skin"] = (new Color(0.50f, 0.35f, 0.27f), 0.42f, 0), ["Gold"] = (new Color(0.55f, 0.38f, 0.17f), 0.62f, 0.85f),
-            ["EyeWhite"] = (new Color(0.50f, 0.48f, 0.45f), 0.7f, 0), ["Lip"] = (new Color(0.36f, 0.16f, 0.14f), 0.45f, 0), ["Yoke"] = (new Color(0.035f, 0.035f, 0.045f), 0.35f, 0),
+            public string weave;
+            public Color color, fret;
+            public float size, relief, thread, smooth, metal, fuzz, through, torn, dust, hair, flesh;
+        }
+
+        static Garment Cloth(string weave, float r, float g, float b, float smooth, float fuzz, float torn, float dust, float through = 0.5f) =>
+            new Garment { weave = weave, color = new Color(r, g, b), size = 0.22f, relief = 2.2f, thread = 1, smooth = smooth, fuzz = fuzz, torn = torn, dust = dust, through = through };
+
+        static Garment Plain(string weave, float r, float g, float b, float smooth, float metal, float relief = 1.4f, float thread = 0.8f) =>
+            new Garment { weave = weave, color = new Color(r, g, b), size = 0.3f, relief = relief, thread = thread, smooth = smooth, metal = metal, dust = 0.25f };
+
+        // By the names the models give them.
+        static readonly Dictionary<string, Garment> Garments = new Dictionary<string, Garment>
+        {
+            ["Robe"] = Cloth("Linen", 0.2f, 0.2f, 0.2f, 0.26f, 0.8f, 0.10f, 0.55f),
+            ["RobeInner"] = Cloth("Linen", 0.27f, 0.25f, 0.21f, 0.20f, 0.6f, 0.06f, 0.60f),
+            ["Cape"] = Cloth("Wool", 0.045f, 0.036f, 0.036f, 0.14f, 1.2f, 0.17f, 0.60f, 0.25f),
+            ["Sash"] = Cloth("Silk", 0.13f, 0.022f, 0.018f, 0.42f, 0.5f, 0.05f, 0.30f),
+            ["Trouser"] = Cloth("Linen", 0.022f, 0.020f, 0.020f, 0.18f, 0.4f, 0, 0.4f, 0),
+            ["ElderSash"] = Cloth("Silk", 0.030f, 0.025f, 0.026f, 0.42f, 0.5f, 0.05f, 0.30f),
+            ["Trim"] = new Garment { weave = "Silk", color = new Color(0.030f, 0.026f, 0.026f), fret = new Color(0.40f, 0.27f, 0.12f), size = 0.2f, relief = 1.5f, thread = 1, smooth = 0.4f, dust = 0.3f },
+            ["Leather"] = Plain("Leather", 0.055f, 0.034f, 0.023f, 0.45f, 0),
+            ["Wood"] = Plain("Leather", 0.034f, 0.017f, 0.012f, 0.55f, 0, 0.7f, 0.5f),
+            ["Gold"] = Plain("Leather", 0.42f, 0.27f, 0.12f, 0.62f, 0.85f, 1.6f, 1.2f),
+            ["Skin"] = new Garment { weave = "Leather", color = new Color(0.44f, 0.285f, 0.205f), size = 0.12f, relief = 0.35f, thread = 0.12f, smooth = 0.42f, through = 0.15f, flesh = 1 },
+            ["Lip"] = new Garment { weave = "Leather", color = new Color(0.36f, 0.185f, 0.145f), size = 0.12f, relief = 0.5f, thread = 0.12f, smooth = 0.5f, flesh = 1 },
+            ["EyeWhite"] = new Garment { weave = "Silk", color = new Color(0.42f, 0.39f, 0.35f), size = 1, smooth = 0.75f },
+            ["Eye"] = new Garment { weave = "Silk", color = new Color(0.014f, 0.008f, 0.005f), size = 1, smooth = 0.92f },
+            ["Hair"] = new Garment { weave = "Silk", color = new Color(0.020f, 0.017f, 0.017f), size = 1, smooth = 0.55f, through = 0.7f, hair = 1 },
+            ["ElderHair"] = new Garment { weave = "Silk", color = new Color(0.36f, 0.35f, 0.33f), size = 1, smooth = 0.42f, through = 0.6f, hair = 1 },
+            ["Fur"] = new Garment { weave = "Silk", color = new Color(0.075f, 0.055f, 0.042f), size = 1, smooth = 0.22f, through = 0.8f, hair = 1 },
         };
 
         public static void Clothe(GameObject model)
         {
             foreach (Renderer part in model.GetComponentsInChildren<Renderer>())
-                part.sharedMaterials = part.sharedMaterials.Select(m => m && Garments.TryGetValue(m.name, out var g) ? Garment(m.name, g.color, g.smooth, g.metal) : m).ToArray();
+                part.sharedMaterials = part.sharedMaterials.Select(m => m && Garments.TryGetValue(m.name, out Garment g) ? Material(m.name, g) : m).ToArray();
         }
 
-        static UnityEngine.Material Garment(string name, Color color, float smooth, float metal)
+        static UnityEngine.Material Material(string name, Garment g)
         {
             if (made.TryGetValue(name, out UnityEngine.Material known) && known) return known;
-            UnityEngine.Material m = made[name] = Made(name, "Universal Render Pipeline/Lit");
-            m.SetColor("_BaseColor", color.gamma);
-            m.SetFloat("_Smoothness", smooth);
-            m.SetFloat("_Metallic", metal);
+            UnityEngine.Material m = made[name] = Made(name, "MindSea/Pilot");
+            m.SetTexture("_Mask2D", Picture(g.weave + "Mask"));
+            m.SetTexture("_Normal2D", Picture(g.weave + "Normal"));
+            m.SetTexture("_Strand2D", Picture("Strands"));
+            m.SetTexture("_Fret2D", Picture("Fret"));
+            m.SetColor("_BaseColor", g.color.gamma);
+            Color fret = g.fret.gamma;
+            fret.a = g.fret.maxColorComponent > 0 ? 1 : 0;
+            m.SetColor("_FretColor", fret);
+            foreach (var (key, value) in new[] { ("_Size", g.size), ("_Relief", g.relief), ("_Thread", g.thread), ("_Smooth", g.smooth), ("_Metal", g.metal), ("_Fuzz", g.fuzz), ("_Through", g.through), ("_Torn", g.torn), ("_Dust", g.dust), ("_Hair", g.hair), ("_Flesh", g.flesh) })
+                m.SetFloat(key, value);
             return m;
         }
 
@@ -210,7 +245,7 @@ namespace Mindsea.Game.Editor
 
         static Texture Picture(string name)
         {
-            string path = Surfaces + name + (name == "Sky" ? ".hdr" : name == "Needles" || name == "Grass" ? ".png" : ".jpg");
+            string path = Surfaces + name + (name == "Sky" ? ".hdr" : name == "Needles" || name == "Grass" || name == "Strands" ? ".png" : ".jpg");
             var texture = AssetDatabase.LoadAssetAtPath<Texture>(path);
             if (!texture) throw new FileNotFoundException(path);
             return texture;

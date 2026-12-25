@@ -45,10 +45,10 @@ Material:
     - _Moss: 0.36
     - _MossSize: 2.2
     - _Relief: 1.1
-    - _Shine: 1
+    - _Shine: 0.75
     - _Size: 2.4
     - _Vary: 0.36
-    - _Wet: 0.8
+    - _Wet: 0.5
     m_Colors:
     - _MossTint: {r: 0.62, g: 0.6, b: 0.5, a: 1}
     - _Tint: {r: 0.68, g: 0.64, b: 0.58, a: 1}

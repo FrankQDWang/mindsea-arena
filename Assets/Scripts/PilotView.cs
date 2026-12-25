@@ -13,7 +13,8 @@ namespace Mindsea.Game
     {
         public Animator animator;
         public Renderer body;
-        static readonly int BaseColor = Shader.PropertyToID("_BaseColor"), Sideways = Animator.StringToHash("Sideways"), Ahead = Animator.StringToHash("Ahead");
+        [ColorUsage(false, true)] public Color rim;     // the light from behind, in the colour of the pilot's side
+        static readonly int Rim = Shader.PropertyToID("_Rim"), BaseColor = Shader.PropertyToID("_BaseColor"), Sideways = Animator.StringToHash("Sideways"), Ahead = Animator.StringToHash("Ahead");
         static readonly string[] Strikes = { "Cast", "Sweep", "Chop" };
 
         const int Torso = 1;                // the animation layer from the waist up, so a pilot strikes without losing the flight below
@@ -64,28 +65,24 @@ namespace Mindsea.Game
             var bones = new Dictionary<string, Transform>();
             foreach (Transform t in model.GetComponentsInChildren<Transform>()) bones[t.name] = t;
             head = bones["head"];
+            // Loose things are chains of bones, named "skirt_0a", "skirt_0b" or "hair_1", "hair_2", from the root to the tip.
+            // The nearer the tip, the slower it is pulled back and the further it may swing.
             var list = new List<Tail>();
-            void Add(string name, string next, float stiff, float damp, float air, float most)
+            void Chain(float stiff, float damp, float air, float most, params string[] names)
             {
-                Transform bone = bones[name];
-                // The last bone of a chain has no child to point at. It goes on in the direction of the one before it.
-                Vector3 axis = next != null ? bone.InverseTransformPoint(bones[next].position) : bone.parent.InverseTransformPoint(bone.position);
-                list.Add(new Tail { bone = bone, axis = axis, stiff = stiff, damp = damp, air = air, most = most });
+                for (int i = 0; i < names.Length; i++)
+                {
+                    if (!bones.TryGetValue(names[i], out Transform bone)) return;
+                    // The last bone has no child to point at. It goes on in the direction of the one before it.
+                    Vector3 axis = i + 1 < names.Length ? bone.InverseTransformPoint(bones[names[i + 1]].position) : bone.parent.InverseTransformPoint(bone.position);
+                    float far = names.Length > 1 ? i / (names.Length - 1f) : 1;
+                    list.Add(new Tail { bone = bone, axis = axis, stiff = Mathf.Lerp(stiff, stiff * 0.42f, far), damp = Mathf.Lerp(damp, damp * 0.7f, far), air = Mathf.Lerp(air, air * 1.9f, far), most = Mathf.Lerp(most * 0.55f, most, far) });
+                }
             }
-            foreach (string side in new[] { "f", "b", "l", "r" })
-            {
-                Add("skirt_" + side, "skirt_" + side + "2", 120, 5, 0.9f, 20);
-                Add("skirt_" + side + "2", null, 62, 3.6f, 1.6f, 42);
-            }
-            Add("hair_1", "hair_2", 100, 4, 1.0f, 40);
-            Add("hair_2", null, 46, 2.8f, 1.8f, 60);
-            foreach (string side in new[] { "l", "r" })
-            {
-                Transform sleeve = bones["sleeve_" + side], forearm = sleeve.parent;
-                // The wide sleeve hangs down from the forearm.
-                Vector3 hang = Quaternion.Inverse(sleeve.rotation) * Vector3.down;
-                list.Add(new Tail { bone = sleeve, axis = sleeve.InverseTransformVector(sleeve.rotation * hang * 0.25f), stiff = 80, damp = 4, air = 1.6f, most = 45 });
-            }
+            for (int i = 0; i < 8; i++) Chain(130, 5.5f, 0.9f, 36, $"skirt_{i}a", $"skirt_{i}b", $"skirt_{i}c");
+            Chain(105, 4, 1.0f, 60, "hair_1", "hair_2", "hair_3");
+            foreach (string part in new[] { "l", "m", "r" }) Chain(75, 4, 1.3f, 55, $"cape_{part}_1", $"cape_{part}_2", $"cape_{part}_3");
+            foreach (string side in new[] { "l", "r" }) Chain(95, 4.5f, 1.3f, 48, "sleeve_" + side, "sleeve_" + side + "2");
             tails = list.ToArray();
         }
 
@@ -105,9 +102,9 @@ namespace Mindsea.Game
             UnityEngine.Material[] materials = body.sharedMaterials;
             for (int i = 0; i < materials.Length; i++)
             {
-                if (materials[i] == null || materials[i].name != "Robe") continue;
                 var block = new MaterialPropertyBlock();
-                block.SetColor(BaseColor, robe);
+                block.SetColor(Rim, rim);
+                if (materials[i] && materials[i].name == "Robe") block.SetColor(BaseColor, robe);
                 body.SetPropertyBlock(block, i);
             }
         }
