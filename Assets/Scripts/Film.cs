@@ -203,7 +203,7 @@ namespace Mindsea.Game
             if (t % 12 > 6 && t % 12 < 6.2f) keys.Set(Key.Digit2, true);
             if (t % 12 < 0.2f) keys.Set(Key.Digit1, true);
             InputSystem.QueueStateEvent(Keyboard.current, keys);
-            InputSystem.QueueStateEvent(Mouse.current, new MouseState().WithButton(MouseButton.Left, t % 6 < 2 || t % 12 >= 8 && t % 12 < 11).WithButton(MouseButton.Right, t % 12 >= 3 && t % 12 < 5 || t % 12 >= 9 && t % 12 < 11));
+            InputSystem.QueueStateEvent(Mouse.current, new MouseState().WithButton(MouseButton.Left, t % 6 < 2 || t % 12 >= 8 && t % 12 < 11).WithButton(MouseButton.Right, t % 12 >= 3 && t % 12 < 5 || t % 12 >= 6.5f && t % 12 < 6.6f || t % 12 >= 9 && t % 12 < 11));
         }
 
         // Reads a sign for a second, then does it for a second. Walking to the middle needs the camera locked on
