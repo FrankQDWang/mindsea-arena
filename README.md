@@ -24,7 +24,7 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 
 ## 配置
 
-开打前可以把不同配置里的兵器、功法、法术和符咒拆开混搭，双方都行，只要不超过神识上限。对手可以是 Agent（三档难度）、只躲不还手的陪练，或者木桩。
+开打前可以把不同配置里的兵器、功法、法术和符咒拆开混搭，双方都行，只要不超过神识上限，两张符也不贴在同一件兵器上。对手可以是 Agent（三档难度）、只躲不还手的陪练，或者木桩。
 
 ![战前配装界面](docs/images/setup.jpg)
 
@@ -72,7 +72,7 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 - 准星下方有两个标记，左边是你按没按，右边是功法正在做什么：听你的在后退，还是有剑飞来、先躲了再说。后者是把同一时刻的功法按与不按各算一遍得来的，不是猜的。
 - 打完会用别的松手时间把同一局重打几十遍，用一两句话说明这次按键改变了什么。结论只对这一局成立。
 - 三局的起点都是试出来的：一次不按会输，一直不松也会输。规则一改就要重新核对，用菜单 MindSea/Check Drill。
-- 双方的功法和对手的判断方式取自 0.3e 研究，放在 `Assets/StreamingAssets/Drill`，不出现在配置列表里。
+- 双方带同一套招式，都从 40 血开始，好让一局不超过十秒。招式和对手的判断方式取自 0.3e 研究，放在 `Assets/StreamingAssets/Drill`，不出现在配置列表里。
 
 ## 让自己的 Agent 上场
 

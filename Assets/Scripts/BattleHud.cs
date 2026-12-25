@@ -30,7 +30,7 @@ namespace Mindsea.Game
         string trouble;     // with the sword, as long as it lasts, or null
         bool personal;      // the person plays side 0
         Text keys;
-        Image keysBack, helpBack;
+        Image keysBack, helpBack, titleBack;
         int focusShown;
 
         void Awake()
@@ -62,6 +62,7 @@ namespace Mindsea.Game
             veinState = Ui.Label(vein.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(180, 34), 22, TextAnchor.MiddleCenter);
             veinPointer = Label(new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(200, 40), 22, TextAnchor.MiddleCenter);
             training = Label(new Vector2(0.5f, 1), new Vector2(0, -122), new Vector2(700, 40), 24, TextAnchor.MiddleCenter);
+            titleBack = Ui.Box(transform, new Vector2(0.5f, 0.5f), new Vector2(0, 90), new Vector2(100, 128), Ui.Plate);
             title = Label(new Vector2(0.5f, 0.5f), new Vector2(0, 90), new Vector2(1400, 130), 92, TextAnchor.MiddleCenter);
             subtitle = Label(new Vector2(0.5f, 0.5f), new Vector2(0, 0), new Vector2(1400, 90), 28, TextAnchor.MiddleCenter);
             helpBack = Ui.Box(transform, new Vector2(0.5f, 0), new Vector2(0, 26), new Vector2(100, 40), Ui.Plate);
@@ -94,6 +95,7 @@ namespace Mindsea.Game
             title.text = subtitle.text = "";
             title.rectTransform.anchoredPosition = new Vector2(0, 90);
             subtitle.rectTransform.anchoredPosition = Vector2.zero;
+            FitTitle();
             for (int side = 0; side < 2; side++) talismans[side] = battle.TalismanCount(side);
             personal = battle.Shown.playing;
             crosshair.SetActive(personal);
@@ -254,6 +256,7 @@ namespace Mindsea.Game
         {
             title.rectTransform.anchoredPosition = new Vector2(0, 176);
             subtitle.rectTransform.anchoredPosition = new Vector2(0, 92);
+            FitTitle();
             drill.Result(battle.Drill);
             Quiet();
         }
@@ -266,6 +269,7 @@ namespace Mindsea.Game
             result.SetActive(true);
             title.rectTransform.anchoredPosition = new Vector2(0, 176);
             subtitle.rectTransform.anchoredPosition = new Vector2(0, 92);
+            FitTitle();
             for (int side = 0; side < 2; side++) accounts[side].text = Account(report.Sides[side]);
             again.text = replay ? "再看一遍" : "再来一场";
             resultHelp.text = replay ? "" : "这一场已存档，可以重放，也可以让 Agent 拿去分析";
@@ -301,10 +305,20 @@ namespace Mindsea.Game
             return line;
         }
 
+        // One plate behind the big word and the line under it.
+        void FitTitle()
+        {
+            titleBack.enabled = title.text != "" || subtitle.text != "";
+            float top = title.rectTransform.anchoredPosition.y + 62, below = subtitle.text == "" ? top - 124 : subtitle.rectTransform.anchoredPosition.y - 26;
+            titleBack.rectTransform.sizeDelta = new Vector2(Mathf.Max(title.preferredWidth, subtitle.preferredWidth) + 72, top - below);
+            titleBack.rectTransform.anchoredPosition = new Vector2(0, (top + below) / 2);
+        }
+
         public void Message(string heading, string detail)
         {
             title.text = heading;
             subtitle.text = detail;
+            FitTitle();
         }
 
         Text Label(Vector2 anchor, Vector2 position, Vector2 size, int fontSize, TextAnchor align)

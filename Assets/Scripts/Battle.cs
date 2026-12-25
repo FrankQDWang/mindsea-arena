@@ -36,7 +36,7 @@ namespace Mindsea.Game
         public Arena World { get; private set; }
 
         public int TalismanCount(int side) => loadouts[side].Talismans.Length;
-        public string NameOf(int side) => side == 1 && Shown.opponent == Opponent.Partner ? "陪练" : loadouts[side].Name;
+        public string NameOf(int side) => side == 1 && Shown.opponent == Opponent.Partner ? "陪练" : side == 1 && Drill != null ? "对手，同一套招式" : loadouts[side].Name;
         bool Playing => player != null;
         /// <summary>A fight that can still be influenced is on stage, though the person may have paused it.</summary>
         public bool Fighting => World != null && !setup.Open && replay == null && !over;
@@ -111,7 +111,7 @@ namespace Mindsea.Game
             replay = null;
             float speed = Drill?.Speed ?? Mindsea.Game.Drill.Slow;
             bool first = Drill == null;
-            Drill = new Drill(round, KitOf(Mindsea.Game.Drill.Own).ToLoadout(), KitOf(Mindsea.Game.Drill.Foe).ToLoadout()) { Speed = speed };
+            Drill = new Drill(round, KitOf(Mindsea.Game.Drill.Kit).ToLoadout()) { Speed = speed };
             Enter(first);
         }
 
@@ -183,7 +183,7 @@ namespace Mindsea.Game
             else if (Drill != null)
             {
                 Drill = Drill.Again();
-                Shown = new Match { builds = new[] { KitOf(Mindsea.Game.Drill.Own), KitOf(Mindsea.Game.Drill.Foe) } };
+                Shown = new Match { builds = new[] { KitOf(Mindsea.Game.Drill.Kit), KitOf(Mindsea.Game.Drill.Kit) } };
                 for (int side = 0; side < 2; side++) loadouts[side] = Shown.builds[side].ToLoadout();
             }
             else
@@ -196,6 +196,8 @@ namespace Mindsea.Game
             World = new Arena(Feel.Apply(Shown.feel), loadouts[0], loadouts[1]);
             float distance = Drill?.Distance ?? startDistance;
             Spawn.Place(World, setup.Open ? PreviewDistance : distance);
+            float life = Drill != null ? Mindsea.Game.Drill.Life : replay != null ? replayed.StartLife : 0;
+            if (life > 0) World.HP[0] = World.HP[1] = life;
             player = Shown.playing ? new PlayerControl(view, Drill == null) : null;
             control[0] = Shown.playing ? (IPilotControl)player : new AgentControl(AgentControl.Levels.Length - 1);
             control[1] = Shown.Training ? (IPilotControl)new IdleControl() : new AgentControl(Shown.level);

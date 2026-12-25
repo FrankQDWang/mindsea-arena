@@ -45,6 +45,7 @@ namespace Mindsea.Game
         public bool Finished;           // false when time ran out
         public string End;              // "knockout", "vein" or "time"
         public float Seconds, Distance, AverageDistance;
+        public float StartLife;         // of both sides; 0 in older records, which all began with full life
         public SideReport[] Sides = { new SideReport(), new SideReport() };
         public Match Choices;
         public Smoothness Picture = new Smoothness();
@@ -84,6 +85,7 @@ namespace Mindsea.Game
             near = Enumerable.Repeat(float.NaN, weaponEnd).ToArray();
             Report.LawsVersion = world.Laws.Version;
             Report.Distance = distance;
+            Report.StartLife = world.HP[0];
             Report.LawOverrides = match.feel == 1 ? new LawValue[0] : new[]
             {
                 new LawValue { Name = nameof(Laws.PilotAcceleration), Value = world.Laws.PilotAcceleration },

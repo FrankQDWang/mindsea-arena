@@ -189,9 +189,16 @@ namespace Mindsea.Game
 
         void PickKit(Build build)
         {
-            Pick("选一整套", Library.Kits.Where(k => k.Complete).Select(k => new Option
+            // One that is not allowed can still be taken, because it may take only one click to put it right.
+            string Refused(Kit kit)
             {
-                Title = k.Name, Note = k.Note, Cost = k.Parts.Sum(p => p.Cost), Chosen = k.Name == build.Name, Take = () => build.Use(k),
+                var whole = new Build();
+                whole.Use(kit);
+                return whole.Problem(Laws.Draft02);
+            }
+            Pick("选一整套", Library.Kits.Where(k => k.Complete).Select(k => (k, Problem: Refused(k))).Select(p => new Option
+            {
+                Title = p.k.Name, Note = p.Problem ?? p.k.Note, Wrong = p.Problem != null, Cost = p.k.Parts.Sum(part => part.Cost), Chosen = p.k.Name == build.Name, Take = () => build.Use(p.k),
             }));
         }
 
@@ -222,7 +229,7 @@ namespace Mindsea.Game
         {
             public string Title, Note;
             public int Cost;
-            public bool Chosen, Broken;
+            public bool Chosen, Broken, Wrong;     // Wrong: can be taken, but the note is a warning
             public Action Take;
         }
 
@@ -266,7 +273,7 @@ namespace Mindsea.Game
                 title.rectTransform.offsetMax -= new Vector2(0, 8);
                 Text note = Label(row.transform, 8, -43, 790, 28, 17);
                 note.text = option.Note;
-                note.color = option.Broken ? Ui.Warning : Ui.Faint;
+                note.color = option.Broken || option.Wrong ? Ui.Warning : Ui.Faint;
                 if (option.Cost > 0) Ui.Label(row.transform, Vector2.one, new Vector2(-14, -8), new Vector2(200, 34), 19, TextAnchor.MiddleRight).text = "神识 " + option.Cost;
             }
         }

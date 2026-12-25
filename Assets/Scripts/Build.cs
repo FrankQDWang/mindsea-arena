@@ -40,9 +40,12 @@ namespace Mindsea.Game
         {
             int[] order = { Talisman.Self, 1, 2, Talisman.Spell };
             int at = Array.IndexOf(order, targets[talisman]);
-            do at = (at + 1) % order.Length; while (!Exists(order[at]));
+            do at = (at + 1) % order.Length; while (!Exists(order[at]) || Taken(order[at], 1 - talisman));
             targets[talisman] = order[at];
         }
+
+        // A weapon carries one talisman. Two may go on the pilot, and two on the spell.
+        bool Taken(int target, int other) => target > 0 && Laws.Draft02.OneTalismanPerWeapon && this[4 + other] != null && targets[other] == target;
 
         bool Exists(int target) => target == Talisman.Self || (target == Talisman.Spell ? this[3] != null : target <= 2 && this[target - 1] != null);
 
@@ -82,6 +85,8 @@ namespace Mindsea.Game
                 if (part?.Error != null) return SlotNames[i] + "：" + part.Error;
                 if (i >= 4 && part != null && !Exists(targets[i - 4])) return SlotNames[i] + "贴在" + TargetName(targets[i - 4]) + "上，但那里是空的";
             }
+            if (laws.OneTalismanPerWeapon && this[4] != null && this[5] != null && targets[0] > 0 && targets[0] == targets[1])
+                return "两张符都贴在" + TargetName(targets[0]) + "上，一件兵器只能贴一张。点其中一张右边的“贴在”改贴别处";
             return Sense > laws.Sense ? "神识不够：需要 " + Sense + "，上限 " + laws.Sense : null;
         }
 

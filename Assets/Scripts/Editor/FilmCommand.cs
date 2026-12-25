@@ -54,7 +54,14 @@ namespace Mindsea.Game.Editor
                 film.battle = battle;
                 if (Given("-replay"))
                 {
-                    var newest = BattleRecord.List(1)[0];
+                    var saved = BattleRecord.List(1);
+                    if (saved.Count == 0)
+                    {
+                        Debug.LogError("There is no saved fight to show");
+                        EditorApplication.Exit(1);
+                        return;
+                    }
+                    var newest = saved[0];
                     battle.Replay(newest.Key, newest.Value);
                 }
                 else if (Given("-drill"))

@@ -15,7 +15,7 @@ namespace Mindsea.Game
         static readonly Color Off = Ui.Plate, Own = Ui.Own, Act = Ui.Follows, Busy = Ui.Busy, Dark = Ui.OnOwn;
         const float SignHigh = 44, LineWide = 860, LineHigh = 26;
 
-        public const string Rule = "移动和左键都已经替你安排好，你只管一件事：右键什么时候松开。\n\n"
+        public const string Rule = "移动和左键都已经替你安排好，你只管一件事：右键什么时候松开。\n对手带同一套招式，双方都只剩 40 血。\n\n"
             + "按住右键    对手靠近时，人会往后退\n松开右键    绕着对手走\n来剑近身    功法先躲剑，这时按不按都一样\n\n"
             + "看着对手的距离和来剑，自己决定什么时候松手。随时可以再按。";
 

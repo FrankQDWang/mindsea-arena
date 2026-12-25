@@ -24,7 +24,7 @@ namespace Mindsea.Game.Editor
             }
             for (int round = 0; round < Drill.Rounds.Length; round++)
             {
-                var drill = new Drill(round, Load(Drill.Own), Load(Drill.Foe));
+                var drill = new Drill(round, Load(Drill.Kit));
                 bool[] wins = Enumerable.Range(0, 301).Select(release => drill.Try(t => t < release).Won).ToArray();
                 bool always = drill.Try(t => true).Won;
                 int best = 0, end = 0, run = 0;

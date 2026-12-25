@@ -7,13 +7,15 @@ namespace Mindsea.Game
     /// A short fight in which the person decides one thing: how long to hold the second key. Moving, aiming and
     /// striking are left to a fixed order, and the opponent follows one published way to judge. Every start
     /// was picked because both never pressing and never letting go lose there; DrillCheck measures that again.
-    /// The idea, both kits and the opponent's judgement come from the 0.3e study.
+    /// Both sides carry the same kit and start with little life, so that a round stays short.
+    /// The idea, the kit and the opponent's judgement come from the 0.3e study.
     /// </summary>
     public sealed class Drill
     {
-        public const string Own = "试炼·借风还锋", Foe = "试炼·凌空逐浪";
+        public const string Kit = "试炼·借风还锋";
+        public const float Life = 40;
         /// <summary>Metres between the two at the start of each round.</summary>
-        public static readonly float[] Rounds = { 11.6f, 15.2f, 17.5f };
+        public static readonly float[] Rounds = { 12, 17.9f, 14.25f };
         /// <summary>Slower than a real fight, so that there is time to look before deciding.</summary>
         public const float Slow = 0.5f;
 
@@ -22,21 +24,21 @@ namespace Mindsea.Game
         public float Distance => Rounds[Round];
         public bool Last => Round == Rounds.Length - 1;
 
-        readonly Loadout[] loadouts;
+        readonly Loadout kit;
         readonly KeyWatch watch;
         /// <summary>For every step so far, whether the key was down and what it meant to the technique.</summary>
         public readonly List<bool> Keys = new List<bool>();
         public readonly List<KeyEffect> Effects = new List<KeyEffect>();
 
-        public Drill(int round, Loadout own, Loadout foe)
+        public Drill(int round, Loadout kit)
         {
             Round = round;
-            loadouts = new[] { own, foe };
-            watch = new KeyWatch(own.Body);
+            this.kit = kit;
+            watch = new KeyWatch(kit.Body);
         }
 
         /// <summary>The same round from the start. The fight before keeps its own notes, which may still be read.</summary>
-        public Drill Again() => new Drill(Round, loadouts[0], loadouts[1]) { Speed = Speed };
+        public Drill Again() => new Drill(Round, kit) { Speed = Speed };
 
         /// <summary>Both pilots for a fight in which the second key is down whenever the given function says so.</summary>
         public static IPilotControl[] Pilots(Func<bool> key) => new IPilotControl[] { new Circling(key), new Judge() };
@@ -87,8 +89,9 @@ namespace Mindsea.Game
         /// <summary>Fights this round again with other keys. The same keys always give the same fight.</summary>
         public Outcome Try(Func<int, bool> key)
         {
-            var world = new Arena(Laws.Draft02, loadouts[0], loadouts[1]);
+            var world = new Arena(Laws.Draft02, kit, kit);
             Spawn.Place(world, Distance);
+            world.HP[0] = world.HP[1] = Life;
             IPilotControl[] pilots = Pilots(() => key(world.Tick));
             while (!world.Finished) world.Step(pilots[0].Read(world, 0), pilots[1].Read(world, 1));
             return new Outcome { Won = world.Winner == 0, Ticks = world.Tick };
