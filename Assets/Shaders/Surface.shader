@@ -121,7 +121,7 @@ Shader "MindSea/Surface"
 
                 float damp = _Wet * smoothstep(0.50, 0.66, Clouds(i.world.xz * 0.31 + 90)) * saturate(flat.y);
                 half smooth = saturate((1 - s.rough) * _Shine) * (1 - grown);
-                smooth = lerp(smooth, 0.82, damp * (1 - 0.5 * s.hollow * s.hollow));
+                smooth = lerp(smooth, 0.70, damp * (1 - 0.5 * s.hollow * s.hollow));
                 albedo *= 1 - 0.45 * damp;
                 s.normal = normalize(lerp(s.normal, flat, damp * 0.7));
 

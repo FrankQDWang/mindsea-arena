@@ -179,7 +179,7 @@ def join(name, objects):
     return obj
 
 
-def export_fbx(path, objects, animations=False):
+def export_fbx(path, objects, animations=False, colors="SRGB"):
     select_only(*objects)
     bpy.ops.export_scene.fbx(
         filepath=path,
@@ -192,6 +192,7 @@ def export_fbx(path, objects, animations=False):
         bake_anim_use_nla_strips=False,
         bake_anim_use_all_actions=animations,
         mesh_smooth_type="FACE",
+        colors_type=colors,
     )
 
 
