@@ -30,7 +30,7 @@ namespace Mindsea.Game
         string trouble;     // with the sword, as long as it lasts, or null
         bool personal;      // the person plays side 0
         Text keys;
-        Image keysBack;
+        Image keysBack, helpBack;
         int focusShown;
 
         void Awake()
@@ -41,6 +41,7 @@ namespace Mindsea.Game
             {
                 var corner = new Vector2(side, 1);
                 float sign = side == 0 ? 1 : -1;
+                Ui.Box(transform, corner, new Vector2(28 * sign, -22), new Vector2(600, 134), Ui.Plate);
                 names[side] = Label(corner, new Vector2(48 * sign, -28), new Vector2(560, 40), 28, side == 0 ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight);
                 life[side] = Ui.Bar(transform, corner, new Vector2(48 * sign, -74), new Vector2(560, 20), new Color(0.80f, 0.27f, 0.22f), side);
                 qi[side] = Ui.Bar(transform, corner, new Vector2(48 * sign, -102), new Vector2(420, 10), new Color(0.36f, 0.80f, 0.88f), side);
@@ -48,8 +49,9 @@ namespace Mindsea.Game
                 orders[side] = Label(corner, new Vector2(48 * sign, -154), new Vector2(760, 64), 20, side == 0 ? TextAnchor.UpperLeft : TextAnchor.UpperRight);
                 orders[side].supportRichText = false;       // an agent's own words
             }
+            Ui.Box(transform, new Vector2(0.5f, 1), new Vector2(0, -32), new Vector2(150, 48), Ui.Plate);
             clock = Label(new Vector2(0.5f, 1), new Vector2(0, -34), new Vector2(200, 44), 32, TextAnchor.MiddleCenter);
-            vein = Ui.Box(transform, new Vector2(0.5f, 1), new Vector2(0, -84), new Vector2(620, 34), new Color(0.05f, 0.07f, 0.09f, 0.5f)).gameObject;
+            vein = Ui.Box(transform, new Vector2(0.5f, 1), new Vector2(0, -84), new Vector2(620, 34), Ui.Plate).gameObject;
             for (int side = 0; side < 2; side++)
             {
                 var edge = new Vector2(side, 0.5f);
@@ -62,6 +64,7 @@ namespace Mindsea.Game
             training = Label(new Vector2(0.5f, 1), new Vector2(0, -122), new Vector2(700, 40), 24, TextAnchor.MiddleCenter);
             title = Label(new Vector2(0.5f, 0.5f), new Vector2(0, 90), new Vector2(1400, 130), 92, TextAnchor.MiddleCenter);
             subtitle = Label(new Vector2(0.5f, 0.5f), new Vector2(0, 0), new Vector2(1400, 90), 28, TextAnchor.MiddleCenter);
+            helpBack = Ui.Box(transform, new Vector2(0.5f, 0), new Vector2(0, 26), new Vector2(100, 40), Ui.Plate);
             help = Label(new Vector2(0.5f, 0), new Vector2(0, 28), new Vector2(1700, 40), 22, TextAnchor.MiddleCenter);
             result = Ui.Box(transform, new Vector2(0.5f, 0.5f), new Vector2(0, -140), new Vector2(1120, 390), Ui.Ink).gameObject;
             for (int side = 0; side < 2; side++)
@@ -72,9 +75,9 @@ namespace Mindsea.Game
             Ui.Button(result.transform, new Vector2(0.5f, 0), new Vector2(0, 20), new Vector2(220, 50), "换配置", 23, () => battle.Choose());
             Ui.Button(result.transform, new Vector2(0.5f, 0), new Vector2(240, 20), new Vector2(220, 50), "退出游戏", 23, Application.Quit);
             hand = new HandView(transform);
-            noticeBack = Ui.Box(transform, new Vector2(0.5f, 0.5f), new Vector2(0, -178), new Vector2(420, 42), new Color(0.05f, 0.07f, 0.09f, 0.75f));
+            noticeBack = Ui.Box(transform, new Vector2(0.5f, 0.5f), new Vector2(0, -178), new Vector2(420, 42), Ui.Plate);
             notice = Ui.Label(noticeBack.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(800, 40), 24, TextAnchor.MiddleCenter);
-            keysBack = Ui.Box(transform, new Vector2(0.5f, 0), new Vector2(0, 66), new Vector2(100, 46), new Color(0.05f, 0.07f, 0.09f, 0.55f));
+            keysBack = Ui.Box(transform, new Vector2(0.5f, 0), new Vector2(0, 66), new Vector2(100, 46), Ui.Plate);
             keys = Ui.Label(keysBack.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1800, 44), 26, TextAnchor.MiddleCenter);
             guide = new KeyGuide(transform, () => battle.Choose());
             drill = new DrillView(transform, FindAnyObjectByType<Battle>());
@@ -106,6 +109,7 @@ namespace Mindsea.Game
             guide.Hide();
             drill.Hide();
             if (battle.Drill != null) help.text = "K 或右键 按住、松开    Esc 暂停、看说明    R 重来    Tab 离开试炼    M 静音";
+            helpBack.rectTransform.sizeDelta = new Vector2(help.preferredWidth + 48, 40);
         }
 
         public void Show(Arena world, int[,] talismansUsed, Camera view, Color[] qiColors)

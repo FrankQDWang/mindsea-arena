@@ -10,6 +10,8 @@ namespace Mindsea.Game
     public static class Ui
     {
         public static readonly Color Ink = new Color(0.05f, 0.07f, 0.09f, 0.82f), Paper = new Color(0.96f, 0.96f, 0.92f), Faint = new Color(0.70f, 0.74f, 0.74f);
+        /// <summary>Behind words that stand in front of the stage. Light words must stay readable before a bright sky.</summary>
+        public static readonly Color Plate = new Color(0.05f, 0.07f, 0.09f, 0.74f);
         public static readonly Color Field = new Color(0.16f, 0.21f, 0.24f, 0.95f), Chosen = new Color(0.16f, 0.46f, 0.52f, 1), Warning = new Color(1f, 0.62f, 0.45f);
 
         static Font font;

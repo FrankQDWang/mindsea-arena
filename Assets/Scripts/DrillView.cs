@@ -12,7 +12,7 @@ namespace Mindsea.Game
     public sealed class DrillView
     {
         static readonly Vector2 Middle = new Vector2(0.5f, 0.5f), Top = new Vector2(0.5f, 1), Bottom = new Vector2(0.5f, 0), TopLeft = new Vector2(0, 1);
-        static readonly Color Off = new Color(0.05f, 0.07f, 0.09f, 0.7f), Own = new Color(0.86f, 0.83f, 0.70f), Act = new Color(0.13f, 0.55f, 0.60f), Busy = new Color(0.80f, 0.42f, 0.24f), Dark = new Color(0.08f, 0.10f, 0.12f);
+        static readonly Color Off = Ui.Plate, Own = new Color(0.86f, 0.83f, 0.70f), Act = new Color(0.13f, 0.55f, 0.60f), Busy = new Color(0.80f, 0.42f, 0.24f), Dark = new Color(0.08f, 0.10f, 0.12f);
         const float SignHigh = 44, LineWide = 860, LineHigh = 26;
 
         public const string Rule = "移动和左键都已经替你安排好，你只管一件事：右键什么时候松开。\n\n"

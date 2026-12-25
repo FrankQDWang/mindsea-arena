@@ -11,8 +11,8 @@ namespace Mindsea.Game
     public sealed class HandView
     {
         const float High = 34, Gap = 6;
-        static readonly Color Off = new Color(0.05f, 0.07f, 0.09f, 0.6f), On = new Color(0.16f, 0.46f, 0.52f, 0.95f);
-        static readonly Color Quiet = new Color(0.96f, 0.96f, 0.92f, 0.65f);
+        static readonly Color Off = Ui.Plate, On = new Color(0.16f, 0.46f, 0.52f, 0.95f);
+        static readonly Color Quiet = new Color(0.96f, 0.96f, 0.92f, 0.8f);
 
         sealed class Chip
         {
