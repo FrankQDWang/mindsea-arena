@@ -27,7 +27,7 @@ namespace Mindsea.Game
             var scaler = owner.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;       // never less room than on a 16:9 screen, so nothing is cut off
             return canvas;
         }
 

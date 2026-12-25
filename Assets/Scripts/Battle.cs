@@ -16,7 +16,7 @@ namespace Mindsea.Game
     {
         const string SavedMatch = "match";
         const float ReadySeconds = 1.2f;        // a breath between the start and the first strike
-        const float PreviewDistance = 4.5f;     // close enough to fit between the panels of the setup screen
+        const float PreviewDistance = 4.5f;     // close enough to fit between the panels of the setup screen, on 16:9; closer on a less wide screen
         const float HealAfter = 2.5f;           // training only: seconds without a hit until life is full again
 
         public BattleCamera view;
@@ -195,7 +195,7 @@ namespace Mindsea.Game
             }
             World = new Arena(Feel.Apply(Shown.feel), loadouts[0], loadouts[1]);
             float distance = Drill?.Distance ?? startDistance;
-            Spawn.Place(World, setup.Open ? PreviewDistance : distance);
+            Spawn.Place(World, setup.Open ? PreviewDistance * Mathf.Min(1, Camera.main.aspect * 9 / 16) : distance);
             float life = Drill != null ? Mindsea.Game.Drill.Life : replay != null ? replayed.StartLife : 0;
             if (life > 0) World.HP[0] = World.HP[1] = life;
             player = Shown.playing ? new PlayerControl(view, Drill == null) : null;

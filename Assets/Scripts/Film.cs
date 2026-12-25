@@ -53,6 +53,9 @@ namespace Mindsea.Game
             for (int side = 0; side < 2; side++) battle.match.builds[side].Use(Library.FindKit(pair[side]));
             var film = new GameObject("Film").AddComponent<Film>();
             film.play = Given("-play");
+            string[] size = Argument("-size", "1280x720").Split('x');
+            film.width = int.Parse(size[0]);
+            film.height = int.Parse(size[1]);
             battle.match.playing = film.play;
             battle.keepRecords = Given("-save");
             battle.match.opponent = (Opponent)Enum.Parse(typeof(Opponent), Argument("-opponent", "Agent"));
@@ -62,6 +65,7 @@ namespace Mindsea.Game
             film.live = guests != "";
             film.wait = float.Parse(Argument("-wait", "0"), System.Globalization.CultureInfo.InvariantCulture);
             film.battle = battle;
+            film.Aim();     // the battle looks at the shape of the picture when it starts
             if (Given("-replay"))
             {
                 var saved = BattleRecord.List(1);
@@ -85,9 +89,6 @@ namespace Mindsea.Game
             film.setup = Given("-setup");
             film.folder = Argument("-film", "Recordings");
             film.frames = int.Parse(Argument("-frames", "900"));
-            string[] size = Argument("-size", "1280x720").Split('x');
-            film.width = int.Parse(size[0]);
-            film.height = int.Parse(size[1]);
             Directory.CreateDirectory(film.folder);
             film.done = () => quit(0);
         }
@@ -99,6 +100,13 @@ namespace Mindsea.Game
             string[] args = Environment.GetCommandLineArgs();
             int i = Array.IndexOf(args, name);
             return i >= 0 && i + 1 < args.Length ? args[i + 1] : fallback;
+        }
+
+        void Aim()
+        {
+            lens = Camera.main;
+            target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
+            lens.targetTexture = target;
         }
 
         void Start()
@@ -116,10 +124,7 @@ namespace Mindsea.Game
             Sounds.Muted = false;
             AudioRenderer.Start();
             sound = File.Create(Path.Combine(folder, "sound.f32"));
-            lens = Camera.main;
-            target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
             image = new Texture2D(width, height, TextureFormat.RGB24, false);
-            lens.targetTexture = target;
             // An overlay canvas is drawn on the screen, not by the camera.
             foreach (Canvas canvas in FindObjectsByType<Canvas>(FindObjectsInactive.Include))
             {
