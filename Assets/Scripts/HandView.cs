@@ -24,6 +24,7 @@ namespace Mindsea.Game
         readonly GameObject panel;
         readonly Chip[] weapons = new Chip[2], keys = new Chip[2];
         readonly Chip blade, steering;
+        bool steersByKey;
         BladeState seen, shown;
         float since;        // seconds for which the blade has been in the state that was seen last
         const float Settle = 0.1f;
@@ -51,8 +52,15 @@ namespace Mindsea.Game
         public void Begin(Build build)
         {
             carried = KeyGuide.Weapons(build);
+            steersByKey = KeyGuide.SteersByKey(build);
             for (int i = 0; i < weapons.Length; i++)
-                if (i < carried.Length) weapons[i].Word.text = i + 1 + " " + KeyGuide.NameOf(carried[i]);
+            {
+                if (i >= carried.Length) continue;
+                Chip chip = weapons[i];
+                chip.Word.text = i + 1 + " " + KeyGuide.NameOf(carried[i]);
+                chip.Width = Mathf.Max(92, chip.Word.preferredWidth + 20);
+                chip.Back.rectTransform.sizeDelta = chip.Word.rectTransform.sizeDelta = new Vector2(chip.Width, High);
+            }
             Hide();
         }
 
@@ -65,13 +73,15 @@ namespace Mindsea.Game
             float x = 0;
             for (int i = 0; i < 2; i++) Lay(weapons[i], carried.Length > 1, Off, i + 1 == player.Focus ? Ui.Paper : Quiet, i + 1 == player.Focus ? 1 : 0, ref x);
             Lay(keys[0], held != null && held.Uses("held"), player.Strike, ref x);
-            Lay(keys[1], held != null && held.Uses("alt"), player.Change, ref x);
+            Lay(keys[1], steersByKey || held != null && held.Uses("alt"), player.Change, ref x);
             Follow(2 * player.Focus < watch.Blades.Length ? watch.Blades[2 * player.Focus].State : BladeState.Rest);
             blade.Word.text = shown == BladeState.Strike ? "剑：逼近" : shown == BladeState.Gather ? "剑：蓄势" : shown == BladeState.Return ? "剑：回来" : shown == BladeState.Pass ? "剑：飞离" : "剑：待命";
             Lay(blade, held != null, shown == BladeState.Strike ? Ui.Follows : Off, shown == BladeState.Rest ? Quiet : Ui.Paper, 0, ref x);
             // The same three colors as in the drill: the person, the technique, the technique busy with a threat.
             Steering now = steers.Now;
             steering.Word.text = now == Steering.Own ? "走位：你" : now == Steering.Dodge ? "走位：在躲剑" : now == Steering.Auto ? "走位：功法" : "走位：停着";
+            steering.Word.GetComponent<Shadow>().enabled = now != Steering.Own;     // a dark shadow smears dark letters, and they look thinner than light ones
+            steering.Word.fontStyle = now == Steering.Own ? FontStyle.Bold : FontStyle.Normal;
             Lay(steering, true, now == Steering.Own ? Ui.Own : now == Steering.Dodge ? Ui.Busy : now == Steering.Auto ? Ui.Follows : Off,
                 now == Steering.Own ? Ui.OnOwn : now == Steering.Still ? Quiet : Ui.Paper, 0, ref x);
             ((RectTransform)panel.transform).sizeDelta = new Vector2(x - Gap, High);

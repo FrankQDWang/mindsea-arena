@@ -63,6 +63,7 @@ namespace Mindsea.Game
             Key(0, at, 2 * Column, "WASD", (build[2] == null ? "" : build[2].Keys.TryGetValue(Move, out string walk) ? walk : build[2].IgnoresStick ? "自动走位，不听方向键" : build[2].Note) is string own && own != "" ? own : "飞去哪由你决定，松手后还会滑一小段");
             at -= Row;
             if (build[2] == null || !build[2].IgnoresStick) { Key(0, at, 2 * Column, "升降", "空格上升，Shift 下降"); at -= Row; }
+            if (SteersByKey(build)) { Key(0, at, 2 * Column, Change, ChangeOfBody(build)); at -= Row; }
             if (build[3] != null) { Key(0, at, 2 * Column, "E", build[3].Keys.TryGetValue(Cast, out string cast) ? cast : build[3].Note); at -= Row; }
             foreach (Part talisman in Enumerable.Range(4, 2).Select(i => build[i]).Where(p => p != null))
             {
@@ -72,6 +73,11 @@ namespace Mindsea.Game
             footer.text = "用触控板：点一下就出一剑，按住就一直出；右键是双指点按。也可以用键盘 J 代替左键，K 代替右键\n" + (weapons.Length > 1 ? "一次指挥一把兵器，没选中的那把照“松开”行动\n" : "") + next;
             ((RectTransform)panel.transform).sizeDelta = new Vector2(Width, 92 - at + 134);
         }
+
+        /// <summary>Whether the right button changes how the pilot moves, whichever weapon is in hand.</summary>
+        public static bool SteersByKey(Build build) => build[2] != null && build[2].Uses("alt");
+
+        static string ChangeOfBody(Build build) => build[2].Keys.TryGetValue(Change, out string text) ? text : "换一种走位，作者没写说明";
 
         /// <summary>The keys of the weapon in hand on one line, for the edge of the screen.</summary>
         public static string Brief(Build build, int focus)
@@ -83,13 +89,14 @@ namespace Mindsea.Game
                 if (weapons.Length > 1) parts.Add("【" + NameOf(weapons[focus - 1]) + "】");
                 parts.AddRange(Keys(weapons[focus - 1]).Select(k => k.Key + " " + k.Value));
             }
+            if (SteersByKey(build)) parts.Add(Change + " " + ChangeOfBody(build));
             return string.Join("    ", parts);
         }
 
         // As the engine counts them: an empty first slot is closed up.
         public static Part[] Weapons(Build build) => Enumerable.Range(0, 2).Select(i => build[i]).Where(p => p != null).ToArray();
 
-        public static string NameOf(Part weapon) => weapon.Material == "light" ? "轻剑" : weapon.Material == "heavy" ? "重剑" : "石块";
+        public static string NameOf(Part weapon) => (weapon.Material == "light" ? "轻剑" : weapon.Material == "heavy" ? "重剑" : "石块") + (weapon.Uses("held") || weapon.Uses("alt") ? "" : "·自动");
 
         static IEnumerable<KeyValuePair<string, string>> Keys(Part weapon)
         {

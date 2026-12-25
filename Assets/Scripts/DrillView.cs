@@ -111,6 +111,7 @@ namespace Mindsea.Game
             KeyEffect effect = now < 0 ? KeyEffect.None : drill.Effects[now];
             finger.color = down ? Own : Off;
             fingerWord.color = down ? Dark : Ui.Paper;
+            fingerWord.GetComponent<Shadow>().enabled = !down;
             fingerWord.text = down ? "你：按住了" : "你：松开了";
             technique.color = effect == KeyEffect.Covered ? Busy : effect == KeyEffect.Acting && down ? Act : Off;
             techniqueWord.color = Ui.Paper;
