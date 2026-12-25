@@ -22,6 +22,7 @@ namespace Mindsea.Game
             return found.Success ? new KeyValuePair<string, string>(found.Groups[1].Value, found.Groups[2].Value) : (KeyValuePair<string, string>?)null;
         }
 
+        static readonly Color Tip = new Color(0.55f, 0.36f, 0.16f);
         const float Width = 1240, Column = 570, Row = 44;
         readonly GameObject panel;
         readonly RectTransform rows;
@@ -47,10 +48,10 @@ namespace Mindsea.Game
             title.text = heading;
             foreach (Transform old in rows) Object.Destroy(old.gameObject);
             Part[] weapons = Weapons(build);
-            float deepest = 0;
+            float top = Card(build.Whole), deepest = top;
             for (int i = 0; i < weapons.Length; i++)
             {
-                float x = i * (Column + 20), y = 0;
+                float x = i * (Column + 20), y = top;
                 Label(x, y, Column, (weapons.Length > 1 ? "按 " + (i + 1) + " 选中    " : "") + weapons[i].Title, 26, Ui.Paper);
                 y -= 38;
                 Label(x, y, Column, weapons[i].Note, 19, Ui.Faint);
@@ -107,9 +108,31 @@ namespace Mindsea.Game
             label.color = color;
         }
 
-        void Key(float x, float y, float width, string key, string text)
+        // How to play the kit, in two columns above the keys. Returns where the keys begin.
+        float Card(Kit kit)
         {
-            Image chip = Ui.Box(rows, new Vector2(0, 1), new Vector2(x, y), new Vector2(84, 36), Ui.Chosen);
+            if (kit == null || kit.Card.Count == 0) return 0;
+            float y = 0;
+            int placed = 0;
+            foreach (string line in Kit.CardLines)
+            {
+                if (!kit.Card.TryGetValue(line, out string text)) continue;
+                bool measured = line == "实测";
+                if (measured && placed % 2 == 1) placed++;      // a row of its own
+                y = -(placed / 2) * Row;
+                Key(placed % 2 * (Column + 20), y, measured ? 2 * Column : Column, line, measured ? text + "（程序对打的结果，不是真人）" : text, Tip);
+                placed++;
+            }
+            y -= Row + 8;
+            Ui.Box(rows, new Vector2(0, 1), new Vector2(0, y), new Vector2(Width - 80, 2), new Color(1, 1, 1, 0.18f));
+            return y - 18;
+        }
+
+        void Key(float x, float y, float width, string key, string text) => Key(x, y, width, key, text, Ui.Chosen);
+
+        void Key(float x, float y, float width, string key, string text, Color color)
+        {
+            Image chip = Ui.Box(rows, new Vector2(0, 1), new Vector2(x, y), new Vector2(84, 36), color);
             Ui.Label(chip.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(84, 36), 21, TextAnchor.MiddleCenter).text = key;
             Label(x + 100, y, width - 100, text, 23, Ui.Paper);
         }

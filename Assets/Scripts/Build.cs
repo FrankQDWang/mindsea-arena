@@ -55,10 +55,21 @@ namespace Mindsea.Game
             get
             {
                 Part[] chosen = Enumerable.Range(0, Slots).Select(i => this[i]).Where(p => p != null).ToArray();
-                if (chosen.Length == 0) return "空手";
+                return chosen.Length == 0 ? "空手" : Whole?.Name ?? "自配";
+            }
+        }
+
+        /// <summary>The kit that this build is, part for part, or null when it is mixed.</summary>
+        public Kit Whole
+        {
+            get
+            {
+                Part first = Enumerable.Range(0, Slots).Select(i => this[i]).FirstOrDefault(p => p != null);
+                if (first == null) return null;
+                Kit kit = Library.FindKit(first.Source);
                 var whole = new Build();
-                whole.Use(Library.FindKit(chosen[0].Source));
-                return whole.parts.Select(p => p ?? "").SequenceEqual(parts.Select(p => p ?? "")) && whole.targets.SequenceEqual(targets) ? chosen[0].Source : "自配";
+                whole.Use(kit);
+                return whole.parts.Select(p => p ?? "").SequenceEqual(parts.Select(p => p ?? "")) && whole.targets.SequenceEqual(targets) ? kit : null;
             }
         }
 

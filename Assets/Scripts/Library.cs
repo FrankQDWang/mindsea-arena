@@ -48,6 +48,10 @@ namespace Mindsea.Game
     public sealed class Kit
     {
         public string Name, Note = "";
+        /// <summary>How to play this kit as a whole, line by line: CardLines names the lines there can be.</summary>
+        public readonly Dictionary<string, string> Card = new Dictionary<string, string>();
+        /// <summary>What happens by itself, the one choice, when it comes, what missing it costs, and what a program measured.</summary>
+        public static readonly string[] CardLines = { "平时", "选择", "时机", "错过", "实测" };
         public readonly List<Part> Parts = new List<Part>();
         public bool Complete => Parts.Any(p => p.Kind == PartKind.Weapon);
     }
@@ -109,6 +113,8 @@ namespace Mindsea.Game
                 {
                     if (file.Name == "note.md")
                         kit.Note = string.Join("", File.ReadLines(file.FullName).Where(l => !l.StartsWith("#")).Select(l => l.Trim()));
+                    else if (file.Name == "card.txt" && file.Length <= 4096)
+                        ReadCard(kit, file);
                     else if (file.Extension == ".mind" && file.Length <= 65536)
                         AddPart(kit, file, looks);
                 }
@@ -116,6 +122,16 @@ namespace Mindsea.Game
                 catch (UnauthorizedAccessException) { }
             }
             return kit;
+        }
+
+        // card.txt: "名称：内容" per line. Lines with other names are notes between the tools that write cards.
+        static void ReadCard(Kit kit, FileInfo file)
+        {
+            foreach (string line in File.ReadLines(file.FullName))
+            {
+                string[] halves = line.Normalize().Split(new[] { '：' }, 2);
+                if (halves.Length == 2 && Kit.CardLines.Contains(halves[0].Trim()) && halves[1].Trim() != "") kit.Card[halves[0].Trim()] = halves[1].Trim();
+            }
         }
 
         static void AddPart(Kit kit, FileInfo file, Dictionary<string, string> looks)
