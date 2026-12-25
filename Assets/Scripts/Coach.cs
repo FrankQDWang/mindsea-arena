@@ -76,6 +76,8 @@ namespace Mindsea.Game
 
             if (weapons.Any(w => w.Uses("held")))
                 Add(new[] { "左键", "J" }, Of(KeyGuide.Strike) ?? "出剑", m => true, m => struck > 0.9f);     // more than one stray tap
+            else if (weapons.Select(w => w.Keys.TryGetValue(KeyGuide.Auto, out string alone) ? alone : null).FirstOrDefault(t => t != null) is string itself)
+                Add(new string[0], itself, m => true, m => false, 5);      // or the person would press the first key and wonder
             if (walks) Add(new[] { "W", "A", "S", "D" }, "走位", m => Time(m) > 2, m => walked > 0.6f);
             // A technique that does not look at the qi leaves it to the person to stop in time.
             Part spender = weapons.FirstOrDefault(w => w.Uses("held") && !w.Uses("qi") && w.Keys.ContainsKey(KeyGuide.Rest));

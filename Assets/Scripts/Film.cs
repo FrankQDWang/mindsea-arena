@@ -224,7 +224,12 @@ namespace Mindsea.Game
             if (now && asked == "1") keys.Set(Key.Digit2, true);
             if (now && asked == "空格") keys.Set(Key.Space, true);
             if (now && asked == "Esc") keys.Set(Key.Escape, true);
-            if (battle.Paused) paused += Time.deltaTime;
+            if (battle.Paused)
+            {
+                if (paused < 1.5f && paused + Time.deltaTime >= 1.5f)       // reads the keys first, then the rest
+                    FindObjectsByType<UnityEngine.UI.Button>().First(b => b.GetComponentInChildren<UnityEngine.UI.Text>()?.text == "详情").onClick.Invoke();
+                paused += Time.deltaTime;
+            }
             if (battle.Paused)
             {
                 again = paused > 3 && paused < 3.2f;

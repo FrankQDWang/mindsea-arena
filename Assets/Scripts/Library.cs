@@ -54,7 +54,7 @@ namespace Mindsea.Game
         /// <summary>How to play this kit as a whole, line by line: CardLines names the lines there can be.</summary>
         public readonly Dictionary<string, string> Card = new Dictionary<string, string>();
         /// <summary>What happens by itself, the one choice, when it comes, what missing it costs, and what a program measured.</summary>
-        public static readonly string[] CardLines = { "平时", "选择", "时机", "错过", "实测", Detail };
+        public static readonly string[] CardLines = { "平时", "选择", "摸索", "时机", "错过", "实测", Detail };
         /// <summary>The numbers behind the line before it. Shown only when asked for.</summary>
         public const string Detail = "详情";
         public readonly List<Part> Parts = new List<Part>();

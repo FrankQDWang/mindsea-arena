@@ -83,6 +83,7 @@ namespace Mindsea.Game
                 foreach (KeyValuePair<string, string> key in Keys(mine[i])) Line(key.Value, key.Key == Strike ? new[] { Strike, "J" } : key.Key == Change ? new[] { Change, "K" } : new[] { key.Key });
             }
             if (SteersByKey(build)) Line(ChangeOfBody(build), Change, "K");
+            foreach (Part talisman in Talismans(build)) if (talisman.Keys.TryGetValue(Change, out string pressed)) Line(pressed, Change, "K");
             if (build[3] != null) Line(build[3].Keys.TryGetValue(Cast, out string cast) ? cast : build[3].Note, "E");
             if (build[2] == null || !build[2].IgnoresStick)
             {
@@ -110,10 +111,10 @@ namespace Mindsea.Game
             }
             if (build.Whole != null)
                 foreach (string line in Kit.CardLines)
-                    if (build.Whole.Card.TryGetValue(line, out string text)) Line(line, line == "实测" || line == Kit.Detail ? text + "（程序对打的结果，不是真人）" : text);
+                    if (build.Whole.Card.TryGetValue(line, out string text)) Line(line, line == (build.Whole.Card.ContainsKey(Kit.Detail) ? Kit.Detail : "实测") ? text + "（程序对打的结果，不是真人）" : text);
             foreach (Part own in Weapons(build).Where(w => !w.TakesKeys)) Line("兵器", NameOf(own) + "，" + own.Note);
-            foreach (Part talisman in Enumerable.Range(4, 2).Select(i => build[i]).Where(p => p != null))
-                Line("符", "自动触发：" + (talisman.Keys.TryGetValue(Auto, out string when) ? when : talisman.Note));
+            foreach (Part talisman in Talismans(build))
+                Line("符", talisman.Keys.TryGetValue(Change, out string pressed) ? "右键触发：" + pressed : "自动触发：" + (talisman.Keys.TryGetValue(Auto, out string when) ? when : talisman.Note));
             if (y == 0) Line("说明", "作者没有写更多说明");
             return y;
         }
@@ -132,11 +133,13 @@ namespace Mindsea.Game
         // As the engine counts them: an empty first slot is closed up.
         public static Part[] Weapons(Build build) => Enumerable.Range(0, 2).Select(i => build[i]).Where(p => p != null).ToArray();
 
+        static IEnumerable<Part> Talismans(Build build) => Enumerable.Range(4, 2).Select(i => build[i]).Where(p => p != null);
+
         public static string NameOf(Part weapon) => (weapon.Material == "light" ? "轻剑" : weapon.Material == "heavy" ? "重剑" : "石块") + (weapon.TakesKeys ? "" : "·自动");
 
         static IEnumerable<KeyValuePair<string, string>> Keys(Part weapon)
         {
-            string[] order = { Strike, Rest, Change, Auto };
+            string[] order = { Strike, Auto, Rest, Change };
             foreach (string key in order)
                 if (weapon.Keys.TryGetValue(key, out string text)) yield return new KeyValuePair<string, string>(key, text);
             // A technique whose author left the keys unexplained.
