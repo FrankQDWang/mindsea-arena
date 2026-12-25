@@ -14,6 +14,11 @@ namespace Mindsea.Game
         public Vector2 lockLead = new Vector2(24, 16);  // how far the mouse can aim off a locked opponent, degrees
         public float leadReturn = 1.2f;
 
+        // Places beside the pilot, in metres to the right. The view slides to another one before a pillar gets in the way.
+        static readonly float[] Sides = { 0.9f, -0.9f, 2.2f, -2.2f };
+        const float Early = 0.9f, Tight = 0.3f;         // free space around a pillar: to start sliding, and to stay out of it
+        const float SlideTime = 0.22f, StayTime = 1;    // seconds
+
         public float Yaw { get; private set; }
         public bool Locked { get; set; } = true;
         /// <summary>True while the mouse belongs to the battle: hidden, and turning the view.</summary>
@@ -26,6 +31,8 @@ namespace Mindsea.Game
         bool captured;
         float pitch = 8;
         Vector2 lead;
+        float side = Sides[0], sideGoal = Sides[0], sideSpeed, sideKept;
+        float reach = 1;
 
         public Ray CenterRay => new Ray(transform.position, transform.forward);
 
@@ -36,6 +43,9 @@ namespace Mindsea.Game
             Yaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
             pitch = 6;
             lead = Vector2.zero;
+            side = sideGoal = Sides[0];
+            sideSpeed = sideKept = 0;
+            reach = 1;
         }
 
         /// <summary>
@@ -50,7 +60,7 @@ namespace Mindsea.Game
             {
                 lead = (lead + mouse) * Mathf.Exp(-leadReturn * Time.deltaTime);
                 lead = new Vector2(Mathf.Clamp(lead.x, -lockLead.x, lockLead.x), Mathf.Clamp(lead.y, -lockLead.y, lockLead.y));
-                Vector3 toFoe = foe - (pilot + Quaternion.Euler(pitch, Yaw, 0) * shoulder);
+                Vector3 toFoe = foe - (pilot + Quaternion.Euler(pitch, Yaw, 0) * Shoulder(side));
                 float turn = 1 - Mathf.Exp(-lockSharpness * Time.deltaTime);
                 float flat = new Vector2(toFoe.x, toFoe.z).magnitude;
                 // Straight above or below there is no heading to follow, so keep the current one.
@@ -64,7 +74,36 @@ namespace Mindsea.Game
             }
             pitch = Mathf.Clamp(pitch, -80, 80);
             Quaternion rotation = Quaternion.Euler(pitch, Yaw, 0);
-            Place(pilot + rotation * shoulder * Clear(pilot, rotation * shoulder, pillars), rotation);
+            ChooseSide(pilot, rotation, pillars);
+            side = Mathf.SmoothDamp(side, sideGoal, ref sideSpeed, SlideTime, float.PositiveInfinity, Mathf.Max(Time.deltaTime, 1e-4f));
+            // Sliding is nearly always enough. Where it is not, the view moves in quickly and out again slowly.
+            float free = Clear(pilot, rotation * Shoulder(side), pillars, Tight);
+            if (Mathf.Abs(side - sideGoal) > 0.15f) free = Mathf.Max(free, 0.55f);      // the way is about to be free
+            reach = Mathf.Lerp(reach, free, 1 - Mathf.Exp((free < reach ? -9 : -3) * Time.deltaTime));
+            Place(pilot + rotation * Shoulder(side) * reach, rotation);
+        }
+
+        Vector3 Shoulder(float right) => new Vector3(right, shoulder.y, shoulder.z);
+
+        // Keeps the side it has while that is free, then takes the nearest free one. It goes back to the usual side after a while.
+        void ChooseSide(Vector3 pilot, Quaternion rotation, Pillar[] pillars)
+        {
+            sideKept += Time.deltaTime;
+            bool Free(float right) => Clear(pilot, rotation * Shoulder(right), pillars, Early) >= 1;
+            if (Free(sideGoal))
+            {
+                if (sideGoal == Sides[0] || sideKept < StayTime || !Free(Sides[0]) || !Free((sideGoal + Sides[0]) / 2)) return;
+                sideGoal = Sides[0];
+            }
+            else
+            {
+                float best = sideGoal;
+                foreach (float right in Sides)
+                    if (Free(right) && (best == sideGoal || Mathf.Abs(right - side) < Mathf.Abs(best - side))) best = right;
+                if (best == sideGoal) return;
+                sideGoal = best;
+            }
+            sideKept = 0;
         }
 
         /// <summary>Stands to the side of the line between the pilots, so both stay in view.</summary>
@@ -116,14 +155,14 @@ namespace Mindsea.Game
         }
 
         // How much of the way from the pilot to the camera is free of pillars, 0 to 1.
-        static float Clear(Vector3 pilot, Vector3 offset, Pillar[] pillars)
+        static float Clear(Vector3 pilot, Vector3 offset, Pillar[] pillars, float space)
         {
             float free = 1;
             foreach (Pillar pillar in pillars)
             {
                 float half = pillar.Height / 2;
                 Vector3 center = pillar.Foot.ToUnity() + Vector3.up * half;
-                free = Mathf.Min(free, Arena.Contact((pilot - center).ToCore(), offset.ToCore(), pillar.Radius + 0.3f, half));
+                free = Mathf.Min(free, Arena.Contact((pilot - center).ToCore(), offset.ToCore(), pillar.Radius + space, half));
             }
             return Mathf.Max(free, 0.15f);
         }
