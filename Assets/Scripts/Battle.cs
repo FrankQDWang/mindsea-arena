@@ -30,6 +30,7 @@ namespace Mindsea.Game
         public Match Shown { get; private set; }   // what the fight on stage was set up with
         public float startDistance = 12;
         public bool keepRecords = true;
+        [NonSerialized] public bool remembersKeys = true;      // which keys the person has learned
         public Color[] robes = { new Color(0.09f, 0.27f, 0.33f), new Color(0.50f, 0.10f, 0.07f) };
         public Color[] qiColors = { new Color(0.15f, 0.8f, 1f), new Color(1f, 0.38f, 0.1f) };
 
@@ -41,11 +42,10 @@ namespace Mindsea.Game
         /// <summary>A fight that can still be influenced is on stage, though the person may have paused it.</summary>
         public bool Fighting => World != null && !setup.Open && replay == null && !over;
         public bool Over => over;
+        public bool Paused => paused;
         public AgentLine Agents { get; private set; }
         /// <summary>The drill on stage, or null for an ordinary fight.</summary>
         public Drill Drill { get; private set; }
-        string VeinRule => World.Laws.VeinTicks > 0 ? "打倒对手，或独自占住台中央的灵脉累计 " + World.Laws.VeinTicks / 60 + " 秒" : "";
-
         readonly Loadout[] loadouts = new Loadout[2];
         readonly IPilotControl[] control = new IPilotControl[2];
         readonly InputFrame[] input = new InputFrame[2];
@@ -53,7 +53,6 @@ namespace Mindsea.Game
         readonly ChangeWatch change = new ChangeWatch();
         readonly List<WeaponView> weapons = new List<WeaponView>();
         readonly GameObject[] spells = new GameObject[2];
-        readonly int[,] talismansUsed = new int[2, 2];
         PlayerControl player;
         Vector3[] previous;
         SetupScreen setup;
@@ -103,7 +102,7 @@ namespace Mindsea.Game
             if (keepRecords) PlayerPrefs.SetString(SavedMatch, JsonUtility.ToJson(match));
             replay = null;
             Drill = null;
-            Enter(true);
+            Enter(false);
         }
 
         /// <summary>Starts a round of the drill, in which only the second key is the person's.</summary>
@@ -157,7 +156,7 @@ namespace Mindsea.Game
         void Ready()
         {
             if (Drill != null) hud.Message("", "");      // it has a sign of its own
-            else hud.Message(replay != null ? "重放" : "准备", VeinRule);
+            else hud.Message(replay != null ? "重放" : "准备", "");
         }
 
         /// <summary>The fight stands still while the person reads what the keys do.</summary>
@@ -169,8 +168,7 @@ namespace Mindsea.Game
                 hud.DrillGuide(true);
                 return;
             }
-            bool started = World.Tick > 0;
-            hud.Guide(started ? "暂停" : "这一场你带的招式：" + loadouts[0].Name, Shown.builds[0], started ? "点击空白处继续" : "点击空白处开打");
+            hud.Guide(Shown.builds[0]);
         }
 
         void Restart()
@@ -246,7 +244,6 @@ namespace Mindsea.Game
                 if (spells[side]) Destroy(spells[side]);
                 spells[side] = null;
             }
-            Array.Clear(talismansUsed, 0, talismansUsed.Length);
             previous = World.B.Select(b => b == null ? Vector3.zero : b.P.ToUnity()).ToArray();
             view.Face((World.B[1].P - World.B[0].P).ToUnity());
         }
@@ -262,8 +259,6 @@ namespace Mindsea.Game
                 return;
             }
             player?.Poll();
-            if (Playing && player.Refused) hud.Notice("那件兵器自己会动，不用选", true);
-            if (Playing && Drill == null) hud.Focus(Shown.builds[0], player.Focus);
             Time.timeScale = Drill != null && !over ? Drill.Speed : 1;
 
             // The player's battle runs only while the mouse is captured, so Esc or leaving the window pauses it.
@@ -330,7 +325,7 @@ namespace Mindsea.Game
             for (int slot = 1; slot <= carried.Length; slot++)
                 if (!Readings.Linked(World, 2 * slot))
                 {
-                    hud.Trouble((carried.Length > 1 ? slot + " " + KeyGuide.NameOf(carried[slot - 1]) : "剑") + "已失控，太远了");
+                    hud.Trouble("剑飞得太远，失控了");
                     heldBack = powerless = 0;
                     return;
                 }
@@ -340,7 +335,8 @@ namespace Mindsea.Game
             bool stays = input[0].Held && !input[0].Alt && blade != null && qi < 0.46f && away < 2.6f && (blade.Velocity - pilot.Velocity).Length() < 5;
             heldBack = stays ? heldBack + Arena.Dt : 0;
             powerless = (input[0].Held || input[0].Alt) && qi < 0.01f && away >= 2.6f ? powerless + Arena.Dt : 0;
-            hud.Trouble(powerless > 0.4f ? "灵力见底，剑使不上劲" : heldBack > 0.25f ? "灵力不够，剑先收着回气" : null);
+            hud.Trouble(null);
+            if (powerless > 0.4f || heldBack > 0.25f) hud.Strain();
         }
 
         // What the technique makes of the second key, on the screen and in the record.
@@ -416,7 +412,7 @@ namespace Mindsea.Game
                 if (refusals[side] != null)
                 {
                     record?.Note(World, side, "refused," + refusals[side]);
-                    if (side == 0 && Playing) hud.Notice(refusals[side], true);
+                    if (side == 0 && Playing) hud.Refuse();
                 }
                 if (steers[side].Read(World, side, input[side].Move)) record?.Note(World, side, "steer," + steers[side].Now.ToString().ToLowerInvariant());
             }
@@ -495,8 +491,6 @@ namespace Mindsea.Game
                     Effects.Burst(Effects.Look("spell-burst", Shown.builds[e.Side].SpellLook, spellBurst), at, direction, qiColors[e.Side]);
                     break;
                 case EventKind.Talisman:
-                    talismansUsed[e.Side, e.Index]++;
-                    if (e.Side == 0 && Playing && Drill == null) hud.Notice(BattleHud.TalismanNames[e.Index] + "触发，还剩 " + (World.Laws.TalismanUses - talismansUsed[0, e.Index]) + " 次", false);
                     pilots[e.Side].Cast("Talisman");
                     Sounds.Play("Talisman", at, 0.8f);
                     Effects.Burst(Effects.Look("talisman", Shown.builds[e.Side].TalismanLook(e.Index), talismanTrigger), at, direction, qiColors[e.Side]);
@@ -612,6 +606,9 @@ namespace Mindsea.Game
             for (int i = 2 + side; i < weapons.Count; i += 2) if (weapons[i]) weapons[i].Drop();
         }
 
+        // Whether a blade or spell of the foe is on its way to the person.
+        bool Threatened => Enumerable.Range(1, World.B.Length / 2 - 1).Any(i => World.B[2 * i + 1] != null && strikes.Blades[2 * i + 1].State == BladeState.Strike);
+
         /// <summary>Where the blade of a side is that is out and nearest to its foe, null when none is out.</summary>
         Vector3? BladeOut(int side, Vector3[] at)
         {
@@ -639,14 +636,21 @@ namespace Mindsea.Game
             for (int i = 2; i < weapons.Count; i++)
                 if (weapons[i]) weapons[i].Show(at[i], World.B[i].Velocity.ToUnity(), World.B[i % 2].Velocity.ToUnity(), input[i % 2].Aim.ToUnity(), over || setup.Open ? BladeState.Rest : strikes.Blades[i].State);
             if (setup.Open || !Playing) view.Watch(at[0], at[1], World.Tick == 0); else view.Follow(at[0], at[1], World.Laws.Pillars);
-            if (Playing && !setup.Open && !over && !paused) threats.Show(World, strikes, at, view.GetComponent<Camera>(), qiColors[1]); else threats.Hide();
+            if (Playing && !setup.Open && !over && !paused)
+            {
+                Camera lens = view.GetComponent<Camera>();
+                threats.Show(World, strikes, at, lens, qiColors[1]);
+                int blade = 2 * player.Focus;
+                if (Drill == null && blade < weapons.Count && weapons[blade]) threats.ShowOwn(at[blade], lens, change.Now, change.Clashing(World), qiColors[0]);
+            }
+            else threats.Hide();
             vein.Show(World, qiColors, setup.Open);
             if (setup.Open) return;
-            hud.Show(World, talismansUsed, view.GetComponent<Camera>(), qiColors);
+            hud.Show(World, view.GetComponent<Camera>(), qiColors, player?.Focus ?? 1);
             hud.ShowAgents(Agents);
             if (Drill != null) hud.ShowDrill(player.ChangeDown, !paused && ready > 0, !over && !paused && ready <= 0);
-            else if (Playing && !over && !paused) hud.ShowHand(player, steers[0], strikes, change.Now, change.Clashing(World));
-            else hud.HideHand();
+            else if (Playing && !over && !paused && ready <= 0) hud.Teach(new Coach.Moment { World = World, Player = player, Input = input[0], Blades = strikes, ChangeMatters = change.Matters, Threatened = Threatened });
+            else hud.Rest();
         }
     }
 }

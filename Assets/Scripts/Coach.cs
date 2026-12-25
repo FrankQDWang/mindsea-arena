@@ -1,0 +1,158 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Mindsea.Game
+{
+    /// <summary>
+    /// Shows a key at the moment it is of use, with one line about what it does, and takes it away as soon as
+    /// the person has used it. One key at a time, and never again once it was used in two fights. This is all
+    /// the teaching there is: no page has to be read before a fight.
+    /// </summary>
+    public sealed class Coach
+    {
+        const int Enough = 2;               // fights in which a key was used after its sign
+        const float Calm = 0.8f;            // seconds between two signs
+        const float Linger = 0.35f;         // seconds for which a sign is still there after its key was used
+        const float Least = 1.2f;           // seconds for which a sign stays, though its moment has passed
+
+        /// <summary>What the signs look at.</summary>
+        public struct Moment
+        {
+            public Arena World;
+            public PlayerControl Player;
+            public InputFrame Input;
+            public StrikeWatch Blades;
+            public bool ChangeMatters, Threatened;
+        }
+
+        sealed class Tip
+        {
+            public string[] Keys;
+            public string Words;
+            public Func<Moment, bool> When, Done;
+            public float Lasts = float.PositiveInfinity;    // seconds, for a sign that asks for nothing
+            public string Id => "coach " + string.Join("/", Keys) + " " + Words;
+        }
+
+        /// <summary>The first key of the sign on the screen, "" for a sign without a key, null for none.</summary>
+        public string Asks => shown == null || leaving > 0 ? null : shown.Keys.FirstOrDefault() ?? "";
+
+        readonly CanvasGroup panel;
+        readonly RectTransform row;
+        readonly List<Tip> tips = new List<Tip>();
+        bool remembers;
+        Tip shown;
+        float age, rest, leaving, walked, stood, struck;
+        int focus;
+
+        public Coach(Transform parent)
+        {
+            row = Ui.Place<RectTransform>(parent, new Vector2(0.5f, 0.5f), new Vector2(0, -420), new Vector2(10, 52));
+            panel = row.gameObject.AddComponent<CanvasGroup>();
+            panel.blocksRaycasts = false;
+        }
+
+        /// <param name="remembers">Whether what the person has learned is kept from fight to fight.</param>
+        public void Begin(Build build, bool remembers)
+        {
+            this.remembers = remembers;
+            tips.Clear();
+            shown = null;
+            age = rest = leaving = walked = stood = struck = 0;
+            panel.alpha = 0;
+            Part[] weapons = KeyGuide.Weapons(build).Where(w => w.TakesKeys).ToArray();
+            string Of(string key) => weapons.Select(w => w.Keys.TryGetValue(key, out string text) ? text : null).FirstOrDefault(t => t != null);
+            bool walks = build[2] == null || !build[2].IgnoresStick;
+            float Time(Moment m) => m.World.Tick * Arena.Dt;
+
+            if (weapons.Any(w => w.Uses("held")))
+                Add(new[] { "左键", "J" }, Of(KeyGuide.Strike) ?? "出剑", m => true, m => struck > 0.9f);     // more than one stray tap
+            if (walks) Add(new[] { "W", "A", "S", "D" }, "走位", m => Time(m) > 2, m => walked > 0.6f);
+            bool bySword = weapons.Any(w => w.Uses("alt"));
+            if (bySword || KeyGuide.SteersByKey(build))
+                Add(new[] { "右键", "K" }, (bySword ? Of(KeyGuide.Change) : null) ?? KeyGuide.ChangeOfBody(build), m => m.ChangeMatters && (m.Threatened || Time(m) > 12), m => m.Player.Change > 0);
+            if (build[3] != null)
+                Add(new[] { "E" }, build[3].Keys.TryGetValue(KeyGuide.Cast, out string cast) ? cast : "放出法术", m => Time(m) > 5 && Readings.SpellWait(m.World, 0) == null, m => m.World.SpellIndex(0) >= 0 && m.World.B[m.World.SpellIndex(0)] != null);
+            if (walks) Add(new string[0], "站进地上的光圈，独占 90 秒也能赢", m => m.World.Laws.VeinTicks > 0 && (m.World.VeinHolder == 1 || Time(m) > 15) && !m.World.InVein(0), m => stood > 0.5f, 8);
+            if (weapons.Length > 1) Add(new[] { "1", "2" }, "换一把兵器指挥", m => Time(m) > 10, m => m.Player.Focus != focus);
+            if (walks) Add(new[] { "空格", "Shift" }, "升、降", m => Time(m) > 8 && Mathf.Abs(m.World.B[1].P.Y - m.World.B[0].P.Y) > 2.5f, m => Mathf.Abs(m.Input.Move.Y) > 0.1f);
+            Add(new[] { "Esc" }, "暂停，看全部按键", m => Time(m) > 25, m => false, 4);
+        }
+
+        void Add(string[] keys, string words, Func<Moment, bool> when, Func<Moment, bool> done, float lasts = float.PositiveInfinity)
+        {
+            var tip = new Tip { Keys = keys, Words = words, When = when, Done = done, Lasts = lasts };
+            if (!remembers || PlayerPrefs.GetInt(tip.Id) < Enough) tips.Add(tip);
+        }
+
+        public void Hide()
+        {
+            if (!panel.gameObject.activeSelf) return;
+            panel.gameObject.SetActive(false);
+            if (shown == null || shown.Keys.FirstOrDefault() != "Esc") return;
+            Learned(shown);     // the fight stands still, so the key was found
+            shown = null;
+            rest = Calm;
+            panel.alpha = 0;
+        }
+
+        /// <summary>Call once per picture while the fight runs.</summary>
+        public void Show(Moment m)
+        {
+            if (!panel.gameObject.activeSelf) panel.gameObject.SetActive(true);
+            float passed = Time.deltaTime;
+            if (new Vector2(m.Input.Move.X, m.Input.Move.Z).magnitude > 0.1f) walked += passed;
+            if (m.World.InVein(0)) stood += passed;
+            if (m.Player.Strike > 0) struck += passed;
+            // What the person does without being told needs no sign.
+            foreach (Tip known in tips.Where(t => t != shown && t.Done(m)).ToArray()) Learned(known);
+            if (shown == null)
+            {
+                rest -= passed;
+                if (rest > 0) return;
+                focus = m.Player.Focus;
+                shown = tips.FirstOrDefault(t => t.When(m));
+                if (shown == null) return;
+                age = leaving = 0;
+                Lay(shown);
+            }
+            age += passed;
+            if (leaving <= 0)
+            {
+                bool done = shown.Done(m);
+                if (done || age > shown.Lasts) { Learned(shown); leaving = Linger; }
+                else if (age > Least && !shown.When(m)) leaving = Linger;       // it will come back when it is of use
+            }
+            else if ((leaving -= passed) <= 0)
+            {
+                shown = null;
+                rest = Calm;
+                panel.alpha = 0;
+                return;
+            }
+            panel.alpha = leaving > 0 ? leaving / Linger : Mathf.Clamp01(age / 0.2f);
+        }
+
+        void Learned(Tip tip)
+        {
+            tips.Remove(tip);
+            if (remembers) PlayerPrefs.SetInt(tip.Id, PlayerPrefs.GetInt(tip.Id) + 1);
+        }
+
+        void Lay(Tip tip)
+        {
+            foreach (Transform old in row) UnityEngine.Object.Destroy(old.gameObject);
+            Image shade = Ui.Shade(row, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one);
+            float x = 0;
+            foreach (string key in tip.Keys) x += Ui.Key(row, new Vector2(x, 0), key) + 8;
+            if (x > 0) x += 10;
+            Text words = Ui.Label(row, new Vector2(0, 0.5f), new Vector2(x, 0), new Vector2(1000, 52), 33, TextAnchor.MiddleLeft);
+            words.text = tip.Words;
+            row.sizeDelta = new Vector2(x + words.preferredWidth, 52);
+            shade.rectTransform.sizeDelta = new Vector2(row.sizeDelta.x + 220, 92);
+        }
+    }
+}

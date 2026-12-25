@@ -20,6 +20,10 @@ namespace Mindsea.Game
         public string folder;
         public int frames = 900, width = 1280, height = 720;
         public bool play, setup, live;
+        public bool novice;         // plays, but only does what a sign on the screen asks for, a moment after it came
+        string asked;
+        readonly HashSet<string> known = new HashSet<string>();
+        float reading, paused;
         public float wait;
         public int drill = -1;      // the round of the drill to play, with the key let go after so many seconds
         public float release;
@@ -52,12 +56,14 @@ namespace Mindsea.Game
             string[] pair = Argument("-pair", "听风,初试").Split(',');
             for (int side = 0; side < 2; side++) battle.match.builds[side].Use(Library.FindKit(pair[side]));
             var film = new GameObject("Film").AddComponent<Film>();
-            film.play = Given("-play");
+            film.novice = Given("-novice");
+            film.play = film.novice || Given("-play");
             string[] size = Argument("-size", "1280x720").Split('x');
             film.width = int.Parse(size[0]);
             film.height = int.Parse(size[1]);
             battle.match.playing = film.play;
             battle.keepRecords = Given("-save");
+            battle.remembersKeys = false;
             battle.match.opponent = (Opponent)Enum.Parse(typeof(Opponent), Argument("-opponent", "Agent"));
             battle.match.level = int.Parse(Argument("-level", "2"));
             string guests = Argument("-guest", "");
@@ -135,8 +141,9 @@ namespace Mindsea.Game
             }
         }
 
-        // Points in a 1920 x 1080 layout, from the top left, clicked one after the other every second.
-        static readonly Vector2[] Clicks = { new Vector2(300, 370), new Vector2(960, 420), new Vector2(520, 700), new Vector2(1500, 142), new Vector2(960, 930) };
+        // Points from the top left on a screen 1920 wide and 1247 high, the shape of -size 1512x982, clicked one after
+        // the other every second: my kit, beside the list, the details, back.
+        static readonly Vector2[] Clicks = { new Vector2(300, 936), new Vector2(60, 600), new Vector2(1700, 59), new Vector2(1136, 83) };
 
         void Click()
         {
@@ -147,7 +154,7 @@ namespace Mindsea.Game
             InputSystem.QueueStateEvent(Mouse.current, new MouseState { position = new Vector2(at.x, height - at.y) }.WithButton(MouseButton.Left, part > 0.3f && part < 0.6f));
         }
 
-        // Reads the key guide for a moment, then strafes left and right, rises now and then, casts, changes
+        // Clicks once in case a page is open, then strafes left and right, rises now and then, casts, changes
         // weapons, and strikes for two seconds out of three, every other time with the second button. Every
         // other of those times the first button stays down too, so that the second one comes in the middle of a strike.
         void Update()
@@ -160,8 +167,14 @@ namespace Mindsea.Game
             }
             if (drill >= 0) Hold();
             if (!play) return;
-            float t = Time.timeSinceLevelLoad - ReadingTime;
-            if (t < 0) return;
+            // By the clock of the fight, so that two films of one fight show the same moments.
+            float t = battle.World.Tick * Arena.Dt;
+            if (t <= 0 && !novice)
+            {
+                InputSystem.QueueStateEvent(Mouse.current, new MouseState().WithButton(MouseButton.Left, Time.timeSinceLevelLoad > 0.5f && Time.timeSinceLevelLoad < 0.7f));
+                return;
+            }
+            if (novice) { Learn(t); return; }
             var keys = new KeyboardState(t % 6 < 3 ? Key.D : Key.A);
             if (t % 9 < 2) keys.Set(Key.W, true);
             if (t % 5 < 1) keys.Set(Key.Space, true);
@@ -170,6 +183,29 @@ namespace Mindsea.Game
             if (t % 12 < 0.2f) keys.Set(Key.Digit1, true);
             InputSystem.QueueStateEvent(Keyboard.current, keys);
             InputSystem.QueueStateEvent(Mouse.current, new MouseState().WithButton(MouseButton.Left, t % 6 < 2 || t % 12 >= 8 && t % 12 < 11).WithButton(MouseButton.Right, t % 12 >= 3 && t % 12 < 5 || t % 12 >= 9 && t % 12 < 11));
+        }
+
+        // Reads a sign for a second, then does it for a second. Walking to the middle needs the camera locked on
+        // the foe, so it only goes forward.
+        void Learn(float t)
+        {
+            string asks = battle.hud.Asks;
+            if (asks != null) { reading = asks == asked ? reading + Time.deltaTime : 0; asked = asks; }
+            else if (reading > 2) asked = null;
+            else reading += Time.deltaTime;
+            bool now = asked != null && reading > 1 && reading < 2.5f;
+            if (now) known.Add(asked);
+            bool again = known.Contains("左键") && asks == null && t % 3 < 2;      // what was learned is used from then on
+            var keys = new KeyboardState();
+            if (now && (asked == "W" || asked == "")) keys.Set(Key.W, true);
+            if (now && asked == "E") keys.Set(Key.E, true);
+            if (now && asked == "1") keys.Set(Key.Digit2, true);
+            if (now && asked == "空格") keys.Set(Key.Space, true);
+            if (now && asked == "Esc") keys.Set(Key.Escape, true);
+            if (battle.Paused) paused += Time.deltaTime;
+            if (battle.Paused) again = paused > 3 && paused < 3.2f;
+            InputSystem.QueueStateEvent(Keyboard.current, keys);
+            InputSystem.QueueStateEvent(Mouse.current, new MouseState().WithButton(MouseButton.Left, again || now && asked == "左键").WithButton(MouseButton.Right, now && asked == "右键"));
         }
 
         // Reads the page, clicks it away, and holds the key until the fight has gone on for a given time.

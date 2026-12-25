@@ -22,19 +22,22 @@ namespace Mindsea.Game
     public sealed class ChangeWatch
     {
         const float Same = 0.1f;        // of the larger of two pushes
-        const int Keep = 12;            // steps for which an effect is still shown, so that the word can be read
+        const int Keep = 24;            // steps for which an effect is still shown, so that the word can be read
         const int ClashKeep = 30;
         int acted, clashed;
 
         public ChangeStep Now { get; private set; }
+        /// <summary>Whether the key makes a difference at this moment, pressed or not.</summary>
+        public bool Matters { get; private set; }
 
-        public void Restart() { Now = ChangeStep.Off; acted = clashed = -1000; }
+        public void Restart() { Now = ChangeStep.Off; Matters = false; acted = clashed = -1000; }
 
         /// <summary>Call right before a step, with the input for it. True when the answer has changed.</summary>
         public bool Read(Arena world, InputFrame frame, StrikeWatch blades)
         {
             ChangeStep was = Now;
             int blade = 2 * frame.Focus;
+            Matters = Differs(world, 0, frame) || blade < 2 + 2 * world.WeaponSlots && Differs(world, blade, frame);
             if (!frame.Alt)
             {
                 acted = -1000;
@@ -42,14 +45,14 @@ namespace Mindsea.Game
             }
             else
             {
-                if (Matters(world, 0, frame) || blade < 2 + 2 * world.WeaponSlots && Matters(world, blade, frame)) acted = world.Tick;
+                if (Matters) acted = world.Tick;
                 Now = world.Tick - acted < Keep ? ChangeStep.Acting
                     : blade < blades.Blades.Length && Readings.Linked(world, blade) && blades.Blades[blade].State == BladeState.Strike ? ChangeStep.Striking : ChangeStep.Heard;
             }
             return Now != was;
         }
 
-        static bool Matters(Arena world, int body, InputFrame frame)
+        static bool Differs(Arena world, int body, InputFrame frame)
         {
             frame.Alt = true;
             V with = world.Ask(body, frame);
@@ -69,12 +72,13 @@ namespace Mindsea.Game
                 int other = hit.Body == blade ? hit.Other : hit.Other == blade ? hit.Body : -1;
                 if (other < 2 || other >= end || (other & 1) == 0) continue;
                 bool fresh = world.Tick - clashed >= ClashKeep;
-                clashed = world.Tick;
+                if (fresh) clashed = world.Tick;
                 return fresh;
             }
             return false;
         }
 
-        public bool Clashing(Arena world) => world.Tick - clashed < ClashKeep;
+        /// <summary>How long ago the blades met, from 0 to 1, or -1 when it is over.</summary>
+        public float Clashing(Arena world) => world.Tick - clashed < ClashKeep ? (world.Tick - clashed) / (float)ClashKeep : -1;
     }
 }

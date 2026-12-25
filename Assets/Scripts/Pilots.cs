@@ -95,8 +95,6 @@ namespace Mindsea.Game
         }
 
         readonly Part[] weapons;
-        /// <summary>Whether the last key asked for a weapon that acts on its own. Selecting it would only silence the other one.</summary>
-        public bool Refused { get; private set; }
 
         public PlayerControl(BattleCamera view, Part[] weapons, bool taps = true)
         {
@@ -109,7 +107,6 @@ namespace Mindsea.Game
         /// <summary>Key presses are read once per rendered frame, so none is lost between world steps.</summary>
         public void Poll()
         {
-            Refused = false;
             Keyboard keys = Keyboard.current;
             Mouse mouse = Mouse.current;
             if (keys == null || mouse == null || !view.MouseCaptured)
@@ -123,11 +120,7 @@ namespace Mindsea.Game
             bool left = armed && mouse.leftButton.wasPressedThisFrame || keys.jKey.wasPressedThisFrame, right = armed && mouse.rightButton.wasPressedThisFrame || keys.kKey.wasPressedThisFrame;
             // A tap was meant for the weapon that was in hand then. A key that is held down goes along to the next one.
             int chosen = keys.digit1Key.wasPressedThisFrame ? 1 : keys.digit2Key.wasPressedThisFrame && weapons.Length > 1 ? 2 : Focus;
-            if (chosen != Focus && !weapons[chosen - 1].TakesKeys)
-            {
-                Refused = true;
-                chosen = Focus;
-            }
+            if (!weapons[chosen - 1].TakesKeys) chosen = Focus;     // one that acts on its own: selecting it would only silence the other one
             if (chosen != Focus)
             {
                 strike.DropTap();

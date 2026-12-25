@@ -19,6 +19,7 @@ namespace Mindsea.Game
         Match match;
         GameObject picker;
         Button start;
+        Transform simple, advanced;     // the first page, and the one with every part and number
         // Every control redraws itself from the match, so no choice is stored twice.
         readonly List<Action> refresh = new List<Action>();
 
@@ -33,8 +34,85 @@ namespace Mindsea.Game
             match = owner.match;
             Ui.Canvas(gameObject, 10);
             Ui.TakeClicks(gameObject);
+            simple = Layer();
+            for (int side = 0; side < 2; side++) Choose(side);
+            Go();
+            advanced = Layer();
             for (int side = 0; side < 2; side++) Side(side);
             Footer();
+            More(false);
+        }
+
+        Transform Layer()
+        {
+            var layer = Ui.Place<RectTransform>(transform, Middle, Vector2.zero, Vector2.zero);
+            layer.anchorMin = Vector2.zero;
+            layer.anchorMax = Vector2.one;
+            return layer;
+        }
+
+        void More(bool there)
+        {
+            simple.gameObject.SetActive(!there);
+            advanced.gameObject.SetActive(there);
+        }
+
+        // One side on the first page: which kit, what it is like, and for the foe how strong it is.
+        void Choose(int side)
+        {
+            Build build = match.builds[side];
+            var corner = new Vector2(side, 0);
+            float sign = side == 0 ? 1 : -1;
+            TextAnchor align = side == 0 ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight;
+            Ui.Shade(simple, corner, new Vector2(-120 * sign, -40), new Vector2(980, 560));
+            Text who = Ui.Label(simple, corner, new Vector2(90 * sign, 360), new Vector2(560, 34), 23, align);
+            who.color = Ui.Faint;
+            Button kit = Ui.Button(simple, corner, new Vector2(76 * sign, 266), new Vector2(560, 90), "", 66, () => PickKit(build));
+            Plain(kit);
+            Text name = kit.GetComponentInChildren<Text>();
+            name.font = Ui.Carved;
+            name.alignment = align;
+            Text note = Ui.Label(simple, corner, new Vector2(90 * sign, 190), new Vector2(540, 70), 23, side == 0 ? TextAnchor.UpperLeft : TextAnchor.UpperRight);
+            refresh.Add(() =>
+            {
+                string problem = build.Problem(Laws.Draft02);
+                name.text = side == 0 ? build.Name + "  ▾" : "▾  " + build.Name;
+                note.text = problem ?? (build.Whole == null ? "自己搭配的一套" : build.Whole.Note.Split('。')[0]);
+                note.color = problem == null ? Ui.Paper : Ui.Warning;
+                who.text = side == 0 ? match.playing ? "你" : match.guest[0] ? OwnAgent + "上场" : "内置 Agent 上场"
+                    : match.opponent == Opponent.Dummy ? "对手是木桩，不还手" : match.opponent == Opponent.Partner ? "对手是陪练，只躲不还手" : match.guest[1] ? "对手是" + OwnAgent : "对手";
+            });
+            if (side == 0)
+            {
+                if (Workshop.Here) Ui.Button(simple, corner, new Vector2(90, 110), new Vector2(320, 52), "用我的 Agent 创造新招式", 22, Create);
+                return;
+            }
+            GameObject levels = Choice(simple, 0, 0, AgentControl.Levels, () => match.level, i => match.level = i);
+            var place = (RectTransform)levels.transform;
+            place.anchorMin = place.anchorMax = place.pivot = corner;
+            place.anchoredPosition = new Vector2(-82, 116);
+            refresh.Add(() => levels.SetActive(match.opponent == Opponent.Agent && !match.guest[1]));
+        }
+
+        void Go()
+        {
+            Button go = Ui.Button(simple, Bottom, new Vector2(0, 100), new Vector2(300, 92), "开始", 42, () => battle.Begin());
+            go.image.color = Ui.Chosen;
+            go.GetComponentInChildren<Text>().font = Ui.Carved;
+            refresh.Add(() => go.interactable = match.builds.All(b => b.Problem(Laws.Draft02) == null));
+            Plain(Ui.Button(simple, Vector2.one, new Vector2(-40, -36), new Vector2(120, 46), "退出", 22, Application.Quit));
+            Plain(Ui.Button(simple, Vector2.one, new Vector2(-160, -36), new Vector2(120, 46), "详情", 22, () => More(true)));
+            Plain(Ui.Button(simple, Vector2.one, new Vector2(-280, -36), new Vector2(120, 46), "战绩", 22, PickBattle));
+        }
+
+        // Only words, until the pointer is on it.
+        static void Plain(Button button)
+        {
+            button.image.color = new Color(1, 1, 1, 0.12f);
+            ColorBlock colors = button.colors;
+            colors.normalColor = colors.selectedColor = new Color(1, 1, 1, 0);
+            colors.highlightedColor = colors.pressedColor = Color.white;
+            button.colors = colors;
         }
 
         public void Show()
@@ -77,7 +155,7 @@ namespace Mindsea.Game
         {
             Build build = match.builds[side];
             var corner = new Vector2(side, 0.5f);
-            Transform panel = Ui.Box(transform, corner, new Vector2(side == 0 ? 36 : -36, 0), new Vector2(Width, 960), Ui.Ink).transform;
+            Transform panel = Ui.Box(advanced, corner, new Vector2(side == 0 ? 36 : -36, 0), new Vector2(Width, 960), Ui.Ink).transform;
             Label(panel, 24, -18, 300, 44, 30).text = side == 0 ? "我方" : "对手";
 
             if (side == 0)
@@ -158,15 +236,15 @@ namespace Mindsea.Game
 
         void Footer()
         {
-            Transform bar = Ui.Box(transform, Bottom, new Vector2(0, 60), new Vector2(640, 210), Ui.Ink).transform;
+            Transform bar = Ui.Box(advanced, Bottom, new Vector2(0, 60), new Vector2(640, 210), Ui.Ink).transform;
             Label(bar, 24, -16, 130, 40, 20).text = "移动手感";
             Choice(bar, 140, -16, Feel.Names, () => match.feel, i => match.feel = i);
             start = Ui.Button(bar, Bottom, new Vector2(0, 50), new Vector2(592, 78), "开始", 34, () => battle.Begin());
             start.image.color = Ui.Chosen;
-            Ui.Button(transform, Top, new Vector2(-176, -60), new Vector2(164, 46), "右键试炼", 21, () => battle.Practise(0));
-            Ui.Button(transform, Top, new Vector2(0, -60), new Vector2(164, 46), "战斗记录", 21, PickBattle);
-            Ui.Button(transform, Top, new Vector2(176, -60), new Vector2(164, 46), "退出游戏", 21, Application.Quit);
-            if (Workshop.Here) Ui.Button(transform, Bottom, new Vector2(0, 282), new Vector2(320, 50), "用我的 Agent 创造新招式", 21, Create);
+            Ui.Button(advanced, Top, new Vector2(-176, -60), new Vector2(164, 46), "右键试炼", 21, () => battle.Practise(0));
+            Ui.Button(advanced, Top, new Vector2(0, -60), new Vector2(164, 46), "战斗记录", 21, PickBattle);
+            Ui.Button(advanced, Top, new Vector2(176, -60), new Vector2(164, 46), "返回", 21, () => More(false));
+            if (Workshop.Here) Ui.Button(advanced, Bottom, new Vector2(0, 282), new Vector2(320, 50), "用我的 Agent 创造新招式", 21, Create);
             Text own = Ui.Label(bar, Bottom, new Vector2(0, 12), new Vector2(600, 28), 16, TextAnchor.MiddleCenter);
             own.color = Ui.Faint;
             own.text = "你和 Agent 新写的配置放在 个人文件夹/MindSea/Loadouts，回到这里就能选";
@@ -196,9 +274,10 @@ namespace Mindsea.Game
                 whole.Use(kit);
                 return whole.Problem(Laws.Draft02);
             }
-            Pick("选一整套", Library.Kits.Where(k => k.Complete).Select(k => (k, Problem: Refused(k))).Select(p => new Option
+            bool brief = simple.gameObject.activeSelf;     // the first page has no numbers and only one sentence
+            Pick(brief ? "选招式" : "选一整套", Library.Kits.Where(k => k.Complete).Select(k => (k, Problem: Refused(k))).Select(p => new Option
             {
-                Title = p.k.Name, Note = p.Problem ?? p.k.Note, Wrong = p.Problem != null, Cost = p.k.Parts.Sum(part => part.Cost), Chosen = p.k.Name == build.Name, Take = () => build.Use(p.k),
+                Title = p.k.Name, Note = p.Problem ?? (brief ? p.k.Note.Split('。')[0] : p.k.Note), Wrong = p.Problem != null, Cost = brief ? 0 : p.k.Parts.Sum(part => part.Cost), Chosen = p.k.Name == build.Name, Take = () => build.Use(p.k),
             }));
         }
 
