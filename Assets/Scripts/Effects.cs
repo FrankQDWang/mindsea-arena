@@ -41,7 +41,7 @@ namespace Mindsea.Game
                 GameObject one = Object.Instantiate(prefab, place, Quaternion.identity, stand.transform);
                 foreach (ParticleSystem part in one.GetComponentsInChildren<ParticleSystem>()) part.Simulate(0.06f, false, true);
             }
-            foreach (WeaponView weapon in new[] { battle.lightSword, battle.heavySword })
+            foreach (WeaponView weapon in new[] { battle.lightSword, battle.heavySword, battle.stone })
             {
                 GameObject one = Object.Instantiate(weapon.gameObject, place, Quaternion.identity, stand.transform);
                 Object.Destroy(one.GetComponent<WeaponView>());

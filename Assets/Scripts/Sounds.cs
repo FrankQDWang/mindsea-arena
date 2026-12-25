@@ -98,12 +98,13 @@ namespace Mindsea.Game
             return source;
         }
 
-        public static void SetSpeed(AudioSource flight, float speed)
+        /// <param name="toward">1 while the weapon nears its foe, -1 while it leaves.</param>
+        public static void SetSpeed(AudioSource flight, float speed, float toward = 0)
         {
             if (!flight) return;
             float rush = Mathf.Clamp01((speed - 5) / 25);
             flight.volume = Mathf.Lerp(flight.volume, rush * 0.7f, 1 - Mathf.Exp(-12 * Time.deltaTime));
-            flight.pitch = 0.7f + rush * 0.8f;
+            flight.pitch = (0.7f + rush * 0.8f) * (1 + 0.18f * toward);
         }
     }
 }

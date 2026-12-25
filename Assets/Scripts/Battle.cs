@@ -24,7 +24,7 @@ namespace Mindsea.Game
         public VeinView vein;
         public ThreatView threats;
         public PilotView[] pilots = new PilotView[2];
-        public WeaponView lightSword, heavySword;
+        public WeaponView lightSword, heavySword, stone;
         public GameObject sparks, wound, spellBody, spellCast, spellBurst, talismanTrigger, launch;
         public Match match = new Match();       // what the setup screen edits
         public Match Shown { get; private set; }   // what the fight on stage was set up with
@@ -231,7 +231,7 @@ namespace Mindsea.Game
                 WeaponView w = null;
                 if (i >= 2 && World.B[i] != null)
                 {
-                    w = Instantiate(World.B[i].Material == Mindsea.Material.HeavySword ? heavySword : lightSword, World.B[i].P.ToUnity(), Quaternion.identity, transform);
+                    w = Instantiate(World.B[i].Material == Mindsea.Material.HeavySword ? heavySword : World.B[i].Material == Mindsea.Material.Stone ? stone : lightSword, World.B[i].P.ToUnity(), Quaternion.identity, transform);
                     w.gameObject.SetActive(true);
                     string kind = World.B[i].Material.Id;
                     w.Restart(qiColors[i % 2], Effects.Look(kind, Shown.builds[i % 2].WeaponLook(i / 2), null));
@@ -639,14 +639,14 @@ namespace Mindsea.Game
             }
             for (int side = 0; side < 2; side++) DrawSpell(side, at);
             for (int i = 2; i < weapons.Count; i++)
-                if (weapons[i]) weapons[i].Show(at[i], World.B[i].Velocity.ToUnity(), World.B[i % 2].Velocity.ToUnity(), input[i % 2].Aim.ToUnity(), over || setup.Open ? BladeState.Rest : strikes.Blades[i].State);
+                if (weapons[i]) weapons[i].Show(at[i], World.B[i].Velocity.ToUnity(), World.B[i % 2].Velocity.ToUnity(), input[i % 2].Aim.ToUnity(), over || setup.Open ? BladeState.Rest : strikes.Blades[i].State, strikes.Blades[i].Closing);
             if (setup.Open || !Playing) view.Watch(at[0], at[1], World.Tick == 0); else view.Follow(at[0], at[1], World.Laws.Pillars);
             if (Playing && !setup.Open && !over && !paused)
             {
                 Camera lens = view.GetComponent<Camera>();
                 threats.Show(World, strikes, at, lens, qiColors[1]);
                 int blade = 2 * player.Focus;
-                if (Drill == null && blade < weapons.Count && weapons[blade]) threats.ShowOwn(at[blade], lens, change.Now, change.Clashing(World), qiColors[0]);
+                if (Drill == null && blade < weapons.Count && weapons[blade]) threats.ShowOwn(at[blade], lens, change.Now, player.ChangeRunsOut ? 0.7f * player.Change : 1, change.Clashing(World), qiColors[0]);
             }
             else threats.Hide();
             vein.Show(World, qiColors, setup.Open);

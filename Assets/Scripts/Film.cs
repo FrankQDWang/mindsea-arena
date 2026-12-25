@@ -20,6 +20,8 @@ namespace Mindsea.Game
         public string folder;
         public int frames = 900, width = 1280, height = 720;
         public bool play, setup, live;
+        public bool steady;         // a novice who holds the first key until told to let go
+        float resting;
         public bool novice;         // plays, but only does what a sign on the screen asks for, a moment after it came
         string asked;
         readonly HashSet<string> known = new HashSet<string>();
@@ -56,7 +58,8 @@ namespace Mindsea.Game
             string[] pair = Argument("-pair", "听风,初试").Split(',');
             for (int side = 0; side < 2; side++) battle.match.builds[side].Use(Library.FindKit(pair[side]));
             var film = new GameObject("Film").AddComponent<Film>();
-            film.novice = Given("-novice");
+            film.steady = Given("-steady");
+            film.novice = film.steady || Given("-novice");
             film.play = film.novice || Given("-play");
             string[] size = Argument("-size", "1280x720").Split('x');
             film.width = int.Parse(size[0]);
@@ -213,7 +216,8 @@ namespace Mindsea.Game
             else reading += Time.deltaTime;
             bool now = asked != null && reading > 1 && reading < 2.5f;
             if (now) known.Add(asked);
-            bool again = known.Contains("左键") && asks == null && t % 3 < 2;      // what was learned is used from then on
+            if (now && asked == Coach.LetGo) resting = 2;
+            bool again = known.Contains("左键") && (asks == null || asks == Coach.LetGo) && (resting -= Time.deltaTime) <= 0 && (steady || t % 3 < 2);      // what was learned is used from then on
             var keys = new KeyboardState();
             if (now && (asked == "W" || asked == "")) keys.Set(Key.W, true);
             if (now && asked == "E") keys.Set(Key.E, true);
@@ -221,7 +225,11 @@ namespace Mindsea.Game
             if (now && asked == "空格") keys.Set(Key.Space, true);
             if (now && asked == "Esc") keys.Set(Key.Escape, true);
             if (battle.Paused) paused += Time.deltaTime;
-            if (battle.Paused) again = paused > 3 && paused < 3.2f;
+            if (battle.Paused)
+            {
+                again = paused > 3 && paused < 3.2f;
+                resting = 0.5f;     // the click that resumes is let go before the next one counts
+            }
             InputSystem.QueueStateEvent(Keyboard.current, keys);
             InputSystem.QueueStateEvent(Mouse.current, new MouseState().WithButton(MouseButton.Left, again || now && asked == "左键").WithButton(MouseButton.Right, now && asked == "右键"));
         }

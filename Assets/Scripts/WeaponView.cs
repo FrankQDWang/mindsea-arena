@@ -5,17 +5,22 @@ namespace Mindsea.Game
     /// <summary>
     /// Shows one weapon, so that its state can be told at a glance. Gathering, qi streams into it. Striking, it
     /// leads a broad bright trail. Knocked away, it loses that trail and tumbles. Returning, it comes back hilt first,
-    /// tip still on the foe, with a thin faint trail.
+    /// tip still on the foe, with a thin faint trail. In flight its trail is bright in the pilot's color while the
+    /// foe gets nearer, and turns pale and short as soon as the foe gets farther away. The rush of air follows, higher and lower.
     /// </summary>
     public sealed class WeaponView : MonoBehaviour
     {
         public TrailRenderer trail;
         public GameObject model, gather;
+        public bool rolls;                  // a stone turns over in flight, faster the faster it is
         const float FlyingSpeed = 6;
         const float NearView = 8, MostGrown = 3f;     // from this distance on the light around the blade grows, so it stays as easy to find
         AudioSource flight;
         ParticleSystem[] halo, gathering;
-        float trailWidth, force;
+        float trailWidth, trailTime, force;
+        float toward;                       // 1: it is nearing its foe, -1: it is leaving
+        const float Clear = 5;              // m/s at which nearing or leaving is shown in full
+        static readonly Color Pale = new Color(0.86f, 0.88f, 0.88f);
         Color qi;
         static readonly int Qi = Shader.PropertyToID("_Qi"), Charge = Shader.PropertyToID("_Charge");
         Renderer[] parts;
@@ -27,7 +32,7 @@ namespace Mindsea.Game
         Vector3 lastVelocity, tumbleAxis;
         Quaternion upright;
         bool dropped;
-        float fallSpeed, floor, rolled;
+        float fallSpeed, floor, rolled, rolling;
         float bareUntil, tumble;            // tumble: degrees left to turn
 
         public void Restart(Color qi, GameObject look)
@@ -39,11 +44,12 @@ namespace Mindsea.Game
             }
             flight = Sounds.Flight(gameObject);
             trailWidth = trail.widthMultiplier;
+            trailTime = trail.time;
             gathering = gather.GetComponentsInChildren<ParticleSystem>();
             halo = System.Array.FindAll(GetComponentsInChildren<ParticleSystem>(), p => p.name.StartsWith("Halo"));
             Gathers(false);
             this.qi = qi;
-            force = tumble = bareUntil = 0;
+            force = toward = tumble = bareUntil = 0;
             before = BladeState.Rest;
             lastVelocity = Vector3.zero;
             upright = model.transform.localRotation;
@@ -74,7 +80,7 @@ namespace Mindsea.Game
         {
             float dt = Time.deltaTime;
             bool stage = new Vector2(transform.position.x, transform.position.z).magnitude < Edge;
-            floor = stage ? Lying : -60;
+            floor = stage ? rolls ? 0.24f : Lying : -60;
             charge = Mathf.MoveTowards(charge, 0, 1.5f * dt);
             block.SetFloat(Charge, charge);
             foreach (Renderer part in parts) part.SetPropertyBlock(block);
@@ -94,7 +100,7 @@ namespace Mindsea.Game
             lastVelocity *= 0.4f;
         }
 
-        public void Show(Vector3 position, Vector3 velocity, Vector3 pilotVelocity, Vector3 aim, BladeState state)
+        public void Show(Vector3 position, Vector3 velocity, Vector3 pilotVelocity, Vector3 aim, BladeState state, float closing)
         {
             if (dropped) { Fall(); return; }
             transform.position = position;
@@ -107,23 +113,32 @@ namespace Mindsea.Game
             before = state;
             if (Time.deltaTime > 0) lastVelocity = Vector3.Lerp(velocity, lastVelocity, Mathf.Exp(-12 * Time.deltaTime));
             tumble *= Mathf.Exp(-7 * Time.deltaTime);
-            model.transform.localRotation = tumble < 1 ? upright : Quaternion.AngleAxis(tumble, tumbleAxis) * upright;
+            if (rolls) rolling = Mathf.Repeat(rolling + 40 * (velocity - pilotVelocity).magnitude * Time.deltaTime, 360);
+            Quaternion rest = Quaternion.AngleAxis(rolling, Vector3.right) * upright;
+            model.transform.localRotation = tumble < 1 ? rest : Quaternion.AngleAxis(tumble, tumbleAxis) * rest;
             trail.emitting = flying && Time.time > bareUntil;
             Gathers(state == BladeState.Gather);
             force = Mathf.MoveTowards(force, state == BladeState.Strike ? 1 : 0, 8 * Time.deltaTime);
+            toward = Mathf.MoveTowards(toward, flying ? Mathf.Clamp(closing / Clear, -1, 1) : 0, 10 * Time.deltaTime);
+            float nears = Mathf.Max(0, toward), leaves = Mathf.Max(0, -toward);
             // The lines cut into the blade fill up while it gathers and burn while it strikes.
             charge = Mathf.MoveTowards(charge, state == BladeState.Strike ? 1 : state == BladeState.Gather ? 0.7f : 0.1f, (state == BladeState.Strike ? 9 : 1.6f) * Time.deltaTime);
             block.SetFloat(Charge, charge);
             foreach (Renderer part in parts) part.SetPropertyBlock(block);
-            trail.startColor = new Color(qi.r, qi.g, qi.b, Mathf.Lerp(0.3f, 1, force));
-            trail.endColor = new Color(qi.r, qi.g, qi.b, 0);
+            Color streak = Color.Lerp(qi, Pale, leaves);
+            streak.a = Mathf.Lerp(0.3f + 0.4f * nears, 1, force);
+            trail.startColor = streak;
+            streak.a = 0;
+            trail.endColor = streak;
+            trail.time = trailTime * Mathf.Lerp(1, 0.55f, leaves);
             if (!view) view = Camera.main;
             float grown = Mathf.Clamp(Vector3.Distance(view.transform.position, position) / NearView, 1, MostGrown);
-            trail.widthMultiplier = trailWidth * grown * Mathf.Lerp(0.35f, 1.25f, force);
+            trail.widthMultiplier = trailWidth * grown * Mathf.Lerp(0.35f + 0.4f * nears, 1.25f, force);
             // At rest close by, only a thin shine on the steel. Far off it keeps its full size, or it could not be found.
             float shine = Mathf.Lerp(0.5f, 1, Mathf.Max(charge, (grown - 1) / (MostGrown - 1)));
+            shine *= 1 + 0.3f * nears - 0.4f * leaves;
             foreach (ParticleSystem part in halo) part.transform.localScale = Vector3.one * grown * shine;
-            Sounds.SetSpeed(flight, (velocity - pilotVelocity).magnitude);
+            Sounds.SetSpeed(flight, (velocity - pilotVelocity).magnitude, toward);
         }
 
         // The trail so far stays behind and fades by itself. The blade goes on without one for a moment.

@@ -18,6 +18,9 @@ namespace Mindsea.Game
         const float Linger = 0.35f;         // seconds for which a sign is still there after its key was used
         const float Least = 1.2f;           // seconds for which a sign stays, though its moment has passed
 
+        public const string LetGo = "松开左键";
+        static bool Little(Moment m) => m.World.Qi[0] < StatusView.LittleQi * m.World.Laws.Qi;
+
         /// <summary>What the signs look at.</summary>
         public struct Moment
         {
@@ -46,6 +49,8 @@ namespace Mindsea.Game
         bool remembers;
         Tip shown;
         float age, rest, leaving, walked, stood, struck;
+        float released;     // seconds since the first key was let go for want of qi, 0 while it is down
+        bool spent;         // the qi ran low while that key was down
         int focus;
 
         public Coach(Transform parent)
@@ -61,7 +66,8 @@ namespace Mindsea.Game
             this.remembers = remembers;
             tips.Clear();
             shown = null;
-            age = rest = leaving = walked = stood = struck = 0;
+            age = rest = leaving = walked = stood = struck = released = 0;
+            spent = false;
             panel.alpha = 0;
             Part[] weapons = KeyGuide.Weapons(build).Where(w => w.TakesKeys).ToArray();
             string Of(string key) => weapons.Select(w => w.Keys.TryGetValue(key, out string text) ? text : null).FirstOrDefault(t => t != null);
@@ -71,6 +77,10 @@ namespace Mindsea.Game
             if (weapons.Any(w => w.Uses("held")))
                 Add(new[] { "左键", "J" }, Of(KeyGuide.Strike) ?? "出剑", m => true, m => struck > 0.9f);     // more than one stray tap
             if (walks) Add(new[] { "W", "A", "S", "D" }, "走位", m => Time(m) > 2, m => walked > 0.6f);
+            // A technique that does not look at the qi leaves it to the person to stop in time.
+            Part spender = weapons.FirstOrDefault(w => w.Uses("held") && !w.Uses("qi") && w.Keys.ContainsKey(KeyGuide.Rest));
+            if (spender != null)
+                Add(new[] { LetGo }, spender.Keys[KeyGuide.Rest], m => m.Input.Held && Little(m), m => released > 0.5f);
             bool bySword = weapons.Any(w => w.Uses("alt"));
             if (bySword || KeyGuide.SteersByKey(build))
                 Add(new[] { "右键", "K" }, (bySword ? Of(KeyGuide.Change) : null) ?? KeyGuide.ChangeOfBody(build), m => m.ChangeMatters && (m.Threatened || Time(m) > 12), m => m.Player.Change > 0);
@@ -107,6 +117,8 @@ namespace Mindsea.Game
             if (new Vector2(m.Input.Move.X, m.Input.Move.Z).magnitude > 0.1f) walked += passed;
             if (m.World.InVein(0)) stood += passed;
             if (m.Player.Strike > 0) struck += passed;
+            if (m.Input.Held) { spent = Little(m); released = 0; }
+            else if (spent) released += passed;
             // What the person does without being told needs no sign.
             foreach (Tip known in tips.Where(t => t != shown && t.Done(m)).ToArray()) Learned(known);
             if (shown == null)

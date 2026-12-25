@@ -61,6 +61,8 @@ namespace Mindsea.Game
     {
         const float FreeAimDistance = 30, AimAssistRadius = 1.5f;
         const float TapStrike = 0.8f, TapCast = 0.1f;     // seconds that a short tap counts for
+        // A press of the second key is a tap only up to this many seconds. Letting go after a longer one counts at once.
+        const float QuickChange = 0.25f;
         readonly BattleCamera view;
         readonly Press strike = new Press(), change = new Press(), cast = new Press();
         readonly HashSet<string> fingers = new HashSet<string>();     // keys that are down
@@ -70,6 +72,8 @@ namespace Mindsea.Game
         /// <summary>How much longer each key counts: 1 while it is down, then falling to 0.</summary>
         public float Strike => strike.Share(TapStrike);
         public bool ChangeDown => change.On;
+        /// <summary>Whether the second key is on only because it was tapped, with no finger on it any more.</summary>
+        public bool ChangeRunsOut => change.On && !change.Down;
         public float Change => change.Share(TapStrike);
         /// <summary>What the fingers did since the list was last cleared, for the record of the fight.</summary>
         public readonly List<string> Fingers = new List<string>();
@@ -80,18 +84,29 @@ namespace Mindsea.Game
         /// </summary>
         sealed class Press
         {
-            float left;
-            bool down;
-            public bool On => down || left > 0;
+            float left, held;
+            bool down, parted;
+            public bool Down => down;
+            public bool On => (down || left > 0) && !parted;
             public float Share(float tap) => down ? 1 : Mathf.Clamp01(left / tap);
-            public void Poll(bool began, bool isDown, float tap)
+            /// <param name="quick">How long a press may last and still be a tap.</param>
+            /// <param name="part">Whether a new press while a tap still counts is a press of its own.</param>
+            public void Poll(bool began, bool isDown, float tap, float quick, bool part)
             {
-                left = began ? tap : left - Time.deltaTime;
+                if (began)
+                {
+                    parted |= part && left > 0 && !down;
+                    held = 0;
+                }
+                else if (down) held += Time.deltaTime;
+                left = began ? tap : down && !isDown && held > quick ? 0 : left - Time.deltaTime;
                 down = isDown;
             }
+            /// <summary>Call after a step of the world: it has seen the key off between two presses.</summary>
+            public void Seen() { parted = false; }
             /// <summary>Forgets a tap, but not a finger that is still on the key.</summary>
             public void DropTap() { left = 0; }
-            public void Clear() { left = 0; down = false; }
+            public void Clear() { left = 0; down = parted = false; }
         }
 
         readonly Part[] weapons;
@@ -127,22 +142,22 @@ namespace Mindsea.Game
                 change.DropTap();
                 Focus = chosen;
             }
-            // The newer of two taps counts.
-            if (right) strike.Clear();
-            if (left) change.Clear();
-            Follow("left", strike, left, armed && mouse.leftButton.isPressed || keys.jKey.isPressed, TapStrike);
-            Follow("right", change, right, armed && mouse.rightButton.isPressed || keys.kKey.isPressed, TapStrike);
-            Follow("cast", cast, keys.eKey.wasPressedThisFrame, keys.eKey.isPressed, TapCast);
+            // The newer of two taps counts, unless the weapon does not listen to that key.
+            if (right && weapons[Focus - 1].Uses("alt")) strike.Clear();
+            if (left && weapons[Focus - 1].Uses("held")) change.Clear();
+            Follow("left", strike, left, armed && mouse.leftButton.isPressed || keys.jKey.isPressed, TapStrike, float.PositiveInfinity, false);
+            Follow("right", change, right, armed && mouse.rightButton.isPressed || keys.kKey.isPressed, TapStrike, QuickChange, true);
+            Follow("cast", cast, keys.eKey.wasPressedThisFrame, keys.eKey.isPressed, TapCast, float.PositiveInfinity, false);
             armed |= !mouse.leftButton.isPressed && !mouse.rightButton.isPressed;
         }
 
-        void Follow(string name, Press key, bool began, bool isDown, float tap)
+        void Follow(string name, Press key, bool began, bool isDown, float tap, float quick, bool part)
         {
             bool was = fingers.Contains(name);
             if (began) Fingers.Add("press," + name);
             if (isDown) fingers.Add(name); else fingers.Remove(name);
             if (!isDown && (was || began)) Fingers.Add("release," + name);
-            key.Poll(began, isDown, taps ? tap : 0);
+            key.Poll(began, isDown, taps ? tap : 0, quick, part);
         }
 
         public InputFrame Read(Arena world, int side)
@@ -158,6 +173,7 @@ namespace Mindsea.Game
             frame.Move = Vector3.ClampMagnitude(stick, 1).ToCore();
             frame.Held = strike.On;
             frame.Alt = change.On;
+            change.Seen();
             frame.Cast = cast.On;
             return frame;
         }

@@ -10,6 +10,8 @@ namespace Mindsea.Game
     public sealed class StatusView
     {
         const float Urgent = BattleHud.VeinUrgent, LastSeconds = 30;
+        /// <summary>The part of the qi below which it is shown to run out.</summary>
+        public const float LittleQi = 0.25f;
         static readonly Vector2 Top = new Vector2(0.5f, 1), Bottom = new Vector2(0.5f, 0), Middle = new Vector2(0.5f, 0.5f);
         static readonly Color Blood = new Color(0.74f, 0.20f, 0.16f), Lost = new Color(0.93f, 0.80f, 0.62f), Breath = new Color(0.36f, 0.80f, 0.88f);
 
@@ -36,7 +38,7 @@ namespace Mindsea.Game
                 life[side].transform.SetAsLastSibling();
                 names[side] = Ui.Label(parent, end, side == 0 ? new Vector2(0, 66) : new Vector2(0, -24), new Vector2(620, 34), 22, TextAnchor.MiddleCenter);
             }
-            qi = Ui.Bar(parent, Bottom, new Vector2(0, 38), new Vector2(460, 9), Breath, 0);
+            qi = Ui.Bar(parent, Bottom, new Vector2(0, 35), new Vector2(460, 12), Breath, 0);
             spellBack = Ui.Disc(parent, Bottom, new Vector2(276, 26), 52, new Color(0.05f, 0.07f, 0.09f, 0.65f));
             spell = Ui.Disc(spellBack.transform, Middle, Vector2.zero, 46, Breath);
             spell.type = Image.Type.Filled;
@@ -90,7 +92,8 @@ namespace Mindsea.Game
             }
             strained -= passed;
             qi.fillAmount = world.Qi[0] / world.Laws.Qi;
-            qi.color = strained > 0 ? Color.Lerp(Breath, Ui.Warning, beat) : Breath;
+            Color calm = Color.Lerp(Ui.Warning, Breath, Mathf.InverseLerp(LittleQi - 0.03f, LittleQi + 0.03f, qi.fillAmount));
+            qi.color = strained > 0 ? Color.Lerp(Breath, Ui.Warning, beat) : calm;
             ShowSpell(world, passed);
             for (int i = 0; i < 2; i++)
             {

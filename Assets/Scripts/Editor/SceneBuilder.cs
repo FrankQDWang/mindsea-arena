@@ -41,6 +41,8 @@ namespace Mindsea.Game.Editor
             for (int side = 0; side < 2; side++) battle.pilots[side] = Pilot(side);
             battle.lightSword = Weapon("LightSword", 1);
             battle.heavySword = Weapon("HeavySword", 1.8f);
+            battle.stone = Weapon("Stone", 1.6f);
+            battle.stone.rolls = true;
             battle.sparks = Effect("Sparks");
             battle.wound = Effect("Wound");
             battle.robes = new[] { new Color(0.036f, 0.092f, 0.125f).gamma, new Color(0.185f, 0.030f, 0.021f).gamma };
@@ -186,7 +188,7 @@ namespace Mindsea.Game.Editor
         static WeaponView Weapon(string name, float trailWidth)
         {
             var root = new GameObject(name).AddComponent<WeaponView>();
-            root.model = Model(name, root.transform);
+            root.model = name == "Stone" ? StoneModel.Make(root.transform, Generated) : Model(name, root.transform);
             ArenaLook.Forge(root.model);
             root.trail = ((GameObject)PrefabUtility.InstantiatePrefab(Effect("SwordTrail"), root.transform)).GetComponent<TrailRenderer>();
             root.trail.widthMultiplier *= trailWidth;

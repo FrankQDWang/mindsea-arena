@@ -73,9 +73,11 @@ namespace Mindsea.Game
         /// <summary>
         /// What became of the second key, as light around the person's own blade: a thin still ring once it is
         /// heard, a faint flicker while the blade is still striking, and a ring that snaps onto the blade when it
-        /// does something else. A blade that meets another one throws a pale ring off.
+        /// does something else. Once the finger is off and only the tap still counts, the light runs out with it.
+        /// A blade that meets another one throws a pale ring off.
         /// </summary>
-        public void ShowOwn(Vector3 blade, Camera view, ChangeStep step, float clash, Color color)
+        /// <param name="left">How much of a tap still counts, from 1 to 0. It is 1 while the finger is down.</param>
+        public void ShowOwn(Vector3 blade, Camera view, ChangeStep step, float left, float clash, Color color)
         {
             since = step == stepShown ? since + Time.deltaTime : 0;
             stepShown = step;
@@ -83,9 +85,9 @@ namespace Mindsea.Game
             if (seen.z < 0.3f) return;
             Vector2 at = OnScreen(seen);
             Color light = Color.Lerp(color, Color.white, 0.45f);
-            if (step == ChangeStep.Heard) Put(own, at, 0, 112, Pale, 0.4f);
-            if (step == ChangeStep.Striking) Put(own, at, 0, 112, Pale, 0.25f + 0.2f * Mathf.Sin(Time.time * 22));
-            if (step == ChangeStep.Acting) Put(own, at, 0, Mathf.Lerp(190, 84, Mathf.Sqrt(Mathf.Clamp01(since / 0.18f))), light, since < 0.18f ? 1 : 0.75f);
+            if (step == ChangeStep.Heard) Put(own, at, 0, 112, Pale, 0.4f * left);
+            if (step == ChangeStep.Striking) Put(own, at, 0, 112, Pale, (0.25f + 0.2f * Mathf.Sin(Time.time * 22)) * left);
+            if (step == ChangeStep.Acting) Put(own, at, 0, Mathf.Lerp(190, 84, Mathf.Sqrt(Mathf.Clamp01(since / 0.18f))), light, (since < 0.18f ? 1 : 0.75f) * left);
             if (clash >= 0) Put(met, at, 0, Mathf.Lerp(60, 260, Mathf.Sqrt(clash)), Color.white, 1 - clash);
         }
 
