@@ -133,7 +133,7 @@ namespace Mindsea.Game
         public bool playing = true;     // the person plays side 0; otherwise an agent does
         public Opponent opponent;
         public bool[] guest = new bool[2];  // an agent of the person's own plays this side, where an agent plays at all
-        public int level = 1;
+        public int level = 0;
         public int feel = 1;
 
         /// <summary>Whether the person's own agent is to play this side.</summary>
