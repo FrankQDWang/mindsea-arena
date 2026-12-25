@@ -61,8 +61,23 @@ namespace Mindsea.Game.Editor
             Build();
             string[] args = System.Environment.GetCommandLineArgs();
             int given = System.Array.IndexOf(args, "-out");
-            var report = BuildPipeline.BuildPlayer(new[] { ScenePath }, given < 0 ? "Builds/MindSea.app" : args[given + 1], BuildTarget.StandaloneOSX, BuildOptions.None);
+            string app = given < 0 ? "Builds/MindSea.app" : args[given + 1];
+            var report = BuildPipeline.BuildPlayer(new[] { ScenePath }, app, BuildTarget.StandaloneOSX, BuildOptions.None);
             if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(1);
+            else if (Directory.Exists(Forge) && !(Run("/bin/cp", "-R", Forge, app + "/Contents/Resources/Data/StreamingAssets/Forge") && Run("/usr/bin/codesign", "--force", "--sign", "-", app))) EditorApplication.Exit(1);
+        }
+
+        // The unpacked release of mindsea-forge, not in git. It goes in after the build, because Unity's
+        // import would drop its hidden files and the right to run it. The app is then signed again.
+        const string Forge = "Forge";
+
+        static bool Run(string program, params string[] arguments)
+        {
+            using (var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(program, "\"" + string.Join("\" \"", arguments) + "\"") { UseShellExecute = false }))
+            {
+                process.WaitForExit();
+                return process.ExitCode == 0;
+            }
         }
 
         static void UseUrp()

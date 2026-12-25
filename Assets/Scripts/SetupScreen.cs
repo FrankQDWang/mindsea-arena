@@ -165,6 +165,7 @@ namespace Mindsea.Game
             start.image.color = Ui.Chosen;
             Ui.Button(transform, Top, new Vector2(-88, -60), new Vector2(164, 46), "战斗记录", 21, PickBattle);
             Ui.Button(transform, Top, new Vector2(88, -60), new Vector2(164, 46), "退出游戏", 21, Application.Quit);
+            if (Workshop.Here) Ui.Button(transform, Bottom, new Vector2(0, 282), new Vector2(320, 50), "用我的 Agent 创造新招式", 21, Create);
             Text own = Ui.Label(bar, Bottom, new Vector2(0, 12), new Vector2(600, 28), 16, TextAnchor.MiddleCenter);
             own.color = Ui.Faint;
             own.text = "你和 Agent 新写的配置放在 个人文件夹/MindSea/Loadouts，回到这里就能选";
@@ -224,19 +225,26 @@ namespace Mindsea.Game
             public Action Take;
         }
 
-        void Pick(string heading, IEnumerable<Option> options)
+        /// <summary>An empty page in front of everything else. Clicking beside it closes it.</summary>
+        Transform Page(string heading, Vector2 size)
         {
             ClosePicker();
             Image shade = Ui.Box(transform, Middle, Vector2.zero, new Vector2(4000, 4000), new Color(0, 0, 0, 0.45f));
             shade.raycastTarget = true;
             shade.gameObject.AddComponent<Button>().onClick.AddListener(ClosePicker);
             picker = shade.gameObject;
-            Image panel = Ui.Box(shade.transform, Middle, Vector2.zero, new Vector2(860, 880), new Color(0.06f, 0.09f, 0.11f, 0.98f));
+            Image panel = Ui.Box(shade.transform, Middle, Vector2.zero, size, new Color(0.06f, 0.09f, 0.11f, 0.98f));
             panel.raycastTarget = true;
             Label(panel.transform, 28, -18, 600, 48, 28).text = heading;
             Ui.Button(panel.transform, Vector2.one, new Vector2(-24, -20), new Vector2(110, 44), "返回", 20, ClosePicker);
+            return panel.transform;
+        }
 
-            Image window = Ui.Box(panel.transform, Top, new Vector2(0, -84), new Vector2(812, 772), Color.clear);
+        void Pick(string heading, IEnumerable<Option> options)
+        {
+            Transform panel = Page(heading, new Vector2(860, 880));
+
+            Image window = Ui.Box(panel, Top, new Vector2(0, -84), new Vector2(812, 772), Color.clear);
             window.raycastTarget = true;
             window.gameObject.AddComponent<RectMask2D>();
             Option[] all = options.ToArray();
@@ -260,6 +268,36 @@ namespace Mindsea.Game
                 note.color = option.Broken ? Ui.Warning : Ui.Faint;
                 if (option.Cost > 0) Ui.Label(row.transform, Vector2.one, new Vector2(-14, -8), new Vector2(200, 34), 19, TextAnchor.MiddleRight).text = "神识 " + option.Cost;
             }
+        }
+
+        /// <summary>Asks before putting anything into the person's folder, then says what to do next.</summary>
+        async void Create()
+        {
+            Transform panel = Page("用我的 Agent 创造新招式", new Vector2(860, 400));
+            Text text = Label(panel, 28, -84, 804, 210, 22);
+            text.alignment = TextAnchor.UpperLeft;
+            text.lineSpacing = 1.25f;
+            void Write(string words) => text.text = words.Replace(' ', '\u00A0');    // a plain space would break a Chinese line early
+            Write("说出你想要的招式，由你自己的 Agent（Codex、Claude Code、Antigravity）写成能上场的功法。\n\n"
+                + "先要把创造工具放进 个人文件夹/MindSea，约 40 MB。你已有的配置、作品和战斗记录都不会动。");
+            var pressed = new System.Threading.Tasks.TaskCompletionSource<bool>();
+            Button put = Ui.Button(panel, Bottom, new Vector2(0, 26), new Vector2(300, 60), "放进去", 24, () => pressed.TrySetResult(true));
+            put.image.color = Ui.Chosen;
+            await pressed.Task;
+            put.interactable = false;
+            Write("正在放……");
+            Workshop.Outcome outcome = await Workshop.Install();
+            if (!panel) return;     // the page was closed meanwhile
+            Destroy(put.gameObject);
+            Write(outcome.Text + (outcome.Say == "" ? "" : "\n\n对你的 Agent 说：“" + outcome.Say + "”"));
+            if (!outcome.Done) return;
+            Ui.Button(panel, Bottom, new Vector2(-160, 26), new Vector2(300, 60), "打开文件夹", 23, () => Application.OpenURL(new Uri(Workshop.Home).AbsoluteUri));
+            Button copy = null;
+            copy = Ui.Button(panel, Bottom, new Vector2(160, 26), new Vector2(300, 60), "复制这句话", 23, () =>
+            {
+                GUIUtility.systemCopyBuffer = outcome.Say;
+                copy.GetComponentInChildren<Text>().text = "已复制";
+            });
         }
 
         void ClosePicker()

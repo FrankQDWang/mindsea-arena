@@ -20,6 +20,8 @@ MindSea Arena（识海·演法场）：一款 3D 实时斗法游戏。没有预�
 Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBuilder.BuildMac
 ```
 
+把 [mindsea-forge](https://github.com/FrankQDWang/mindsea-forge/releases) 对应系统的发布包解开成本目录下的 `Forge/`（不进 git），打包时会带进游戏，备战界面就会出现“用我的 Agent 创造新招式”。玩家点了并确认，才会把它放进 `~/MindSea/`。
+
 ## 配置
 
 开打前可以把不同配置里的兵器、功法、法术和符咒拆开混搭，双方都行，只要不超过神识上限。对手可以是 Agent（三档难度）、只躲不还手的陪练，或者木桩。
