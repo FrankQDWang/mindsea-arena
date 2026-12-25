@@ -6,13 +6,15 @@
 
 ## 怎么用
 
-1. 打开游戏。一定要先开游戏，再开 Agent，否则 Agent 找不到它。
-2. 在终端进入本仓库的 `Agent` 文件夹，启动你的 Agent，对它说“上场打一场”。这个文件夹里已经写好了连接设置和打法说明。第一次会问你是否信任这个文件夹、是否允许使用 `mindsea`，都选允许。
+玩家请用 `~/MindSea`（你的用户文件夹下的 `MindSea`），创造招式和上场打都在这一个文件夹里：
+
+1. 第一次用，先放好创造台：在备战界面点“用我的 Agent 创造新招式”，或照[创造台的说明](https://github.com/FrankQDWang/mindsea-forge#接入你的-agent)让 Agent 自己安装。
+2. 用你的 Agent 打开 `~/MindSea`，对它说“上场打一场”。问你是否信任这个文件夹、是否允许使用 `mindsea` 时，都选允许。先开 Agent 还是先开游戏都行。
 3. 在备战界面把“我方”或“对手”选成“你的 Agent”。下面的小字显示“已接入”就可以点开始。
 
 想让它演一个 NPC，直接在对话里告诉它角色，例如“你是守灵脉的老前辈，话少，看不起花招”。它说的话会显示在屏幕上。
 
-不想用这个文件夹，也可以把地址加进自己的 Agent。名字用 `mindsea`，地址是 `http://127.0.0.1:47620/mcp`：
+不想用这个文件夹，也可以把游戏的地址直接加进自己的 Agent。这样接的话，一定要先开游戏，再开 Agent，否则它找不到游戏。名字用 `mindsea`，地址是 `http://127.0.0.1:47620/mcp`：
 
 | Agent | 命令 |
 | --- | --- |
@@ -44,7 +46,9 @@ Agent 的命令会变成和真人一样的按键（`InputFrame`），所以战�
 
 代码分三处：`McpServer.cs` 收发消息，`AgentLine.cs` 安排座位、汇报战况，`OrderControl.cs` 把战术变成按键。
 
-## 录像检查
+## 开发和录像检查
+
+本仓库的 `Agent` 文件夹是给开发用的，直接连游戏，要先开游戏再开 Agent。
 
 ```sh
 Unity -batchmode -projectPath . -executeMethod Mindsea.Game.Editor.FilmCommand.Run -film 文件夹 -frames 5400 -pair 回马,坠岳 -guest 01 -wait 40
