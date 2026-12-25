@@ -10,7 +10,7 @@
 
 | 文件 | 约定 |
 | --- | --- |
-| `Cultivator.fbx` | 高约 1.8 米，原点在脚底，Unity 中面朝 +Z。动作：`Idle` `Fly` `FlyBack` `FlyLeft` `FlyRight`（循环），`Cast` `Sweep` `Chop`（出剑）`Spell`（施法）`Talisman`（甩符）`Hit` `Defeat`（单次），`Raise`（剑悬在头顶时举手）`Draw`（剑藏在身后时收肘）由动画控制器的 `Torso` 层叠在飞行动作上。`Robe` 材质用来区分双方颜色，手部骨骼为 `hand_l` `hand_r` |
+| `Cultivator.fbx` | 高约 1.8 米，原点在脚底，Unity 中面朝 +Z。动作：`Idle` `Fly` `FlyBack` `FlyLeft` `FlyRight`（循环），`Cast` `Sweep` `Lift` `Chop` `Whirl`（出剑）`Spell`（施法）`Talisman`（甩符）`Hit` `HitRight`（受击）`Defeat`（被打倒，还在空中）`Down`（落地躺倒），`Raise`（剑悬在头顶时举手）`Draw`（剑藏在身后时收肘）。`Robe` 材质用来区分双方颜色，手部骨骼为 `hand_l` `hand_r` |
 | `ElderCultivator.fbx` | 第二位修士：白须、发冠、毛领斗篷。身材不同，所以自带一套同名动作和自己的动画控制器，另有 `cape_*` 骨骼。其余约定同上 |
 | `LightSword.fbx` `HeavySword.fbx` | 剑尖朝 +Z，原点在重心。场景里没有可供金属反射的东西，剑身金属度要低，否则会发黑 |
 | `Stage.fbx` | 台面 y = 0，半径 18 米。8 根石柱的位置、半径和高度必须与 mindsea-core 的 `Laws.Draft02` 一致，否则会撞到看不见的东西。柱身半径不超过 0.6 米。松树、石灯等高出台面的东西，放在修士能到达的 36 米见方范围之外 |
@@ -63,6 +63,7 @@
 | `Surfaces/Wool*` | Poly Haven `poly_wool_herringbone` | CC0 |
 | `Surfaces/Silk*` | Poly Haven `crepe_satin` | CC0 |
 | `Surfaces/Leather*` | Poly Haven `fabric_leather_01` | CC0 |
+| `ArtSource/motion/borrowed.json` | Quaternius `Universal Animation Library`（Standard） | CC0 |
 | 两位修士的身体（在 `Cultivator.fbx` `ElderCultivator.fbx` 里） | MakeHuman 标准人体，经 MPFB 插件导出 | CC0 |
 | `Surfaces/Sky.hdr` | Poly Haven `scythian_tombs_puresky` | CC0 |
 
@@ -73,7 +74,12 @@
 动画片段只给出姿势，重量由 `PilotView.cs` 加上：
 
 - 飞行是五个姿势按速度混合，起飞时身体往前倾，急停时往后仰，再摆回来一次。
-- 出剑、施法、甩符和受击只盖住腰以上，所以飞行中出剑不会突然站直。连续出剑轮流用 `Cast`（刺）`Sweep`（横扫）`Chop`（下劈）。
+- 动画控制器有三层：全身是飞行；`Torso` 盖住腰以上，用于出剑、施法、甩符、受击和蓄势；`Legs` 只在出剑、施法和受击的瞬间接管双腿。所以这些片段不动胯部。
+- 连续出剑轮流用刺、横扫、上撩、下劈和旋身。片段里腰先动，肩、肘、手依次晚一点跟上（`pilot_motion.py` 的 `LAG`）。旋身的转圈由 `PilotView` 转整个模型。
+- 出剑时画面里的人会往前冲一点再弹回，规则里的位置不变。
+- 膝盖抬起来会把衣摆顶开，由 `Tail.Clear` 计算，所以腿可以放心做大动作。
+- 被打倒的人在画面里顺着最后一击的方向落到台面上躺倒；在台外就落进云海。这时胜负已定，不影响规则。
+- `Sweep` `Defeat` `Down` 来自动作库，由 `ArtSource/borrow_motion.py` 转到自己的骨骼上，存在 `ArtSource/motion/borrowed.json`。
 - 衣摆、袖子和头发的骨骼各有惯性，由 `Tail` 计算。新人物要沿用这些骨骼名：`skirt_0a` 到 `skirt_7c`、`sleeve_l` `sleeve_l2`、`hair_1` 到 `hair_3`、`cape_l_1` 到 `cape_r_3`。
 - 被击中时画面里的人停顿最多 0.07 秒再跟上。规则和时间不停，也不改 `Time.timeScale`。
 - `BattleCamera.Shake` 按距离减弱，只晃画面。
@@ -86,6 +92,7 @@
 |---|---|
 | 蓄势：在头顶或身后停着 | 灵气汇入剑身，修士举手或收肘 |
 | 追击：快速飞向对手 | 出剑时一闪、一声、一个手势，拖尾又宽又亮 |
+| 被磕开 | 拖尾断在原处慢慢散掉，剑翻一圈 |
 | 收回：飞回主人身边 | 剑柄朝前退回，拖尾又细又淡 |
 
 亲自上场时，`ThreatView.cs` 还会标出对手的剑和法术：在画面里的用光圈套住，越近收得越小；在画面外的用准星周围的箭头指出方向，越近越大。下方的箭头表示来自身后。

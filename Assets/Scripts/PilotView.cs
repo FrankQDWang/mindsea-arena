@@ -15,20 +15,30 @@ namespace Mindsea.Game
         public Renderer body;
         [ColorUsage(false, true)] public Color rim;     // the light from behind, in the colour of the pilot's side
         static readonly int Rim = Shader.PropertyToID("_Rim"), BaseColor = Shader.PropertyToID("_BaseColor"), Sideways = Animator.StringToHash("Sideways"), Ahead = Animator.StringToHash("Ahead");
-        static readonly string[] Strikes = { "Cast", "Sweep", "Chop" };
+        static readonly string[] Strikes = { "Cast", "Sweep", "Lift", "Chop", "Whirl" };
 
-        const int Torso = 1;                // the animation layer from the waist up, so a pilot strikes without losing the flight below
+        static readonly Vector3[] Throw = { new Vector3(120, -170, 40), new Vector3(90, 200, -60), new Vector3(-130, -150, 50), new Vector3(200, -60, 20), new Vector3(60, 0, -50) };
+
+        const int Torso = 1, Legs = 2;      // the animation layers from the waist up and below it, so a pilot strikes without losing the flight
+        const float Edge = 17.5f;           // the stage ends here
         const float FullSpeed = 7;          // m/s at which the flight poses are reached
         const float Waist = 0.95f;          // the body turns about this height
         const float HoldTime = 0.07f;       // how long a blow freezes the picture of the one it hits
 
         Transform model, head;
+        Transform[] knees;                  // hip, knee and ankle of the left leg, then of the right one
         Tail[] tails;
         Vector2 stride, strideSpeed;        // how much of the flight poses shows: right, ahead
         Vector3 lastVelocity, push;         // push: acceleration, smoothed
         Vector3 lean, leanSpeed;            // degrees: pitch, turn, roll
         float lastTurn;
-        float busyUntil, heldUntil, torso, sinceStrike = 9;
+        float busyUntil, heldUntil, torso, legs, sinceStrike = 9;
+        float surge, surgeSpeed;            // how far the body has thrown itself ahead, metres
+        float spin, spinSpeed;              // degrees left to turn in a whirl
+        float dropped, dropSpeed, fallTime; // how far a beaten pilot has fallen
+        Vector3 thrown;                     // and which way the last blow carries them
+        float settled;                      // seconds since they came to lie on the ground
+        bool kicks, down;
         int strike;
         bool defeated, fresh;
         string gathers, shows;
@@ -40,21 +50,56 @@ namespace Mindsea.Game
             public Transform bone;
             public Vector3 axis;            // from the bone to its tip, in the bone's own space
             public float stiff, damp, air, most;
+            public Transform[] legs;        // for the robe: hip, knee, ankle, twice
+            public Vector3 outward;         // the side of the hips it hangs on, in the space of the hips
+            public Transform hips;
             Vector3 tip, speed;
+            Quaternion lying;
 
-            public void Follow(float dt, bool snap, Vector3 wind)
+            /// <summary>Cloth that has come to rest stays as it is.</summary>
+            public void Lie() { bone.localRotation = lying; }
+
+            // Cloth cannot go through the leg behind it: the tip is moved out until the leg has room.
+            Vector3 Clear(Vector3 at)
             {
-                Vector3 from = bone.position, wanted = bone.TransformVector(axis), goal = from + wanted;
+                if (legs == null) return at;
+                Vector3 side = hips.TransformDirection(outward);
+                Vector3 across = Vector3.Cross(hips.up, side).normalized;
+                float need = 0;
+                for (int i = 0; i < legs.Length; i += 3)
+                    for (int k = 0; k < 2; k++)
+                    {
+                        Vector3 a = legs[i + k].position, b = legs[i + k + 1].position;
+                        float t = Mathf.Clamp01(Vector3.Dot(at - a, b - a) / (b - a).sqrMagnitude);
+                        Vector3 near = a + (b - a) * t - at;
+                        float beside = Mathf.Abs(Vector3.Dot(near, across));
+                        float share = 1 - Mathf.Clamp01((beside - 0.06f) / 0.16f);
+                        need = Mathf.Max(need, (Vector3.Dot(near, side) + 0.095f) * share);
+                    }
+                return at + side * need;
+            }
+
+            /// <param name="rest">0 in flight, 1 when the pilot lies on the ground and the cloth settles.</param>
+            public void Follow(float dt, bool snap, Vector3 wind, float rest)
+            {
+                Vector3 from = bone.position, wanted = bone.TransformVector(axis);
+                float length = wanted.magnitude;
+                Vector3 goal = from + (Clear(from + wanted) - from).normalized * length;
+                bone.rotation = Quaternion.FromToRotation(wanted, goal - from) * bone.rotation;
+                wanted = goal - from;
                 if (snap || (tip - goal).sqrMagnitude > 4) { tip = goal; speed = Vector3.zero; return; }
-                speed += ((goal - tip) * stiff + (wind - speed) * air) * dt;
-                speed *= Mathf.Exp(-damp * dt);
+                speed += ((goal - tip) * (stiff * (1 - 0.75f * rest)) + (wind * (1 - 0.85f * rest) - speed) * air + Vector3.down * (14 * rest)) * dt;
+                speed *= Mathf.Exp(-damp * (1 + 1.6f * rest) * dt);
                 tip += speed * dt;
                 Vector3 now = Vector3.RotateTowards(wanted.normalized, (tip - from).normalized, most * Mathf.Deg2Rad, 0) * wanted.magnitude;
-                Vector3 kept = from + now;
+                Vector3 kept = from + (Clear(from + now) - from).normalized * length;
+                if (rest > 0 && kept.y < 0.03f) kept.y = Mathf.Lerp(kept.y, 0.03f, rest);
+                now = kept - from;
                 speed += (kept - tip) / Mathf.Max(dt, 1e-3f) * 0.4f;      // the cloth is not elastic
                 speed = Vector3.ClampMagnitude(speed, 25);
                 tip = kept;
                 bone.rotation = Quaternion.FromToRotation(wanted, now) * bone.rotation;
+                lying = bone.localRotation;
             }
         }
 
@@ -68,6 +113,8 @@ namespace Mindsea.Game
             // Loose things are chains of bones, named "skirt_0a", "skirt_0b" or "hair_1", "hair_2", from the root to the tip.
             // The nearer the tip, the slower it is pulled back and the further it may swing.
             var list = new List<Tail>();
+            Transform hips = bones["hips"];
+            knees = new[] { bones["thigh_l"], bones["shin_l"], bones["foot_l"], bones["thigh_r"], bones["shin_r"], bones["foot_r"] };
             void Chain(float stiff, float damp, float air, float most, params string[] names)
             {
                 for (int i = 0; i < names.Length; i++)
@@ -76,7 +123,8 @@ namespace Mindsea.Game
                     // The last bone has no child to point at. It goes on in the direction of the one before it.
                     Vector3 axis = i + 1 < names.Length ? bone.InverseTransformPoint(bones[names[i + 1]].position) : bone.parent.InverseTransformPoint(bone.position);
                     float far = names.Length > 1 ? i / (names.Length - 1f) : 1;
-                    list.Add(new Tail { bone = bone, axis = axis, stiff = Mathf.Lerp(stiff, stiff * 0.42f, far), damp = Mathf.Lerp(damp, damp * 0.7f, far), air = Mathf.Lerp(air, air * 1.9f, far), most = Mathf.Lerp(most * 0.55f, most, far) });
+                    Vector3 outward = Vector3.ProjectOnPlane(hips.InverseTransformPoint(bones[names[0]].position), Vector3.up).normalized;
+                    list.Add(new Tail { bone = bone, axis = axis, hips = hips, outward = outward, legs = names[0].StartsWith("skirt") ? knees : null, stiff = Mathf.Lerp(stiff, stiff * 0.42f, far), damp = Mathf.Lerp(damp, damp * 0.7f, far), air = Mathf.Lerp(air, air * 1.9f, far), most = Mathf.Lerp(most * 0.55f, most, far) });
                 }
             }
             for (int i = 0; i < 8; i++) Chain(130, 5.5f, 0.9f, 36, $"skirt_{i}a", $"skirt_{i}b", $"skirt_{i}c");
@@ -97,6 +145,11 @@ namespace Mindsea.Game
             lastVelocity = push = lean = leanSpeed = Vector3.zero;
             animator.speed = 1;
             animator.SetLayerWeight(Torso, torso = 0);
+            animator.SetLayerWeight(Legs, legs = 0);
+            surge = surgeSpeed = spin = spinSpeed = dropped = dropSpeed = fallTime = 0;
+            thrown = Vector3.zero;
+            kicks = down = false;
+            settled = 0;
             animator.Play("Move", 0, 0);
             shows = "Move";
             UnityEngine.Material[] materials = body.sharedMaterials;
@@ -121,6 +174,7 @@ namespace Mindsea.Game
             facing.y = 0;
             if (facing.sqrMagnitude > 0.01f && !defeated)
                 transform.rotation = fresh ? Quaternion.LookRotation(facing) : Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(facing), 1 - Mathf.Exp(-11 * dt));
+            if (defeated) Fall(center, footOffset, dt);
             if (dt <= 0) return;
 
             Vector3 change = fresh ? Vector3.zero : Vector3.ClampMagnitude((velocity - lastVelocity) / dt, 60);
@@ -145,11 +199,17 @@ namespace Mindsea.Game
                 leanSpeed += ((goal - lean) * Stiff - leanSpeed * Damp) * Mathf.Min(dt, 0.04f);
                 lean += leanSpeed * Mathf.Min(dt, 0.04f);
             }
-            Quaternion tilt = Quaternion.Euler(lean);
+            if (!held)
+            {
+                surgeSpeed += (-surge * 90 - surgeSpeed * 13) * Mathf.Min(dt, 0.04f);
+                surge += surgeSpeed * Mathf.Min(dt, 0.04f);
+                spin = Mathf.SmoothDamp(spin, 0, ref spinSpeed, 0.09f, 1400, dt);
+            }
+            Quaternion tilt = Quaternion.Euler(lean) * Quaternion.Euler(0, spin, 0);
             float breath = defeated ? 0 : 0.03f * Mathf.Sin(Time.time * 1.9f + transform.GetSiblingIndex()) * (1 - stride.magnitude);
             Vector3 waist = Vector3.up * Waist;
             model.localRotation = tilt;
-            model.localPosition = waist - tilt * waist + Vector3.up * breath;
+            model.localPosition = waist - tilt * waist + Vector3.up * breath + Vector3.forward * surge;
 
             sinceStrike += dt;
             bool acts = !defeated && Time.time < busyUntil;
@@ -157,6 +217,25 @@ namespace Mindsea.Game
             torso = Mathf.MoveTowards(torso, weight, dt * (weight > torso ? 16 : 3.6f));
             float eased = torso * torso * (3 - 2 * torso);
             animator.SetLayerWeight(Torso, eased);
+            float kick = acts && kicks ? 1 : 0;
+            legs = Mathf.MoveTowards(legs, kick, dt * (kick > legs ? 14 : 3));
+            animator.SetLayerWeight(Legs, legs * legs * (3 - 2 * legs));
+        }
+
+        // Only the picture falls. The fight is over, and its rules left the pilot where they were beaten.
+        void Fall(Vector3 center, float footOffset, float dt)
+        {
+            fallTime += dt;
+            Vector3 feet = center - Vector3.up * footOffset;
+            Vector3 carried = thrown * (1 - Mathf.Exp(-2.2f * fallTime)) / 2.2f;
+            bool stage = new Vector2(feet.x + carried.x, feet.z + carried.z).magnitude < Edge;
+            float ground = stage ? feet.y : 60;
+            dropSpeed += 11 * dt;
+            dropped = Mathf.Min(dropped + dropSpeed * dt, Mathf.Max(ground, 0));
+            transform.position = feet + carried - Vector3.up * dropped;
+            if (down || !stage || dropped < ground - 0.02f || fallTime < 0.5f) return;
+            down = true;
+            animator.CrossFadeInFixedTime("Down", 0.07f, 0);
         }
 
         /// <summary>"Raise" while a blade gathers overhead, "Draw" while it gathers behind, null otherwise. Call every frame.</summary>
@@ -176,10 +255,12 @@ namespace Mindsea.Game
                 sinceStrike = 0;
                 state = Strikes[strike];
                 // The whole body goes into it.
-                leanSpeed += new Vector3(strike == 2 ? 190 : 120, strike == 1 ? 260 : -170, strike == 1 ? -60 : 40);
+                leanSpeed += Throw[strike];
+                surgeSpeed += 2.6f;
+                if (state == "Whirl") { spin = -360; spinSpeed = 0; }
             }
-            else if (state == "Spell") leanSpeed += new Vector3(-110, 0, 0);
-            OneShot(state, state == "Spell" ? 0.95f : 0.62f, 0.05f);
+            else if (state == "Spell") { leanSpeed += new Vector3(-90, 0, 0); surgeSpeed -= 1.5f; }
+            OneShot(state, state == "Spell" ? 0.95f : 0.72f, 0.05f);
         }
 
         /// <param name="blow">Which way the blow pushes.</param>
@@ -191,7 +272,10 @@ namespace Mindsea.Game
             float force = Mathf.Lerp(150, 430, strength);
             leanSpeed += new Vector3(local.z * force, local.x * force * 0.7f, -local.x * force);
             heldUntil = Time.time + Mathf.Lerp(0.03f, HoldTime, strength);
-            if (strength > 0.15f) OneShot("Hit", 0.38f, 0.03f);
+            surgeSpeed += local.z * Mathf.Lerp(0.8f, 3.4f, strength);
+            thrown = blow.normalized * Mathf.Lerp(1.5f, 3.5f, strength);
+            thrown.y = 0;
+            if (strength > 0.15f) OneShot(local.x > 0 ? "HitRight" : "Hit", 0.42f, 0.03f);
         }
 
         public void Defeat()
@@ -201,6 +285,7 @@ namespace Mindsea.Game
             gathers = null;
             if (shows == "Defeat") return;
             shows = "Defeat";
+            legs = 0;
             animator.CrossFadeInFixedTime("Defeat", 0.12f, 0);
         }
 
@@ -209,7 +294,11 @@ namespace Mindsea.Game
             if (defeated) return;
             busyUntil = Time.time + seconds;
             gathers = null;
+            kicks = state != "Talisman";
             Act(state, torso > 0.1f ? fade : 0);
+            if (!kicks) return;
+            if (legs > 0.1f) animator.CrossFadeInFixedTime(state, fade, Legs, 0);
+            else animator.Play(state, Legs, 0);
         }
 
         void Act(string state, float fade)
@@ -239,6 +328,8 @@ namespace Mindsea.Game
 
         void Drag(int parts, Vector3 wind)
         {
+            settled = down ? settled + Time.deltaTime : 0;
+            if (settled > 1.8f) { foreach (Tail tail in tails) tail.Lie(); return; }
             // The bones are set from the clip once, so the small steps are taken one bone at a time from the root outwards.
             foreach (Tail tail in tails)
             {
@@ -246,7 +337,7 @@ namespace Mindsea.Game
                 for (int i = 0; i < parts; i++)
                 {
                     tail.bone.rotation = posed;
-                    tail.Follow(Time.deltaTime / parts, fresh, wind);
+                    tail.Follow(Time.deltaTime / parts, fresh, wind, Mathf.Clamp01(settled * 2));
                 }
             }
         }

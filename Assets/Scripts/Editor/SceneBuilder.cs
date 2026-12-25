@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -130,26 +131,31 @@ namespace Mindsea.Game.Editor
             move.blendParameter = "Sideways";
             move.blendParameterY = "Ahead";
             foreach (var (name, way) in new[] { ("Idle", Vector2.zero), ("Fly", Vector2.up), ("FlyBack", Vector2.down), ("FlyLeft", Vector2.left), ("FlyRight", Vector2.right) }) move.AddChild(clips[name], way);
-            controller.layers[0].stateMachine.AddState("Defeat").motion = clips["Defeat"];
-            controller.AddLayer(new AnimatorControllerLayer { name = "Torso", defaultWeight = 0, avatarMask = Torso(controller, who), stateMachine = new AnimatorStateMachine { name = "Torso", hideFlags = HideFlags.HideInHierarchy } });
-            AnimatorStateMachine torso = controller.layers[1].stateMachine;
-            AssetDatabase.AddObjectToAsset(torso, controller);
-            foreach (string name in new[] { "Cast", "Sweep", "Chop", "Spell", "Talisman", "Hit", "Raise", "Draw" }) torso.AddState(name).motion = clips[name];
+            foreach (string name in new[] { "Defeat", "Down" }) controller.layers[0].stateMachine.AddState(name).motion = clips[name];
+            // The legs join in for the moment of a strike, but keep to the flight while a blade only gathers.
+            string[] acts = { "Cast", "Sweep", "Chop", "Lift", "Whirl", "Spell", "Hit", "HitRight" };
+            Layer(controller, who, "Torso", clips, acts.Concat(new[] { "Talisman", "Raise", "Draw" }), Trunk);
+            Layer(controller, who, "Legs", clips, acts, t => t.name.StartsWith("thigh") || t.name.StartsWith("shin") || t.name.StartsWith("foot"));
             return controller;
         }
 
-        static AvatarMask Torso(AnimatorController controller, string who)
+        static bool Trunk(Transform bone) => bone.GetComponentsInParent<Transform>(true).Any(t => t.name == "spine") && !bone.name.StartsWith("hair") && !bone.name.StartsWith("cape");
+
+        static void Layer(AnimatorController controller, string who, string name, Dictionary<string, AnimationClip> clips, IEnumerable<string> states, System.Func<Transform, bool> part)
         {
             Transform model = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Models/" + who + ".fbx").transform;
             Transform[] bones = model.GetComponentsInChildren<Transform>();
-            var mask = new AvatarMask { name = "Torso", transformCount = bones.Length };
+            var mask = new AvatarMask { name = name, transformCount = bones.Length };
             for (int i = 0; i < bones.Length; i++)
             {
                 mask.SetTransformPath(i, AnimationUtility.CalculateTransformPath(bones[i], model));
-                mask.SetTransformActive(i, bones[i].GetComponentsInParent<Transform>(true).Any(t => t.name == "spine") && !bones[i].name.StartsWith("hair") && !bones[i].name.StartsWith("cape"));
+                mask.SetTransformActive(i, part(bones[i]));
             }
             AssetDatabase.AddObjectToAsset(mask, controller);
-            return mask;
+            var machine = new AnimatorStateMachine { name = name, hideFlags = HideFlags.HideInHierarchy };
+            AssetDatabase.AddObjectToAsset(machine, controller);
+            foreach (string state in states) machine.AddState(state).motion = clips[state];
+            controller.AddLayer(new AnimatorControllerLayer { name = name, defaultWeight = 0, avatarMask = mask, stateMachine = machine });
         }
 
         static PilotView Pilot(int side)

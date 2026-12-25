@@ -352,7 +352,7 @@ part(c.loft("gourd", [c.ellipse(gourd + UP * z, (r, 0, 0), (0, r, 0), 16) for z,
 for side in "lr":
     knee, ankle, toe = J["calf_" + side][0], J["foot_" + side][0], J["ball_" + side][1]
     leg = body.shell("trouser", lambda p, i: 0.004, TROUSER,
-                     lambda p, f: all(share(i, "thigh_" + side, "shin_" + side) > 0.5 for i in f) and p.z < 0.66, cuts=0)
+                     lambda p, f: all(share(i, "thigh_" + side, "shin_" + side) > 0.5 for i in f) and p.z < 0.94, cuts=0)
     part(leg, like_body)
     shaft = [(ankle.lerp(knee, t), r) for t, r in ((-0.12, 0.052), (0.02, 0.050), (0.14, 0.052), (0.34, 0.057), (0.50, 0.063), (0.53, 0.060))]
     part(c.loft("shaft", [c.ellipse(q + Vector((0, 0.006, 0)), (r, 0, 0), (0, r * 1.08, 0), 20) for q, r in shaft], LEATHER, False, False), lambda p, i, side=side, z=ankle.z: {"shin_" + side: lerp01(p.z, z - 0.01, z + 0.06), "foot_" + side: 1 - lerp01(p.z, z - 0.01, z + 0.06)})
@@ -692,7 +692,7 @@ if "preview" in option:
     folder = option["preview"]
     os.makedirs(folder, exist_ok=True)
     views = {"front": (1.5, -3.6, 1.35), "side": (3.9, -0.4, 1.2), "back": (-1.4, 3.6, 1.6)}
-    for name, frame in (("Idle", 1), ("Fly", 11), ("FlyBack", 13), ("FlyRight", 13), ("Cast", 2), ("Cast", 7), ("Sweep", 7), ("Chop", 2), ("Chop", 7), ("Spell", 10), ("Hit", 2), ("Raise", 1), ("Draw", 1)):
+    for name, frame in (("Idle", 1), ("Fly", 11), ("FlyBack", 13), ("FlyRight", 13), ("Cast", 1), ("Cast", 8), ("Sweep", 2), ("Sweep", 7), ("Sweep", 12), ("Chop", 1), ("Chop", 8), ("Lift", 1), ("Lift", 8), ("Whirl", 6), ("Spell", 7), ("Spell", 11), ("Hit", 2), ("HitRight", 2), ("Defeat", 14), ("Down", 8), ("Down", 31), ("Raise", 1), ("Draw", 1)):
         rig.animation_data.action = actions[name]
         bpy.context.scene.frame_set(frame)
         for view, camera in views.items():
