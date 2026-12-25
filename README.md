@@ -61,6 +61,15 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 
 固定的开头有 `左键` `右键` `松开` `移动` `施法` `自动`，一行一件事，不超过 20 个字，写玩家看得到的效果。
 
+## 右键试炼
+
+备战界面上方的“右键试炼”是三局短战，只练一件事：右键什么时候松开。移动、瞄准和左键都由固定的指令完成，按住右键（或 K）就开始，默认半速。
+
+- 准星下方有两个标记，左边是你按没按，右边是功法正在做什么：听你的在后退，还是有剑飞来、先躲了再说。后者是把同一时刻的功法按与不按各算一遍得来的，不是猜的。
+- 打完会用别的松手时间把同一局重打几十遍，用一两句话说明这次按键改变了什么。结论只对这一局成立。
+- 三局的起点都是试出来的：一次不按会输，一直不松也会输。规则一改就要重新核对，用菜单 MindSea/Check Drill。
+- 双方的功法和对手的判断方式取自 0.3e 研究，放在 `Assets/StreamingAssets/Drill`，不出现在配置列表里。
+
 ## 让自己的 Agent 上场
 
 备战界面里，“我方”和“对手”都可以选“你的 Agent”，由你自己的 Codex、Claude Code、Antigravity 等来操纵人物。它每隔几秒看一次战况、下一道战术，细节由功法执行。用你的 Agent 打开 `~/MindSea`，对它说“上场打一场”就行。不需要 API key，只有本机能连。详见 [让自己的 Agent 上场](docs/agent-play.md)。
@@ -106,6 +115,7 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 | `cast` `refused` `burst` | 法术放出、没放出和原因、炸开 |
 | `steer` | 谁在带人物走：`own` 按键，`auto` 功法，`dodge` 功法在避让，`still` 没动。由指令推算，变化要持续 0.1 秒才记 |
 | `launch` | 兵器开始冲向对手。由速度和方向推算，不是规则里的事件 |
+| `key` | 只在试炼里有。`heard`：此刻右键会改变身法。`covered`：本来会，但功法正忙着躲来剑。`idle`：按不按都一样 |
 | `lost` `regained` | 兵器离主人超过 24 米，失去控制，或重新受控 |
 | `talisman` | 哪张符触发，`left` 是剩余次数 |
 | `hurt` | 被谁的哪件东西打伤，`amount` 是伤害，`left` 是剩余生命 |

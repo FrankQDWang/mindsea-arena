@@ -8,11 +8,12 @@ namespace Mindsea.Game.Editor
 {
     /// <summary>
     /// Films a battle from the command line, without -quit:
-    /// Unity -batchmode -projectPath . -executeMethod Mindsea.Game.Editor.FilmCommand.Run -film folder [-frames 900] [-pair 听风,镇岳] [-play] [-opponent Agent|Partner|Dummy] [-level 0..2] [-guest 0|1|01 [-wait seconds]] [-setup] [-replay] [-save]
+    /// Unity -batchmode -projectPath . -executeMethod Mindsea.Game.Editor.FilmCommand.Run -film folder [-frames 900] [-pair 听风,镇岳] [-play] [-opponent Agent|Partner|Dummy] [-level 0..2] [-guest 0|1|01 [-wait seconds]] [-setup] [-replay] [-save] [-drill 0..2 -release seconds]
     /// With -play, scripted key and mouse events play side A through the real controls. With -setup, the film
     /// shows the screen before the fight instead and clicks through it.
     /// With -guest, the given sides are open to outside agents, and the film runs no faster than real time. It
     /// shows the screen before the fight for -wait seconds first, so that they can join.
+    /// With -drill, it plays that round of the drill and lets go of the key at the given second of the fight.
     /// With -replay, it shows the newest saved fight again.
     /// Filmed fights are not added to the player's own records unless -save is given.
     /// </summary>
@@ -55,6 +56,12 @@ namespace Mindsea.Game.Editor
                 {
                     var newest = BattleRecord.List(1)[0];
                     battle.Replay(newest.Key, newest.Value);
+                }
+                else if (Given("-drill"))
+                {
+                    film.drill = int.Parse(Argument("-drill", "0"));
+                    film.release = float.Parse(Argument("-release", "1.5"), System.Globalization.CultureInfo.InvariantCulture);
+                    battle.Practise(film.drill);
                 }
                 else if (Given("-setup") || Given("-wait")) battle.Choose();
                 else battle.Begin();

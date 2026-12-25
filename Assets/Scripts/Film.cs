@@ -18,6 +18,8 @@ namespace Mindsea.Game
         public int frames = 900, width = 1280, height = 720;
         public bool play, setup, live;
         public float wait;
+        public int drill = -1;      // the round of the drill to play, with the key let go after so many seconds
+        public float release;
         public Battle battle;
         public System.Action done;
         const float ReadingTime = 4;
@@ -31,7 +33,7 @@ namespace Mindsea.Game
         void Start()
         {
             Time.captureFramerate = 30;
-            if (play || setup)
+            if (play || setup || drill >= 0)
             {
                 InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
                 InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
@@ -77,6 +79,7 @@ namespace Mindsea.Game
                 wait = 0;
                 battle.Begin();
             }
+            if (drill >= 0) Hold();
             if (!play) return;
             float t = Time.timeSinceLevelLoad - ReadingTime;
             if (t < 0) return;
@@ -88,6 +91,16 @@ namespace Mindsea.Game
             if (t % 12 < 0.2f) keys.Set(Key.Digit1, true);
             InputSystem.QueueStateEvent(Keyboard.current, keys);
             InputSystem.QueueStateEvent(Mouse.current, new MouseState().WithButton(t % 6 < 3 ? MouseButton.Left : MouseButton.Right, t % 3 < 2));
+        }
+
+        // Reads the page, clicks it away, and holds the key until the fight has gone on for a given time.
+        void Hold()
+        {
+            float t = (float)saved / Time.captureFramerate;     // the drill slows the game's own clock
+            InputSystem.QueueStateEvent(Mouse.current, new MouseState().WithButton(MouseButton.Left, t > 2 && t < 2.2f));
+            var keys = new KeyboardState();
+            keys.Set(Key.K, t > 3.5f && !battle.Over && battle.World.Tick < release * 60);
+            InputSystem.QueueStateEvent(Keyboard.current, keys);
         }
 
         void LateUpdate()

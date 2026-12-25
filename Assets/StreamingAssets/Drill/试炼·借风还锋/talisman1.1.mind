@@ -1,0 +1,16 @@
+mindsea/3
+axis unit foe
+speed num 30
+launch scale axis speed
+goal add launch drift
+act sub goal vel
+range len foe
+reach num 1.95
+near lt range reach
+rel sub vel drift
+closure dot rel axis
+low num 4
+ready lt low closure
+go both ready near
+when go
+push act

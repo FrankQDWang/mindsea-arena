@@ -1,0 +1,35 @@
+mindsea/2
+axis unit foe
+rel sub vel drift
+closing dot axis rel
+along scale axis closing
+off sub along rel
+gain num 7
+fix scale off gain
+dist len foe
+close num 0.86
+near lt dist close
+cut num -1
+bounce lt closing cut
+hit both near bounce
+state len r0
+ready num 0.5
+retreat lt ready state
+back either hit retreat
+reset num 3.94
+too_close lt dist reset
+rev both back too_close
+speed num 24
+slow num -9.4
+full scale axis speed
+pace scale axis slow
+attack select held full axis
+goal select rev pace attack
+drive sub goal along
+error add drive fix
+power num 13
+force scale error power
+keep select rev up zero
+out select visible force zero
+save0 keep
+push out

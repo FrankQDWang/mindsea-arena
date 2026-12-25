@@ -64,10 +64,12 @@ namespace Mindsea.Game
         readonly BattleCamera view;
         readonly Press strike = new Press(), change = new Press(), cast = new Press();
         readonly HashSet<string> fingers = new HashSet<string>();     // keys that are down
+        readonly bool taps;     // whether a short tap counts longer than the finger was down
         bool armed;     // false until the click that started or resumed the fight is let go
         public int Focus = 1;
         /// <summary>How much longer each key counts: 1 while it is down, then falling to 0.</summary>
         public float Strike => strike.Share(TapStrike);
+        public bool ChangeDown => change.On;
         public float Change => change.Share(TapStrike);
         /// <summary>What the fingers did since the list was last cleared, for the record of the fight.</summary>
         public readonly List<string> Fingers = new List<string>();
@@ -92,7 +94,11 @@ namespace Mindsea.Game
             public void Clear() { left = 0; down = false; }
         }
 
-        public PlayerControl(BattleCamera view) { this.view = view; }
+        public PlayerControl(BattleCamera view, bool taps = true)
+        {
+            this.view = view;
+            this.taps = taps;
+        }
 
         /// <summary>Key presses are read once per rendered frame, so none is lost between world steps.</summary>
         public void Poll(int weaponCount)
@@ -131,7 +137,7 @@ namespace Mindsea.Game
             if (began) Fingers.Add("press," + name);
             if (isDown) fingers.Add(name); else fingers.Remove(name);
             if (!isDown && (was || began)) Fingers.Add("release," + name);
-            key.Poll(began, isDown, tap);
+            key.Poll(began, isDown, taps ? tap : 0);
         }
 
         public InputFrame Read(Arena world, int side)

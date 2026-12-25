@@ -1,0 +1,16 @@
+mindsea/3
+s num 33
+dir unit foe
+go scale dir s
+target add go drift
+dv sub target vel
+d len foe
+lim num 1.85
+use lt d lim
+rel sub vel drift
+v dot rel dir
+k num 4
+fast lt k v
+ok both use fast
+when ok
+push dv

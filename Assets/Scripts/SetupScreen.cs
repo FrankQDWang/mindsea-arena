@@ -163,8 +163,9 @@ namespace Mindsea.Game
             Choice(bar, 140, -16, Feel.Names, () => match.feel, i => match.feel = i);
             start = Ui.Button(bar, Bottom, new Vector2(0, 50), new Vector2(592, 78), "开始", 34, () => battle.Begin());
             start.image.color = Ui.Chosen;
-            Ui.Button(transform, Top, new Vector2(-88, -60), new Vector2(164, 46), "战斗记录", 21, PickBattle);
-            Ui.Button(transform, Top, new Vector2(88, -60), new Vector2(164, 46), "退出游戏", 21, Application.Quit);
+            Ui.Button(transform, Top, new Vector2(-176, -60), new Vector2(164, 46), "右键试炼", 21, () => battle.Practise(0));
+            Ui.Button(transform, Top, new Vector2(0, -60), new Vector2(164, 46), "战斗记录", 21, PickBattle);
+            Ui.Button(transform, Top, new Vector2(176, -60), new Vector2(164, 46), "退出游戏", 21, Application.Quit);
             if (Workshop.Here) Ui.Button(transform, Bottom, new Vector2(0, 282), new Vector2(320, 50), "用我的 Agent 创造新招式", 21, Create);
             Text own = Ui.Label(bar, Bottom, new Vector2(0, 12), new Vector2(600, 28), 16, TextAnchor.MiddleCenter);
             own.color = Ui.Faint;

@@ -62,6 +62,8 @@ namespace Mindsea.Game
         public static string Own => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "MindSea", "Loadouts");
 
         public static List<Kit> Kits { get; private set; } = new List<Kit>();
+        // Only for the drill, so they are not offered for a fight.
+        static List<Kit> drill = new List<Kit>();
 
         /// <summary>Own kits first, newest first. An own kit replaces a shipped one of the same name.</summary>
         public static void Scan()
@@ -69,10 +71,11 @@ namespace Mindsea.Game
             Kits = Folders(Own).OrderByDescending(d => d.LastWriteTimeUtc)
                 .Concat(Folders(BuiltIn).OrderBy(d => d.Name, StringComparer.Ordinal))
                 .GroupBy(d => d.Name.Normalize()).Select(g => Read(g.First())).Where(k => k.Parts.Count > 0).ToList();
+            drill = Folders(Path.Combine(Application.streamingAssetsPath, "Drill")).Select(Read).ToList();
         }
 
-        public static Part Find(string id) => string.IsNullOrEmpty(id) ? null : Kits.SelectMany(k => k.Parts).FirstOrDefault(p => p.Id == id);
-        public static Kit FindKit(string name) => Kits.FirstOrDefault(k => k.Name == name);
+        public static Part Find(string id) => string.IsNullOrEmpty(id) ? null : Kits.Concat(drill).SelectMany(k => k.Parts).FirstOrDefault(p => p.Id == id);
+        public static Kit FindKit(string name) => Kits.Concat(drill).FirstOrDefault(k => k.Name == name);
 
         static IEnumerable<DirectoryInfo> Folders(string root)
         {

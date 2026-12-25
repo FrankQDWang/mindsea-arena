@@ -23,6 +23,7 @@ namespace Mindsea.Game
         Battle battle;
         Text again;
         HandView hand;
+        DrillView drill;
         Image noticeBack;
         Text notice;
         float noticeLeft;   // seconds
@@ -76,6 +77,7 @@ namespace Mindsea.Game
             keysBack = Ui.Box(transform, new Vector2(0.5f, 0), new Vector2(0, 66), new Vector2(100, 46), new Color(0.05f, 0.07f, 0.09f, 0.55f));
             keys = Ui.Label(keysBack.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1800, 44), 26, TextAnchor.MiddleCenter);
             guide = new KeyGuide(transform, () => battle.Choose());
+            drill = new DrillView(transform, FindAnyObjectByType<Battle>());
             crosshair = Ui.Box(transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(6, 6), new Color(1, 1, 1, 0.85f)).gameObject;
         }
 
@@ -102,6 +104,8 @@ namespace Mindsea.Game
             keys.text = "";
             focusShown = 0;
             guide.Hide();
+            drill.Hide();
+            if (battle.Drill != null) help.text = "K 或右键 按住、松开    Esc 暂停、看说明    R 重来    Tab 离开试炼    M 静音";
         }
 
         public void Show(Arena world, int[,] talismansUsed, Camera view, Color[] qiColors)
@@ -146,7 +150,7 @@ namespace Mindsea.Game
             }
             veinState.text = holder >= 0 ? NameOf(holder) + "占灵脉" : world.InVein(0) ? "灵脉争夺中" : "灵脉无人";
             veinState.color = holder >= 0 ? Color.Lerp(qiColors[holder], Color.white, 0.65f) : Ui.Paper;
-            if (personal && !result.activeSelf && !world.InVein(0)) Point(view, world);
+            if (personal && battle.Drill == null && !result.activeSelf && !world.InVein(0)) Point(view, world);
         }
 
         // "我方" for the person's own side, because the names of two kits say little in the middle of a fight.
@@ -229,6 +233,28 @@ namespace Mindsea.Game
             else guide.Show(heading, build, next);
             crosshair.SetActive(heading == null);
         }
+
+        /// <summary>The page that explains the drill, shown before it and while it is paused.</summary>
+        public void DrillGuide(bool there)
+        {
+            drill.Explain(battle.Drill, there);
+            crosshair.SetActive(!there);
+        }
+
+        public void DrillSpeed() => drill.Speed(battle.Drill);
+
+        public void ShowDrill(bool down, bool waiting, bool running) => drill.Show(battle.Drill, down, waiting, running);
+
+        /// <summary>What the person's key did on a time line. The words follow with DrillExplained.</summary>
+        public void DrillResult()
+        {
+            title.rectTransform.anchoredPosition = new Vector2(0, 176);
+            subtitle.rectTransform.anchoredPosition = new Vector2(0, 92);
+            drill.Result(battle.Drill);
+            Quiet();
+        }
+
+        public void DrillExplained(string words) => drill.Explained(words);
 
         /// <summary>Where the damage came from, for both sides.</summary>
         public void Result(BattleReport report, bool replay)

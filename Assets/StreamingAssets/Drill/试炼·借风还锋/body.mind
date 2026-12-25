@@ -1,0 +1,12 @@
+mindsea/2
+back sub zero aim
+dist len foe
+bound num 16.3
+near lt dist bound
+evade sub zero offset
+direction select incoming evade back
+wants either alt incoming
+flee both near wants
+safe both flee visible
+mix select safe direction stick
+push mix

@@ -42,6 +42,8 @@ namespace Mindsea.Game
         public bool Fighting => World != null && !setup.Open && replay == null && !over;
         public bool Over => over;
         public AgentLine Agents { get; private set; }
+        /// <summary>The drill on stage, or null for an ordinary fight.</summary>
+        public Drill Drill { get; private set; }
         string VeinRule => World.Laws.VeinTicks > 0 ? "打倒对手，或独自占住台中央的灵脉累计 " + World.Laws.VeinTicks / 60 + " 秒" : "";
 
         readonly Loadout[] loadouts = new Loadout[2];
@@ -60,6 +62,7 @@ namespace Mindsea.Game
         float pending, ready;
         float lastHit, roundDamage, sinceHit;
         bool over, paused;
+        bool lifted;            // drill only: the key was up since the round was set up
         int veinHolder, veinWarned;
         float veinSounded, heldBack, powerless;
         readonly SteeringWatch[] steers = { new SteeringWatch(), new SteeringWatch() };
@@ -80,6 +83,7 @@ namespace Mindsea.Game
         public void Choose()
         {
             view.MouseCaptured = false;
+            Drill = null;
             hud.gameObject.SetActive(false);
             setup.Show();
         }
@@ -97,7 +101,33 @@ namespace Mindsea.Game
             if (match.builds.Any(b => b.Problem(Laws.Draft02) != null)) return;
             if (keepRecords) PlayerPrefs.SetString(SavedMatch, JsonUtility.ToJson(match));
             replay = null;
+            Drill = null;
             Enter(true);
+        }
+
+        /// <summary>Starts a round of the drill, in which only the second key is the person's.</summary>
+        public void Practise(int round)
+        {
+            replay = null;
+            float speed = Drill?.Speed ?? Mindsea.Game.Drill.Slow;
+            bool first = Drill == null;
+            Drill = new Drill(round, KitOf(Mindsea.Game.Drill.Own).ToLoadout(), KitOf(Mindsea.Game.Drill.Foe).ToLoadout()) { Speed = speed };
+            Enter(first);
+        }
+
+        static Build KitOf(string name)
+        {
+            var build = new Build();
+            build.Use(Library.FindKit(name));
+            return build;
+        }
+
+        public void NextDrill() => Practise(Drill.Last ? 0 : Drill.Round + 1);
+
+        public void ChangeDrillSpeed()
+        {
+            Drill.Speed = Drill.Speed < 1 ? 1 : Mindsea.Game.Drill.Slow;
+            hud.DrillSpeed();
         }
 
         /// <summary>Shows a saved fight again.</summary>
@@ -105,6 +135,7 @@ namespace Mindsea.Game
         {
             replay = folder;
             replayed = report;
+            Drill = null;
             Enter(false);
         }
 
@@ -114,17 +145,29 @@ namespace Mindsea.Game
             hud.gameObject.SetActive(true);
             Restart();
             hud.Begin(this);
-            hud.Message(replay != null ? "重放" : "准备", VeinRule);
             ready = ReadySeconds;
+            lifted = false;
+            Ready();
             view.MouseCaptured = Playing && !explain;
             paused = Playing && explain;
             if (paused) Explain();
+        }
+
+        void Ready()
+        {
+            if (Drill != null) hud.Message("", "");      // it has a sign of its own
+            else hud.Message(replay != null ? "重放" : "准备", VeinRule);
         }
 
         /// <summary>The fight stands still while the person reads what the keys do.</summary>
         void Explain()
         {
             hud.Message("", "");
+            if (Drill != null)
+            {
+                hud.DrillGuide(true);
+                return;
+            }
             bool started = World.Tick > 0;
             hud.Guide(started ? "暂停" : "这一场你带的招式：" + loadouts[0].Name, Shown.builds[0], started ? "点击空白处继续" : "点击空白处开打");
         }
@@ -137,6 +180,12 @@ namespace Mindsea.Game
                 Shown.playing = false;
                 for (int side = 0; side < 2; side++) loadouts[side] = BattleRecord.ReadLoadout(replay, side, replayed.Sides[side].Name);
             }
+            else if (Drill != null)
+            {
+                Drill = Drill.Again();
+                Shown = new Match { builds = new[] { KitOf(Mindsea.Game.Drill.Own), KitOf(Mindsea.Game.Drill.Foe) } };
+                for (int side = 0; side < 2; side++) loadouts[side] = Shown.builds[side].ToLoadout();
+            }
             else
             {
                 Shown = match;
@@ -145,12 +194,14 @@ namespace Mindsea.Game
                     : match.opponent == Opponent.Partner ? match.builds[1].ToHarmless() : new Loadout("木桩", new Weapon[0]);
             }
             World = new Arena(Feel.Apply(Shown.feel), loadouts[0], loadouts[1]);
-            Spawn.Place(World, setup.Open ? PreviewDistance : startDistance);
-            player = Shown.playing ? new PlayerControl(view) : null;
+            float distance = Drill?.Distance ?? startDistance;
+            Spawn.Place(World, setup.Open ? PreviewDistance : distance);
+            player = Shown.playing ? new PlayerControl(view, Drill == null) : null;
             control[0] = Shown.playing ? (IPilotControl)player : new AgentControl(AgentControl.Levels.Length - 1);
             control[1] = Shown.Training ? (IPilotControl)new IdleControl() : new AgentControl(Shown.level);
+            if (Drill != null) Mindsea.Game.Drill.Pilots(() => player.ChangeDown).CopyTo(control, 0);
             Agents.Clear();
-            if (!setup.Open && replay == null)
+            if (!setup.Open && replay == null && Drill == null)
                 for (int side = 0; side < 2; side++)
                     if (Shown.Guest(side)) control[side] = Agents.Seated(side, control[side]);
             if (replay != null)
@@ -159,7 +210,8 @@ namespace Mindsea.Game
                 for (int side = 0; side < 2; side++) control[side] = new ReplayControl(frames[side]);
             }
             input[0] = input[1] = default;
-            record = setup.Open || replay != null || Shown.Training ? null : new BattleRecord(World, loadouts, Shown, startDistance);
+            record = setup.Open || replay != null || Shown.Training ? null : new BattleRecord(World, loadouts, Shown, distance);
+            if (Drill != null) (record.Report.Sides[0].PlayedBy, record.Report.Sides[1].PlayedBy) = ("人（试炼，只管右键）", "试炼对手");
             strikes.Restart(World);
             pending = 0;
             lastHit = roundDamage = sinceHit = 0;
@@ -201,17 +253,22 @@ namespace Mindsea.Game
             if (!setup.Open) HandleKeys();
             if (setup.Open)
             {
+                Time.timeScale = 1;
                 if (World != null) Draw(1);
                 return;
             }
             player?.Poll(World.WeaponSlots);
-            if (Playing) hud.Focus(Shown.builds[0], player.Focus);
+            if (Playing && Drill == null) hud.Focus(Shown.builds[0], player.Focus);
+            Time.timeScale = Drill != null && !over ? Drill.Speed : 1;
 
             // The player's battle runs only while the mouse is captured, so Esc or leaving the window pauses it.
             float passed = !Playing || view.MouseCaptured ? Mathf.Min(Time.deltaTime, 0.1f) : 0;
             if (ready > 0)
             {
-                ready -= passed;
+                // The drill waits for the key, so that its first moment is always the same.
+                if (Drill == null) ready -= passed;
+                else if (!player.ChangeDown) lifted = true;
+                else if (lifted) ready = 0;
                 if (ready <= 0) hud.Message("", "");
             }
             else pending += passed;
@@ -244,8 +301,8 @@ namespace Mindsea.Game
                     if (paused) Explain();
                     else
                     {
-                        hud.Guide(null);
-                        hud.Message(ready > 0 ? "准备" : "", ready > 0 ? VeinRule : "");
+                        if (Drill != null) hud.DrillGuide(false); else hud.Guide(null);
+                        if (ready > 0) Ready(); else hud.Message("", "");
                     }
                 }
             }
@@ -277,6 +334,15 @@ namespace Mindsea.Game
             hud.Trouble(powerless > 0.4f ? "灵力见底，剑使不上劲" : heldBack > 0.25f ? "灵力不够，剑先收着回气" : null);
         }
 
+        // What the technique makes of the second key, on the screen and in the record.
+        void WatchKey()
+        {
+            int before = Drill.Effects.Count - 1;
+            Drill.Before(World, input[0]);
+            KeyEffect now = Drill.Effects[before + 1];
+            if (before < 0 || now != Drill.Effects[before]) record?.Note(World, 0, "key," + (now == KeyEffect.Acting ? "heard" : now == KeyEffect.Covered ? "covered" : "idle"));
+        }
+
         void Advance()
         {
             for (int i = 0; i < World.B.Length; i++) if (World.B[i] != null) previous[i] = World.B[i].P.ToUnity();
@@ -287,6 +353,7 @@ namespace Mindsea.Game
                 player.Fingers.Clear();
             }
             record?.Before(World, input[0], input[1]);
+            if (Drill != null) WatchKey();
             for (int side = 0; side < 2; side++)
             {
                 refusals[side] = input[side].Cast && !castWas[side] ? Readings.SpellRefusal(World, side) : null;
@@ -312,7 +379,7 @@ namespace Mindsea.Game
             for (int i = 0; i < World.ImpactCount; i++) Sound(World.Impacts[i]);
             for (int i = 0; i < World.EventCount; i++) Show(World.Events[i]);
             HearVein();
-            if (Playing) WatchBlades();
+            if (Playing && Drill == null) WatchBlades();
             if (Shown.Training) Train(hurt);
             else if (World.Finished) Finish();
         }
@@ -406,7 +473,7 @@ namespace Mindsea.Game
                     break;
                 case EventKind.Talisman:
                     talismansUsed[e.Side, e.Index]++;
-                    if (e.Side == 0 && Playing) hud.Notice(BattleHud.TalismanNames[e.Index] + "触发，还剩 " + (World.Laws.TalismanUses - talismansUsed[0, e.Index]) + " 次", false);
+                    if (e.Side == 0 && Playing && Drill == null) hud.Notice(BattleHud.TalismanNames[e.Index] + "触发，还剩 " + (World.Laws.TalismanUses - talismansUsed[0, e.Index]) + " 次", false);
                     pilots[e.Side].Cast("Talisman");
                     Sounds.Play("Talisman", at, 0.8f);
                     Effects.Burst(Effects.Look("talisman", Shown.builds[e.Side].TalismanLook(e.Index), talismanTrigger), at, direction, qiColors[e.Side]);
@@ -455,7 +522,18 @@ namespace Mindsea.Game
             }
             BattleReport report = record?.Report ?? replayed;
             hud.Message(title, how);
-            hud.Result(report, replay != null);
+            if (Drill != null) ExplainDrill(winner == 0);
+            else hud.Result(report, replay != null);
+        }
+
+        // The other ways this round could have gone are fought beside the stage, on another thread.
+        async void ExplainDrill(bool won)
+        {
+            Drill drill = Drill;
+            Arena fought = World;
+            hud.DrillResult();
+            string words = await System.Threading.Tasks.Task.Run(() => drill.Explain(won));
+            if (this && World == fought) hud.DrillExplained(words);
         }
 
         void Draw(float t)
@@ -479,7 +557,9 @@ namespace Mindsea.Game
             if (setup.Open) return;
             hud.Show(World, talismansUsed, view.GetComponent<Camera>(), qiColors);
             hud.ShowAgents(Agents);
-            if (Playing && !over && !paused) hud.ShowHand(player, steers[0]); else hud.HideHand();
+            if (Drill != null) hud.ShowDrill(player.ChangeDown, !paused && ready > 0, !over && !paused && ready <= 0);
+            else if (Playing && !over && !paused) hud.ShowHand(player, steers[0]);
+            else hud.HideHand();
         }
     }
 }

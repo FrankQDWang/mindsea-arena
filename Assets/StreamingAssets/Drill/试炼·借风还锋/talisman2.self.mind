@@ -1,0 +1,27 @@
+mindsea/3
+axis unit relative
+side cross axis up
+n unit side
+crossing dot n offset
+lo num 0
+flip lt lo crossing
+neg sub zero n
+evade select flip neg n
+power num 8
+dodge scale evade power
+weight num 8.5
+back scale axis weight
+dv add dodge back
+dir unit offset
+speed dot dir relative
+cut num -6.2
+fast lt speed cut
+d len offset
+dt num 0.22
+window plus dt age
+travel mul window speed
+remain plus d travel
+go lt remain lo
+act both fast go
+when act
+push dv
