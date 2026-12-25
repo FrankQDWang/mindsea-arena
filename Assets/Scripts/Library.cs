@@ -36,7 +36,12 @@ namespace Mindsea.Game
         }
 
         /// <summary>A body technique that never reads the stick moves on its own.</summary>
-        public bool IgnoresStick => Kind == PartKind.Body && !Regex.IsMatch(Regex.Replace(Text, "#.*", ""), @"\bstick\b");
+        public bool IgnoresStick => Kind == PartKind.Body && !Uses("stick");
+
+        /// <summary>What the author says each key does, by the key names in KeyGuide.</summary>
+        public readonly Dictionary<string, string> Keys = new Dictionary<string, string>();
+
+        public bool Uses(string input) => Regex.IsMatch(Regex.Replace(Text, "#.*", ""), @"\b" + input + @"\b");
     }
 
     /// <summary>A folder of techniques, used as a whole or taken apart.</summary>
@@ -125,7 +130,13 @@ namespace Mindsea.Game
             }
             else return;
             part.Text = File.ReadAllText(file.FullName);
-            part.Note = part.Text.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("#")).Select(l => l.TrimStart('#', ' ')).FirstOrDefault() ?? "";
+            part.Note = "";
+            foreach (string line in part.Text.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("#")))
+            {
+                KeyValuePair<string, string>? key = KeyGuide.Read(line);
+                if (key != null) part.Keys[key.Value.Key] = key.Value.Value;
+                else if (part.Note == "") part.Note = line.TrimStart('#', ' ');
+            }
             try
             {
                 if (part.Kind == PartKind.Weapon) Mindsea.Material.Find(part.Material);

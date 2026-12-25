@@ -19,6 +19,11 @@ namespace Mindsea.Game
         GameObject vein;
         GameObject crosshair, result;
         readonly Text[] accounts = new Text[2];
+        KeyGuide guide;
+        bool personal;      // the person plays side 0
+        Text keys;
+        Image keysBack;
+        int focusShown;
 
         void Awake()
         {
@@ -53,6 +58,9 @@ namespace Mindsea.Game
             for (int side = 0; side < 2; side++)
                 accounts[side] = Ui.Label(result.transform, new Vector2(side, 1), new Vector2(side == 0 ? 36 : -36, -24), new Vector2(510, 250), 23, TextAnchor.UpperLeft);
             resultHelp = Ui.Label(result.transform, new Vector2(0.5f, 0), new Vector2(0, 14), new Vector2(1080, 34), 22, TextAnchor.MiddleCenter);
+            keysBack = Ui.Box(transform, new Vector2(0.5f, 0), new Vector2(0, 66), new Vector2(100, 46), new Color(0.05f, 0.07f, 0.09f, 0.55f));
+            keys = Ui.Label(keysBack.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1800, 44), 26, TextAnchor.MiddleCenter);
+            guide = new KeyGuide(transform);
             crosshair = Ui.Box(transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(6, 6), new Color(1, 1, 1, 0.85f)).gameObject;
         }
 
@@ -64,12 +72,18 @@ namespace Mindsea.Game
             title.rectTransform.anchoredPosition = new Vector2(0, 90);
             subtitle.rectTransform.anchoredPosition = Vector2.zero;
             for (int side = 0; side < 2; side++) talismans[side] = battle.TalismanCount(side);
-            crosshair.SetActive(battle.Shown.playing);
+            personal = battle.Shown.playing;
+            crosshair.SetActive(personal);
             training.text = "";
             result.SetActive(false);
             help.text = !battle.Shown.playing
                 ? "观战中    Tab 换配置    R 重来    M 静音"
-                : "WASD 移动    空格 上升    Shift 下降    鼠标左键 出手    E 施法    1 / 2 换兵器    Q 锁定 / 自由视角    Tab 换配置    R 重来    M 静音    Esc 暂停";
+                : "WASD 移动    空格 上升    Shift 下降" + (battle.Shown.builds[0][3] != null ? "    E 施法" : "") + (battle.Shown.builds[0][1] != null && battle.Shown.builds[0][0] != null ? "    1 / 2 换兵器" : "")
+                    + "    Q 锁定 / 自由视角    Esc 暂停，看招式说明    Tab 换配置    R 重来    M 静音";
+            keysBack.enabled = false;
+            keys.text = "";
+            focusShown = 0;
+            guide.Hide();
         }
 
         public void Show(Arena world, int[,] talismansUsed, Camera view, Color[] qiColors)
@@ -114,11 +128,11 @@ namespace Mindsea.Game
             }
             veinState.text = holder >= 0 ? NameOf(holder) + "占灵脉" : world.InVein(0) ? "灵脉争夺中" : "灵脉无人";
             veinState.color = holder >= 0 ? Color.Lerp(qiColors[holder], Color.white, 0.65f) : Ui.Paper;
-            if (crosshair.activeSelf && !result.activeSelf && !world.InVein(0)) Point(view, world);
+            if (personal && !result.activeSelf && !world.InVein(0)) Point(view, world);
         }
 
         // "我方" for the person's own side, because the names of two kits say little in the middle of a fight.
-        string NameOf(int side) => crosshair.activeSelf ? side == 0 ? "我方" : "对手" : names[side].text;
+        string NameOf(int side) => personal ? side == 0 ? "我方" : "对手" : names[side].text;
 
         // While the vein is out of view, points to it from the nearest edge of the screen.
         void Point(Camera view, Arena world)
@@ -134,6 +148,24 @@ namespace Mindsea.Game
             veinPointer.rectTransform.anchorMin = veinPointer.rectTransform.anchorMax = new Vector2(0.5f, 0.5f) + offset;
             string arrow = Mathf.Abs(offset.x) / side > Mathf.Abs(offset.y) / up ? offset.x > 0 ? "▶" : "◀" : offset.y > 0 ? "▲" : "▼";
             veinPointer.text = arrow + " 灵脉 " + Mathf.Max(0, (world.B[0].P - world.Laws.Vein).Length() - world.Laws.VeinRadius).ToString("0") + " 米";
+        }
+
+        /// <summary>Says what the keys do with the weapon that is selected.</summary>
+        public void Focus(Build build, int focus)
+        {
+            if (focus == focusShown) return;
+            focusShown = focus;
+            keys.text = KeyGuide.Brief(build, focus);
+            keysBack.enabled = keys.text != "";
+            keysBack.rectTransform.sizeDelta = new Vector2(keys.preferredWidth + 56, 46);
+        }
+
+        /// <summary>The page with every key, shown before a fight and while it is paused. Null hides it.</summary>
+        public void Guide(string heading, Build build = null, string next = null)
+        {
+            if (heading == null) guide.Hide();
+            else guide.Show(heading, build, next);
+            crosshair.SetActive(heading == null);
         }
 
         /// <summary>Where the damage came from, for both sides.</summary>

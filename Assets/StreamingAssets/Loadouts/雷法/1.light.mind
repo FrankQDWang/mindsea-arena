@@ -1,5 +1,6 @@
 mindsea/2
 # 剑只守不攻：来剑就撞开，平时停在身前，省下灵力施法
+# 自动：来剑就撞开，平时停在身前
 lag num 0.08
 spot add home offset
 ahead scale relative lag

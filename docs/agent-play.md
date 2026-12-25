@@ -2,6 +2,8 @@
 
 你可以让自己的 Agent（Codex、Claude Code、Antigravity 或其他支持 MCP 的）操纵一个人物：替你打、当你的对手，或者两个 Agent 对打。不需要 API key，用的是你自己已经登录的 Agent。
 
+![Codex 和 Antigravity 对打](images/agents.jpg)
+
 ## 怎么用
 
 1. 打开游戏。一定要先开游戏，再开 Agent，否则 Agent 找不到它。

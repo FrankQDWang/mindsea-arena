@@ -40,6 +40,7 @@ namespace Mindsea.Game
         public bool Fighting => World != null && !setup.Open && replay == null && !over;
         public bool Over => over;
         public AgentLine Agents { get; private set; }
+        string VeinRule => World.Laws.VeinTicks > 0 ? "打倒对手，或独自占住台中央的灵脉累计 " + World.Laws.VeinTicks / 60 + " 秒" : "";
 
         readonly Loadout[] loadouts = new Loadout[2];
         readonly IPilotControl[] control = new IPilotControl[2];
@@ -56,7 +57,7 @@ namespace Mindsea.Game
         BattleReport replayed;
         float pending, ready;
         float lastHit, roundDamage, sinceHit;
-        bool over;
+        bool over, paused;
         int veinHolder, veinWarned;
         float veinSounded;
 
@@ -91,7 +92,7 @@ namespace Mindsea.Game
             if (match.builds.Any(b => b.Problem(Laws.Draft02) != null)) return;
             if (keepRecords) PlayerPrefs.SetString(SavedMatch, JsonUtility.ToJson(match));
             replay = null;
-            Enter();
+            Enter(true);
         }
 
         /// <summary>Shows a saved fight again.</summary>
@@ -99,18 +100,28 @@ namespace Mindsea.Game
         {
             replay = folder;
             replayed = report;
-            Enter();
+            Enter(false);
         }
 
-        void Enter()
+        void Enter(bool explain)
         {
             setup.Hide();
             hud.gameObject.SetActive(true);
             Restart();
             hud.Begin(this);
-            hud.Message(replay != null ? "重放" : "准备", World.Laws.VeinTicks > 0 ? "打倒对手，或独自占住台中央的灵脉累计 " + World.Laws.VeinTicks / 60 + " 秒" : "");
+            hud.Message(replay != null ? "重放" : "准备", VeinRule);
             ready = ReadySeconds;
-            view.MouseCaptured = Playing;
+            view.MouseCaptured = Playing && !explain;
+            paused = Playing && explain;
+            if (paused) Explain();
+        }
+
+        /// <summary>The fight stands still while the person reads what the keys do.</summary>
+        void Explain()
+        {
+            hud.Message("", "");
+            bool started = World.Tick > 0;
+            hud.Guide(started ? "暂停" : "这一场你带的招式：" + loadouts[0].Name, Shown.builds[0], (started ? "点击鼠标继续" : "点击鼠标开打") + "    Tab 换配置");
         }
 
         void Restart()
@@ -187,6 +198,7 @@ namespace Mindsea.Game
                 return;
             }
             player?.Poll(World.WeaponSlots);
+            if (Playing) hud.Focus(Shown.builds[0], player.Focus);
 
             // The player's battle runs only while the mouse is captured, so Esc or leaving the window pauses it.
             float passed = !Playing || view.MouseCaptured ? Mathf.Min(Time.deltaTime, 0.1f) : 0;
@@ -208,7 +220,7 @@ namespace Mindsea.Game
         void Again()
         {
             if (replay != null) Replay(replay, replayed);
-            else Begin();
+            else Enter(false);
         }
 
         void HandleKeys()
@@ -217,11 +229,18 @@ namespace Mindsea.Game
             if (keys == null) return;
             if (Playing && !over)
             {
-                bool playing = view.MouseCaptured;
-                if (playing && keys.escapeKey.wasPressedThisFrame) view.MouseCaptured = false;
-                else if (!playing && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) view.MouseCaptured = true;
-                if (!view.MouseCaptured) hud.Message("暂停", "点击鼠标继续    Tab 换配置");
-                else if (!playing) hud.Message(ready > 0 ? "准备" : "", "");
+                if (view.MouseCaptured && keys.escapeKey.wasPressedThisFrame) view.MouseCaptured = false;
+                else if (!view.MouseCaptured && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) view.MouseCaptured = true;
+                if (paused == view.MouseCaptured)       // leaving the window lets go of the mouse too
+                {
+                    paused = !paused;
+                    if (paused) Explain();
+                    else
+                    {
+                        hud.Guide(null);
+                        hud.Message(ready > 0 ? "准备" : "", ready > 0 ? VeinRule : "");
+                    }
+                }
             }
             if (keys.qKey.wasPressedThisFrame) view.Locked = !view.Locked;
             if (keys.rKey.wasPressedThisFrame) Again();
