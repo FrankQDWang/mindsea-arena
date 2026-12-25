@@ -57,7 +57,7 @@ Shader "MindSea/Haze"
                 half3 color = HazeColor(dir, sun) * (1 - through);
 
                 // Sun shafts, only as far as the shadows reach.
-                const int Steps = 12;
+                const int Steps = 6;
                 float reach = min(far, 48), stride = reach / Steps;
                 float start = InterleavedGradientNoise(i.clip.xy, 0);
                 float lit = 0;

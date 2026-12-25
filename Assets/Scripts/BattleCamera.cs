@@ -1,5 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace Mindsea.Game
 {
@@ -35,6 +37,29 @@ namespace Mindsea.Game
         float reach = 1;
 
         public Ray CenterRay => new Ray(transform.position, transform.forward);
+
+        // A dense screen has more pixels than the eye can tell apart. The battle is drawn with at most this many and
+        // sharpened to the full size. Writing and marks on the screen are always drawn in full.
+        const float MostPixels = 3.8e6f;
+        int drawnFor;
+
+        void Update() => Fit();
+        void OnEnable() => Fit();
+        void OnDisable() => Scale(1);
+
+        void Fit()
+        {
+            Camera lens = GetComponent<Camera>();
+            int pixels = lens.targetTexture ? lens.targetTexture.width * lens.targetTexture.height : Screen.width * Screen.height;
+            if (pixels == drawnFor) return;
+            drawnFor = pixels;
+            Scale(Mathf.Min(1, Mathf.Sqrt(MostPixels / pixels)));
+        }
+
+        static void Scale(float scale)
+        {
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline) pipeline.renderScale = scale;
+        }
 
         void OnApplicationFocus(bool focused) { if (!focused) MouseCaptured = false; }
 

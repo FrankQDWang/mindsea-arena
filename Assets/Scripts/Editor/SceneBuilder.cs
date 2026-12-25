@@ -32,7 +32,10 @@ namespace Mindsea.Game.Editor
             ArenaLook.Light();
             ArenaLook.Grade();
             ArenaLook.Dress(Model("Stage", null));
-            ArenaLook.Dress(Model("Peaks", null));
+            GameObject peaks = Model("Peaks", null);
+            ArenaLook.Dress(peaks);
+            // They stand too far off to shade the stage, and drawing them into the shadow map cost 3 ms.
+            foreach (Renderer part in peaks.GetComponentsInChildren<Renderer>()) part.shadowCastingMode = ShadowCastingMode.Off;
 
             var battle = new GameObject("Battle").AddComponent<Battle>();
             for (int side = 0; side < 2; side++) battle.pilots[side] = Pilot(side);
@@ -109,6 +112,7 @@ namespace Mindsea.Game.Editor
             pipeline.mainLightShadowmapResolution = 4096;
             pipeline.shadowCascadeCount = 4;
             pipeline.supportsCameraDepthTexture = true;
+            pipeline.upscalingFilter = UpscalingFilterSelection.FSR;     // see BattleCamera.Fit
             var drawing = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(Generated + "/UrpRenderer.asset");
             drawing.renderingMode = RenderingMode.ForwardPlus;      // blades, clashes and spells all light the one big floor
             EditorUtility.SetDirty(drawing);

@@ -23,6 +23,7 @@ Shader "MindSea/Pilot"
         _Dust ("Dust and fading", Range(0, 1)) = 0
         _Hair ("Is hair", Range(0, 1)) = 0
         _Flesh ("Is skin", Range(0, 1)) = 0
+        [Toggle(_CUT)] _Cut ("Has holes or ragged edges", Float) = 1
     }
     SubShader
     {
@@ -39,7 +40,7 @@ Shader "MindSea/Pilot"
         CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor, _Rim, _FretColor;
             float _Size;
-            half _Relief, _Thread, _Smooth, _Metal, _Fuzz, _Through, _Torn, _Dust, _Hair, _Flesh;
+            half _Relief, _Thread, _Smooth, _Metal, _Fuzz, _Through, _Torn, _Dust, _Hair, _Flesh, _Cut;
         CBUFFER_END
 
         struct Attributes { float4 position : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; half4 color : COLOR; };
@@ -70,10 +71,22 @@ Shader "MindSea/Pilot"
         // What is left of the material here: strands of hair, or cloth with a ragged hem.
         half Kept(float2 uv, half edge)
         {
-            half strand = SAMPLE_TEXTURE2D(_Strand2D, sampler_Strand2D, uv).a;
+        #if defined(_CUT)
+            if (_Hair > 0.5) return SAMPLE_TEXTURE2D_GRAD(_Strand2D, sampler_Strand2D, uv, ddx(uv), ddy(uv)).a;
+            if (edge * 0.3 > _Torn * 1.25 + 0.01) return 1;     // too far from the hem to be torn
             float rag = edge * 0.3 - _Torn * smoothstep(0.35, 0.80, Clouds(uv * 11)) - 0.25 * _Torn * Noise(uv * float2(160, 20));
-            half cloth = _Torn > 0 ? saturate(rag * 180 + 0.5) : 1;
-            return lerp(cloth, strand, _Hair);
+            return saturate(rag * 180 + 0.5);
+        #else
+            return 1;
+        #endif
+        }
+
+        // Only what has holes may throw pixels away: solid things then hide what is behind them before it is drawn.
+        void Hole(half kept, half least)
+        {
+        #if defined(_CUT)
+            clip(kept - least);
+        #endif
         }
         ENDHLSL
 
@@ -81,10 +94,11 @@ Shader "MindSea/Pilot"
         {
             Name "ForwardLit"
             Tags { "LightMode" = "UniversalForward" }
-            AlphaToMask On
+            AlphaToMask [_Cut]
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex Vertex
+            #pragma shader_feature_local _CUT
             #pragma fragment Fragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
@@ -95,7 +109,7 @@ Shader "MindSea/Pilot"
             half4 Fragment(Varyings i, bool front : SV_IsFrontFace) : SV_Target
             {
                 half kept = Kept(i.uv, i.worn.g);
-                clip(kept - 0.3);
+                Hole(kept, 0.3);
                 float3 flat = normalize(i.normal) * (front ? 1 : -1), view = GetWorldSpaceNormalizeViewDir(i.world);
                 half open = i.worn.r * (front ? 1 : 0.6);
 
@@ -182,7 +196,8 @@ Shader "MindSea/Pilot"
             ColorMask 0
             HLSLPROGRAM
             #pragma vertex Cast
-            #pragma fragment Hole
+            #pragma shader_feature_local _CUT
+            #pragma fragment Shade
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             float3 _LightDirection;
 
@@ -193,7 +208,7 @@ Shader "MindSea/Pilot"
                 return o;
             }
 
-            half4 Hole(Varyings i) : SV_Target { clip(Kept(i.uv, i.worn.g) - 0.4); return 0; }
+            half4 Shade(Varyings i) : SV_Target { Hole(Kept(i.uv, i.worn.g), 0.4); return 0; }
             ENDHLSL
         }
 
@@ -204,8 +219,9 @@ Shader "MindSea/Pilot"
             ColorMask R
             HLSLPROGRAM
             #pragma vertex Vertex
+            #pragma shader_feature_local _CUT
             #pragma fragment Depth
-            half Depth(Varyings i) : SV_Target { clip(Kept(i.uv, i.worn.g) - 0.3); return i.clip.z; }
+            half Depth(Varyings i) : SV_Target { Hole(Kept(i.uv, i.worn.g), 0.3); return i.clip.z; }
             ENDHLSL
         }
 
@@ -215,8 +231,9 @@ Shader "MindSea/Pilot"
             Tags { "LightMode" = "DepthNormals" }
             HLSLPROGRAM
             #pragma vertex Vertex
+            #pragma shader_feature_local _CUT
             #pragma fragment Normals
-            half4 Normals(Varyings i, bool front : SV_IsFrontFace) : SV_Target { clip(Kept(i.uv, i.worn.g) - 0.3); return half4(normalize(i.normal) * (front ? 1 : -1), 0); }
+            half4 Normals(Varyings i, bool front : SV_IsFrontFace) : SV_Target { Hole(Kept(i.uv, i.worn.g), 0.3); return half4(normalize(i.normal) * (front ? 1 : -1), 0); }
             ENDHLSL
         }
     }

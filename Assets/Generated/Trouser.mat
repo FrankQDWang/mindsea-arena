@@ -41,6 +41,7 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _Cut: 0
     - _Dust: 0.4
     - _Flesh: 0
     - _Fuzz: 0.4

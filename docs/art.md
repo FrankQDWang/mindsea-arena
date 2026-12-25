@@ -158,3 +158,14 @@
 染色时设置每个粒子系统的 `main.startColor`。名字以 `Fixed` 开头的保持自己的颜色，不要染。除 `SwordTrail`、`SwordGlow`、`SwordGather`、`SpellBody` 和 `Mist` 外都只播放一次，播完由客户端回收。
 
 ![特效在 Unity 里的画面](images/effects-preview.png)
+
+## 流畅度
+
+目标是在 3024 × 1964 的屏幕上稳定 60 帧。量法：用 `SceneBuilder.BuildMac` 加 `-filmable -out <临时目录>` 打测试包，再以 `-batchmode -size 3024x1964` 和拍片参数运行，日志里 `Film:` 一行是每帧耗时。2026-12-25 在 M4 上量得中位数约 12 毫秒，百分之一最慢的画面 20 到 27 毫秒。
+
+- `ModelImport.cs` 导入时把台子和远山切成小块，画面外的不画；所有模型自动生成远处用的简化版本。
+- 远山不投影：离台子太远，投不到台上，却很费。
+- `Haze.shader` 每个像素沿视线取 6 次阴影，是全屏里最费的一步，加步数前先量。
+- `BattleCamera.Fit` 限制战斗画面最多 380 万像素，再锐化放大到全屏；文字和标记始终按全分辨率画。
+- 衣料里只有带破边或头发的才镂空（`_CUT`），其余按实心画。
+- `Effects.Rehearse` 在第一帧把所有特效在台面下画一遍，减少打斗中第一次出现时的卡顿。

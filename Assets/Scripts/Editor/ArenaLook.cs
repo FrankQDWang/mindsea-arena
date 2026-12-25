@@ -201,8 +201,10 @@ namespace Mindsea.Game.Editor
             Color fret = g.fret.gamma;
             fret.a = g.fret.maxColorComponent > 0 ? 1 : 0;
             m.SetColor("_FretColor", fret);
-            foreach (var (key, value) in new[] { ("_Size", g.size), ("_Relief", g.relief), ("_Thread", g.thread), ("_Smooth", g.smooth), ("_Metal", g.metal), ("_Fuzz", g.fuzz), ("_Through", g.through), ("_Torn", g.torn), ("_Dust", g.dust), ("_Hair", g.hair), ("_Flesh", g.flesh) })
+            foreach (var (key, value) in new[] { ("_Size", g.size), ("_Relief", g.relief), ("_Thread", g.thread), ("_Smooth", g.smooth), ("_Metal", g.metal), ("_Fuzz", g.fuzz), ("_Through", g.through), ("_Torn", g.torn), ("_Dust", g.dust), ("_Hair", g.hair), ("_Flesh", g.flesh), ("_Cut", g.torn + g.hair > 0 ? 1 : 0) })
                 m.SetFloat(key, value);
+            if (g.torn + g.hair > 0) m.EnableKeyword("_CUT");
+            else m.DisableKeyword("_CUT");
             return m;
         }
 
