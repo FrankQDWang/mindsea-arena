@@ -53,6 +53,8 @@ namespace Mindsea.Game
         public Drill Drill { get; private set; }
         /// <summary>The keys are being learned, one after the other, before the first fight begins.</summary>
         public bool Lesson { get; private set; }
+        /// <summary>Sends swords in the lesson, null when the second key of the kit would not stop them.</summary>
+        public Sparring Partner { get; private set; }
         const string Learned = "lesson";
         /// <summary>The trial that is under way, or null. Its fights are set up by it alone.</summary>
         public Trial Trial { get; private set; }
@@ -254,6 +256,7 @@ namespace Mindsea.Game
 
         void Restart()
         {
+            bool teaches = false;
             if (replay != null)
             {
                 Shown = JsonUtility.FromJson<Match>(JsonUtility.ToJson(replayed.Choices));
@@ -277,6 +280,8 @@ namespace Mindsea.Game
                 Shown.opponent = Opponent.Partner;
                 loadouts[0] = Shown.builds[0].ToLoadout();
                 loadouts[1] = Shown.builds[1].ToHarmless();
+                teaches = Sparring.Teaches(Feel.Apply(Shown.feel), loadouts[0]);
+                if (teaches) loadouts[1] = new Loadout(loadouts[1].Name, new[] { Sparring.Sword });
             }
             else
             {
@@ -295,7 +300,8 @@ namespace Mindsea.Game
             if (life > 0) World.HP[0] = World.HP[1] = life;
             player = Shown.playing ? new PlayerControl(view, KeyGuide.Weapons(Shown.builds[0]), Drill == null) : null;
             control[0] = Shown.playing ? (IPilotControl)player : new AgentControl(AgentControl.Levels.Length - 1);
-            control[1] = Shown.Training ? (IPilotControl)new IdleControl() : new AgentControl(Shown.level);
+            Partner = teaches ? new Sparring(() => player.ChangeDown) : null;
+            control[1] = teaches ? Partner : Shown.Training ? (IPilotControl)new IdleControl() : new AgentControl(Shown.level);
             if (Drill != null) Mindsea.Game.Drill.Pilots(() => player.ChangeDown).CopyTo(control, 0);
             Agents.Clear();
             if (!setup.Open && replay == null && Drill == null)
@@ -332,7 +338,7 @@ namespace Mindsea.Game
                     w = Instantiate(World.B[i].Material == Mindsea.Material.HeavySword ? heavySword : World.B[i].Material == Mindsea.Material.Stone ? stone : lightSword, World.B[i].P.ToUnity(), Quaternion.identity, transform);
                     w.gameObject.SetActive(true);
                     string kind = World.B[i].Material.Id;
-                    w.Restart(qiColors[i % 2], Effects.Look(kind, Shown.builds[i % 2].WeaponLook(i / 2), null));
+                    w.Restart(qiColors[i % 2], Effects.Look(kind, teaches && i % 2 == 1 ? null : Shown.builds[i % 2].WeaponLook(i / 2), null));
                 }
                 weapons.Add(w);
             }
@@ -469,6 +475,7 @@ namespace Mindsea.Game
         void Advance()
         {
             for (int i = 0; i < World.B.Length; i++) if (World.B[i] != null) previous[i] = World.B[i].P.ToUnity();
+            if (Partner != null) Partner.Wanted = hud.WantsSword;
             for (int side = 0; side < 2; side++) input[side] = control[side].Read(World, side);
             if (Trial != null) Trial.Before(World, input[0], player.Fingers);
             if (player != null)
@@ -816,7 +823,7 @@ namespace Mindsea.Game
             hud.ShowAgents(Agents);
             if (Drill != null) hud.ShowDrill(player.ChangeDown, !paused && ready > 0, !over && !paused && ready <= 0);
             else if (Trial != null && !over && !paused && ready <= 0) { }       // no sign says which key to press
-            else if (Playing && !over && !paused && ready <= 0) hud.Teach(new Coach.Moment { World = World, Player = player, Input = input[0], Blades = strikes, ChangeMatters = change.Matters, Threatened = Threatened });
+            else if (Playing && !over && !paused && ready <= 0) hud.Teach(new Coach.Moment { World = World, Player = player, Input = input[0], Blades = strikes, ChangeMatters = change.Matters, Threatened = Threatened, Partner = Partner });
             else hud.Rest();
         }
     }

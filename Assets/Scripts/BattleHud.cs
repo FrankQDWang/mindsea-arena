@@ -67,7 +67,7 @@ namespace Mindsea.Game
             personal = battle.FromBehind;
             Quiet();
             status.Begin(battle, personal);
-            if (battle.Lesson) coach.BeginLesson(battle.Shown.builds[0]); else coach.Begin(battle.Shown.builds[0], battle.remembersKeys);
+            if (battle.Lesson) coach.BeginLesson(battle.Shown.builds[0], battle.Partner != null); else coach.Begin(battle.Shown.builds[0], battle.remembersKeys);
             title.rectTransform.anchoredPosition = new Vector2(0, 90);
             subtitle.rectTransform.anchoredPosition = Vector2.zero;
             Message("", "");
@@ -119,6 +119,7 @@ namespace Mindsea.Game
 
         public string Asks => coach.Asks;
         public bool LessonDone => coach.LessonDone;
+        public bool WantsSword => coach.WantsSword;
 
         /// <summary>The person cannot act now, so no sign asks for it.</summary>
         public void Rest()
