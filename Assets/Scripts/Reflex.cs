@@ -36,8 +36,8 @@ namespace Mindsea.Game
 
     /// <summary>
     /// The fast half of an outside agent. The language model says beforehand which situations matter and what to
-    /// do in each. Several times a second a fast judge says which of them is the case. Without an answer, or
-    /// without a clear one, the order itself counts.
+    /// do in each. Several times a second it is found out which of them is the case: by rule where the situation
+    /// is put in the fixed words, else by a fast judge. Without a clear answer the order itself counts.
     /// </summary>
     public sealed class Reflexes
     {
@@ -51,31 +51,40 @@ namespace Mindsea.Game
 
         readonly IJudge judge;
         readonly int pause, holds;
-        readonly bool remembers;
+        readonly bool remembers, reads;
         Reaction[] reactions = new Reaction[0];
+        Func<JToken, bool>[] checks = new Func<JToken, bool>[0];    // null for a situation that takes judgement
         sealed class Asked { public string State; public int At; public Func<Verdict> Answer; }
 
         readonly List<Asked> waiting = new List<Asked>();
         readonly Dictionary<string, Verdict> known = new Dictionary<string, Verdict>();     // what the judge said about a state in the same words
         int askedAt = -LongestRest, heardAt = -LongestRest, holdsUntil, restsUntil, failures;     // failures in a row
-        bool stopped;
+        bool stopped, ruled;        // ruled: what applies now was found by rule
 
         /// <summary>What applies now, or null for the order as it was given.</summary>
         public Reaction Now { get; private set; }
+        /// <summary>Whether the judge chose what applies now.</summary>
+        public bool Judged => Now != null && !ruled;
+        /// <summary>Whether any situation is one for the judge.</summary>
+        public bool Asks => judge != null && Array.Exists(checks, c => c == null);
+        /// <summary>The situations that wait for a judge nobody has connected.</summary>
+        public IEnumerable<string> Unheard => judge != null ? new string[0] : reactions.Where((r, i) => checks[i] == null).Select(r => r.When);
         public string Trouble { get; private set; }
+        /// <summary>How often the judge gave a clear answer in this fight.</summary>
         public int Answers { get; private set; }
         /// <summary>Since the last look: how often each option was picked, the order itself first, then unclear answers and failures.</summary>
         public int[] Picked { get; private set; } = new int[1];
         public int Unclear { get; private set; }
         public int Failed { get; private set; }
 
-        public Reflexes(IJudge judge, int pause = Pause, int holds = Holds, bool remembers = true) { this.judge = judge; this.remembers = remembers; this.pause = pause; this.holds = holds; }
+        public Reflexes(IJudge judge, int pause = Pause, int holds = Holds, bool remembers = true, bool reads = true) { this.judge = judge; this.remembers = remembers; this.reads = reads; this.pause = pause; this.holds = holds; }
 
         public IReadOnlyList<Reaction> Reactions => reactions;
 
         public void Learn(Reaction[] now)
         {
             reactions = now;
+            checks = now.Select(r => reads ? Situations.Read(r.When) : null).ToArray();
             waiting.Clear();
             known.Clear();
             Now = null;
@@ -102,8 +111,18 @@ namespace Mindsea.Game
                 Take(verdict, world.Tick);
             }
             if (world.Tick >= holdsUntil) Now = null;
-            if (stopped || world.Tick < askedAt + pause || world.Tick < restsUntil) return;
+            if (world.Tick < askedAt + pause) return;
             JObject state = Senses.Describe(world, side);
+            int sure = Array.FindIndex(checks, c => c != null && c(state));
+            if (sure >= 0 || judge == null || Array.TrueForAll(checks, c => c != null))
+            {
+                askedAt = heardAt = world.Tick;
+                Decide(sure + 1, world.Tick);
+                ruled = true;
+                return;
+            }
+            if (ruled) Now = null;
+            if (stopped || world.Tick < restsUntil) return;
             string words = state.ToString(Newtonsoft.Json.Formatting.None);
             if (known.TryGetValue(words, out Verdict same))
             {
@@ -132,6 +151,12 @@ namespace Mindsea.Game
             int pick = verdict.Choice == AsOrdered ? 0 : 1 + Array.FindIndex(reactions, r => Name(r) == verdict.Choice);
             if (verdict.Choice != AsOrdered && pick == 0 || verdict.Probability < Sure) { Unclear++; return; }
             Answers++;
+            ruled = false;
+            Decide(pick, tick);
+        }
+
+        void Decide(int pick, int tick)
+        {
             Picked[pick]++;
             Now = pick == 0 ? null : reactions[pick - 1];
             holdsUntil = tick + holds;
@@ -143,7 +168,7 @@ namespace Mindsea.Game
         {
             // Such judges lean to the first option, so that one is the harmless one.
             var options = new JObject { [AsOrdered] = "下面几种情况都不符合" };
-            foreach (Reaction r in reactions) options[Name(r)] = r.When;
+            for (int i = 0; i < reactions.Length; i++) if (checks[i] == null) options[Name(reactions[i])] = reactions[i].When;
             return new JObject
             {
                 ["state"] = state,
@@ -178,9 +203,9 @@ namespace Mindsea.Game
     {
         /// <summary>For the agent that writes the situations.</summary>
         public const string Words =
-            "来袭：没有 / 兵器或法术 1 秒内会打中我方（马上、快了、还有一会儿）。对手距离：贴身（4 米内）、近（4 到 8）、中（8 到 13）、远（13 以上），以及在靠近、在远离还是不变。"
-            + "对手的兵器：在它身边、在我方附近、在别处。我方的兵器：在我方身边、在对手附近、在别处。我方的灵力、对手的灵力：充足（60% 以上）、一般（30 到 60）、不多（10 到 30）、快没了。"
-            + "血量：我方领先、差不多、我方落后。灵脉：没人、只有我方、只有对手、双方都在，以及我方离灵脉多远。我方的法术：就绪、没就绪、没带";
+            "有来袭、没有来袭，来袭马上、快了、还有一会儿（兵器或法术 0.3、0.6、1 秒内会打中我方）。对手距离贴身（4 米内）、近（4 到 8）、中（8 到 13）、远（13 以上），对手在靠近、在远离、不变。"
+            + "对手的兵器在它身边、在我方附近、在别处。我方的兵器在我方身边、在对手附近、在别处。我方灵力、对手灵力充足（60% 以上）、一般（30 到 60）、不多（10 到 30）、快没了。"
+            + "血量我方领先、差不多、我方落后。灵脉没人、只有我方、只有对手、双方都在。我方在灵脉里、在灵脉外。我方的法术就绪、没就绪";
 
         const float Reach = 2, Ahead = 1;       // metres by which something may miss, seconds to look ahead
 

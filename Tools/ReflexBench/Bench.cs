@@ -52,41 +52,13 @@ sealed class Ideal : IJudge
     }
 }
 
-/// <summary>
-/// Reads situations as language models write them with the words of Senses, for example "没有来袭，且我方灵力不多或快没了".
-/// Tells what a judge should have answered, and what a judge that never errs would win.
-/// </summary>
-static class Situations
+/// <summary>The game's rule reader, for a judge that never errs.</summary>
+static class Rules
 {
-    static readonly string[] Coming = { "没有", "马上", "快了", "还有一会儿" }, Far = { "贴身", "近", "中", "远" }, Qi = { "充足", "一般", "不多", "快没了" }, Vein = { "没人", "只有我方", "只有对手", "双方都在" }, Life = { "领先", "差不多", "落后" };
-    static readonly string[] Mine = { "在我方身边", "在对手附近", "在别处" }, Theirs = { "在它身边", "在我方附近", "在别处" };
-
-    static string Plain(string text) => Regex.Replace(Regex.Replace(text, "我方|你方|我的|你的|我|你", "我方"), "我方方|我方的", "我方");
-
-    static bool Any(JToken value, string[] all, string clause)
-    {
-        string[] named = all.Where(clause.Contains).ToArray();
-        if (named.Length == 0) throw new FormatException("看不懂：" + clause);
-        return named.Any(((string)value).Contains) != clause.Contains("不是");
-    }
-
-    /// <summary>Whether all of these can be read without judgement.</summary>
-    public static bool Exact(IEnumerable<string> whens)
-    {
-        var state = new JObject { ["来袭"] = "", ["对手距离"] = "", ["对手的兵器"] = "", ["我方的兵器"] = "", ["我方的灵力"] = "", ["对手的灵力"] = "", ["血量"] = "", ["灵脉"] = "" };
-        try { foreach (string when in whens) foreach (string clause in Regex.Split(when, "[，。；]")) Holds(state, clause); return true; }
-        catch (FormatException) { return false; }
-    }
-
-    public static bool Holds(JToken state, string when) => Regex.Split(Plain(when), "[，。；]").Where(c => c != "").All(clause =>
-    {
-        if (clause.Contains("来袭")) return Coming.Any(clause.Contains) ? Any(state["来袭"], Coming, clause) : !((string)state["来袭"]).StartsWith("没有");
-        if (clause.Contains("兵器")) return clause.IndexOf("我方") is int me && me >= 0 && me < clause.IndexOf("兵器") ? Any(state["我方的兵器"], Mine, clause) : Any(state["对手的兵器"], Theirs, clause);
-        if (clause.Contains("灵力")) return (clause.Contains("对手") || Any(state["我方的灵力"], Qi, clause)) && (clause.Contains("我方") || Any(state["对手的灵力"], Qi, clause));
-        if (clause.Contains("灵脉")) return Any(new JValue(((string)state["灵脉"]).Split('，')[0]), Vein, clause);
-        if (clause.Contains("血量")) return Any(state["血量"], Life, clause);
-        return Any(new JValue(((string)state["对手距离"]).Split('，')[0]), Far, clause.Replace("附近", "").Replace("靠近", ""));
-    });
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Func<JToken, bool>> read = new System.Collections.Concurrent.ConcurrentDictionary<string, Func<JToken, bool>>();
+    static Func<JToken, bool> Of(string when) => read.GetOrAdd(when, Situations.Read);
+    public static bool Exact(IEnumerable<string> whens) => whens.All(w => Of(w) != null);
+    public static bool Holds(JToken state, string when) => (Of(when) ?? throw new FormatException("看不懂：" + when))(state);
 }
 
 /// <summary>Holds the fight still until the real judge has answered, then hands the answer over after a set delay in battle time.</summary>
@@ -103,9 +75,9 @@ sealed class Paced : IJudge
     // Null when the situations take judgement and not just reading.
     static bool? Right(JObject question, string choice)
     {
-        if (!Situations.Exact(((JObject)question["questions"][Reflexes.Question]["criteria"]).Properties().Skip(1).Select(o => (string)o.Value))) return null;
+        if (!Rules.Exact(((JObject)question["questions"][Reflexes.Question]["criteria"]).Properties().Skip(1).Select(o => (string)o.Value))) return null;
         var options = ((JObject)question["questions"][Reflexes.Question]["criteria"]).Properties().ToArray();
-        return choice == options[0].Name ? !options.Skip(1).Any(o => Situations.Holds(question["state"], (string)o.Value)) : Situations.Holds(question["state"], (string)options.First(o => o.Name == choice).Value);
+        return choice == options[0].Name ? !options.Skip(1).Any(o => Rules.Holds(question["state"], (string)o.Value)) : Rules.Holds(question["state"], (string)options.First(o => o.Name == choice).Value);
     }
 
     public Func<Verdict> Ask(JObject question)
@@ -131,7 +103,7 @@ sealed class Paced : IJudge
     }
 }
 
-static class Bench
+static partial class Bench
 {
     static readonly Laws Laws = Laws.Draft02;
 
@@ -241,13 +213,13 @@ static class Bench
             var order = Read((JObject)p["order"]).Over(new Order());
             var plan = new Plan { Order = order, Reactions = p["reflex"].Select(x => Read((JObject)x)).ToArray() };
             var won = new double[4][];
-            bool readable = Situations.Exact(plan.Reactions.Select(x => x.When));
+            bool readable = Rules.Exact(plan.Reactions.Select(x => x.When));
             for (int way = 0; way < (readable ? 4 : 3); way++)
             {
                 int w = way;
                 won[w] = new double[starts];
                 Parallel.For(0, starts, new ParallelOptions { MaxDegreeOfParallelism = 40 }, s => won[w][s] = Fight(a, b, on[s], s & 1, plan,
-                    w == 0 ? null : w == 3 ? new Ideal(0, 0, s, Situations.Holds) : exact ? new Ideal(w == 1 ? 300 : delay, 0, s, Situations.Holds) : (IJudge)new Paced(jev, w == 1 ? 300 : delay), judge => w == 1 ? new Reflexes(judge, 360, 660, false) : new Reflexes(judge)));
+                    w == 0 ? null : w == 3 ? new Ideal(0, 0, s, Rules.Holds) : exact ? new Ideal(w == 1 ? 300 : delay, 0, s, Rules.Holds) : (IJudge)new Paced(jev, w == 1 ? 300 : delay), judge => w == 1 ? new Reflexes(judge, 360, 660, false, false) : new Reflexes(judge, reads: false)));
             }
             double[] gain = won[2].Zip(won[1], (x, y) => x - y).ToArray();
             double mean = gain.Average(), half = 1.96 * Math.Sqrt(gain.Sum(x => (x - mean) * (x - mean)) / (starts - 1) / starts);
@@ -266,7 +238,7 @@ static class Bench
             Loadout a = Load((string)p["me"]), b = Load((string)p["foe"]);
             var plan = new Plan { Order = Read((JObject)p["order"]).Over(new Order()), Reactions = p["reflex"].Select(x => Read((JObject)x)).ToArray() };
             foreach (V start in Starts(starts, 42))
-                Fight(a, b, start, 0, plan, new Ideal(22, 0, 0, Situations.Holds), null, world =>
+                Fight(a, b, start, 0, plan, new Ideal(22, 0, 0, Rules.Holds), null, world =>
                 {
                     if (world.Tick % 97 != 0) return;
                     JObject words = Senses.Describe(world, 0), numbers = new JObject(), raw = new JObject();
@@ -290,7 +262,7 @@ static class Bench
                     raw["灵脉中心"] = new JArray(Point(world.Laws.Vein));
                     raw["灵力上限"] = world.Laws.Qi;
                     string[] whens = plan.Reactions.Select(x => x.When).ToArray();
-                    int[] right = Enumerable.Range(0, whens.Length).Where(i => Situations.Holds(words, whens[i])).Select(i => i + 1).ToArray();
+                    int[] right = Enumerable.Range(0, whens.Length).Where(i => Rules.Holds(words, whens[i])).Select(i => i + 1).ToArray();
                     Console.WriteLine(new JObject { ["words"] = words, ["numbers"] = numbers, ["raw"] = raw, ["whens"] = new JArray(whens), ["right"] = new JArray(right.Length == 0 ? new[] { 0 } : right) }.ToString(Newtonsoft.Json.Formatting.None));
                 });
         }
@@ -316,12 +288,29 @@ static class Bench
             Compare(JObject.Parse(File.ReadAllText(args[1])), args.Length > 2 ? int.Parse(args[2]) : 60, args.Length > 3 ? int.Parse(args[3]) : 12, exact);
             return 0;
         }
+        if (args.Length > 0 && args[0] == "read")
+        {
+            // Moments from a file, one situation per line of input: how often each holds, or that it takes judgement.
+            var moments = File.ReadLines(args[1]).Select(l => JObject.Parse(l)["words"]).ToArray();
+            for (string line; (line = Console.ReadLine()) != null;)
+                Console.WriteLine((Rules.Exact(new[] { line }) ? moments.Count(m => Rules.Holds(m, line)) + "/" + moments.Length : "要判断") + "\t" + line);
+            return 0;
+        }
+        if (args.Length > 0 && args[0] == "rehearse")
+        {
+            for (string line; (line = Console.ReadLine()) != null;)
+            {
+                JObject ask = JObject.Parse(line);
+                Console.WriteLine(Rehearse(ask).ToString(Newtonsoft.Json.Formatting.None));
+            }
+            return 0;
+        }
         if (args.Length > 1 && args[0] == "moments")
         {
             Moments(JObject.Parse(File.ReadAllText(args[1])), args.Length > 2 ? int.Parse(args[2]) : 4);
             return 0;
         }
-        Console.Error.WriteLine("moments 方案.json [场数]\ncompare 方案.json [场数] [延迟步数] [记录.jsonl|exact]\nworth 我方,我方 对手,对手 [次数]");
+        Console.Error.WriteLine("read 瞬间.jsonl（每行读一条 when）\nrehearse（每行读一个 JSON，写一个 JSON，见 Rehearse.cs）\nmoments 方案.json [场数]\ncompare 方案.json [场数] [延迟步数] [记录.jsonl|exact]\nworth 我方,我方 对手,对手 [次数]");
         return 2;
     }
 }
