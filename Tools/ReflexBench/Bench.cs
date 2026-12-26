@@ -312,12 +312,19 @@ static partial class Bench
             }
             return 0;
         }
+        if (args.Length > 0 && args[0] == "live") return Live();
+        if (args.Length > 0 && args[0] == "judged")
+        {
+            JevLine jev = JevLine.Open(out string trouble) ?? throw new InvalidOperationException(trouble ?? "没有密钥：" + JevLine.KeyPlace);
+            for (string line; (line = Console.ReadLine()) != null;) Console.WriteLine(Judged(JObject.Parse(line), jev).ToString(Newtonsoft.Json.Formatting.None));
+            return 0;
+        }
         if (args.Length > 1 && args[0] == "moments")
         {
             Moments(JObject.Parse(File.ReadAllText(args[1])), args.Length > 2 ? int.Parse(args[2]) : 4);
             return 0;
         }
-        Console.Error.WriteLine("read 瞬间.jsonl（每行读一条 when）\nrehearse（每行读一个 JSON，写一个 JSON，见 Rehearse.cs）\nmoments 方案.json [场数]\ncompare 方案.json [场数] [延迟步数] [记录.jsonl|exact]\nworth 我方,我方 对手,对手 [次数]");
+        Console.Error.WriteLine("read 瞬间.jsonl（每行读一条 when）\nrehearse（每行读一个 JSON，写一个 JSON，见 Rehearse.cs）\nlive（一场真实速度的对战，见 Live.cs）\njudged（同一套打法，加不加真 Jev，见 Judged.cs）\nmoments 方案.json [场数]\ncompare 方案.json [场数] [延迟步数] [记录.jsonl|exact]\nworth 我方,我方 对手,对手 [次数]");
         return 2;
     }
 }
