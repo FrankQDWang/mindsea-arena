@@ -59,7 +59,9 @@
 
 站在两边的人在备战页选，点人名就换下一个；默认是名单里的前两位。拍片时用 `-first <模型名> -second <模型名>` 指定。近看脸和表情用 `Portraits.Run`，参数写在文件开头。加新人物时要改两处：`People.cs` 的名单加一行，`ArenaLook.cs` 的 `Garments` 加衣料，然后重建场景。贴图本身有破洞的布（霜娘的面纱）用带透明的 png，并在 `Garments` 里设 `holes`。每个人存成 `Assets/Generated/People` 里的一个预制体。
 
-![贺浑、莫问归和剑修](images/people.jpg)
+![贺浑、莫问归、剑修、霜娘和石敢](images/people.jpg)
+
+石敢的头发本身不投影：细条投在额头上会成一排黑块。模型里另有一层贴着头发的外壳，材质名以 `Shade` 结尾，画面上看不见，只负责投影。
 
 ### 素材来源
 

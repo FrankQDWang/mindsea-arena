@@ -264,8 +264,7 @@ Shader "MindSea/Pilot"
             Varyings Cast(Attributes i)
             {
                 Varyings o = Vertex(i);
-                // Hair casts from a little behind itself: right on the forehead its shadow would only be a row of blocks.
-                o.clip = ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(o.world - _LightDirection * (0.025 * _Hair), o.normal, _LightDirection)));
+                o.clip = ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(o.world, o.normal, _LightDirection)));
                 return o;
             }
 

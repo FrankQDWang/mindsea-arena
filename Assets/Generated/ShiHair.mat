@@ -19,7 +19,8 @@ Material:
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: -1
   stringTagMap: {}
-  disabledShaderPasses: []
+  disabledShaderPasses:
+  - SHADOWCASTER
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
@@ -66,13 +67,13 @@ Material:
     - _Painted: 0
     - _Relief: 0
     - _Size: 1
-    - _Smooth: 0.24
+    - _Smooth: 0.22
     - _Thread: 0
     - _Through: 0.25
     - _Torn: 0
     m_Colors:
     - _Ahead: {r: 0, g: 0, b: 1, a: 0}
-    - _BaseColor: {r: 0.3958812, g: 0.3810918, b: 0.37804854, a: 1}
+    - _BaseColor: {r: 0.6180314, g: 0.6054964, b: 0.6012433, a: 1}
     - _FretColor: {r: 0, g: 0, b: 0, a: 0}
     - _Right: {r: 1, g: 0, b: 0, a: 0}
     - _Rim: {r: 0, g: 0, b: 0, a: 0}
