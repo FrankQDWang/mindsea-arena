@@ -78,12 +78,13 @@ Shader "MindSea/Field Shell"
                 float facing = abs(dot(n, view)), slant = 1 - facing, off = sqrt(saturate(1 - facing * facing)), t = _Time.y;
                 float weave = 0.5 + 0.17 * (sin(n.x * 9 + t * 1.3 + 2 * sin(n.y * 5 - t)) + sin(n.y * 11 - t * 1.1 + 2 * sin(n.z * 6)) + sin(n.z * 10 + t * 0.9));
                 float whole = smoothstep(weave - 0.12, weave + 0.04, _Left * 1.15);
+                float still = 0.45 * saturate(_Left * 8);       // a worn field pushes as hard as a fresh one, so its edge can be seen to the end
                 float held = 0;
                 for (int k = 0; k < 4; k++) { float3 d = i.world - _Held[k].xyz; held += exp(-dot(d, d) * 1.1) * _Held[k].w; }
                 held = saturate(held);
                 float window = max(lerp(0.10, 1, smoothstep(0.45, 0.98, off)), held);
                 float edge = pow(slant, 5), foot = exp(-max(i.world.y, 0) * 7);
-                float alpha = edge * (0.42 + 0.30 * weave) + foot * 0.45 + 0.010 + held * 0.10, pale = edge * 0.35;
+                float rim = edge * (0.42 + 0.30 * weave) + foot * 0.45, alpha = 0.010 + held * 0.10, pale = edge * 0.35;
 
                 if (_Does.x > 0.01)     // cold: ice grows in from the rim, thicker below
                 {
@@ -135,8 +136,8 @@ Shader "MindSea/Field Shell"
                     pale = max(pale, _Does.w * plate.a * 0.35);
                 }
                 // Paler within its own colour, blue by way of ice and orange by way of amber, never pink.
-                half3 hot = lerp(pow(max(_Color.rgb, 0.001), 0.40), half3(1, 0.97, 0.92), 0.12 + 0.50 * _Does.x);
-                return half4(lerp(_Color.rgb, hot, saturate(pale)) * 1.4, saturate(alpha * whole * _Strength));
+                half3 hot = lerp(pow(max(_Color.rgb, 0.001), 0.40), half3(1, 0.97, 0.92), 0.12 + 0.50 * _Does.x * saturate(0.3 + _Color.b - _Color.r));
+                return half4(lerp(_Color.rgb, hot, saturate(pale)) * 1.4, saturate((alpha * whole + rim * max(whole, still)) * _Strength));
             }
             ENDHLSL
         }
