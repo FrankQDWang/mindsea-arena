@@ -56,7 +56,7 @@
 
 贺浑、莫问归和剑修不走这条路：先有一张定稿的设定图，再把 MakeHuman 的头和身体一步步贴合到图上，皮肤和衣服的颜色从图里读出来，去掉一部分画里的光，头发沿着画里的发丝排成细条。做他们的脚本还没整理进 `ArtSource/`，所以现在不能从仓库重新生成，只能直接用模型和贴图。
 
-站在两边的人在重建场景时选：`SceneBuilder.Build` 加 `-first <模型名> -second <模型名>`，默认是 `HeHun` 对 `MoWengui`。近看脸和表情用 `Portraits.Run`，参数写在文件开头。加新人物时要改三处：`ModelImport.cs` 的 `People`、`ArenaLook.cs` 的 `Garments`、`SceneBuilder.cs` 的 `Pilot`。
+站在两边的人在备战页选，点人名就换下一个；默认是名单里的前两位。拍片时用 `-first <模型名> -second <模型名>` 指定。近看脸和表情用 `Portraits.Run`，参数写在文件开头。加新人物时要改两处：`People.cs` 的名单加一行，`ArenaLook.cs` 的 `Garments` 加衣料，然后重建场景。每个人存成 `Assets/Generated/People` 里的一个预制体。
 
 ![贺浑、莫问归和剑修](images/people.jpg)
 

@@ -38,7 +38,7 @@ namespace Mindsea.Game.Editor
             foreach (Renderer part in peaks.GetComponentsInChildren<Renderer>()) part.shadowCastingMode = ShadowCastingMode.Off;
 
             var battle = new GameObject("Battle").AddComponent<Battle>();
-            for (int side = 0; side < 2; side++) battle.pilots[side] = Pilot(side);
+            battle.people = Everybody();
             battle.lightSword = Weapon("LightSword", 1);
             battle.heavySword = Weapon("HeavySword", 1.8f);
             battle.stone = Weapon("Stone", 1.6f);
@@ -46,6 +46,7 @@ namespace Mindsea.Game.Editor
             battle.sparks = Effect("Sparks");
             battle.wound = Effect("Wound");
             battle.robes = new[] { new Color(0.036f, 0.092f, 0.125f).gamma, new Color(0.185f, 0.030f, 0.021f).gamma };
+            battle.rims = new[] { new Color(0.10f, 0.52f, 0.75f), new Color(0.95f, 0.25f, 0.07f) };
             battle.spellBody = Effect("SpellBody");
             battle.spellCast = Effect("SpellCast");
             battle.spellBurst = Effect("SpellBurst");
@@ -171,31 +172,25 @@ namespace Mindsea.Game.Editor
             controller.AddLayer(new AnimatorControllerLayer { name = name, defaultWeight = 0, avatarMask = mask, stateMachine = machine });
         }
 
-        static PilotView Pilot(int side)
+        // One prefab for each person, so that only the two who fight are on the stage.
+        static Person[] Everybody()
         {
-            var root = new GameObject(side == 0 ? "Pilot A" : "Pilot B").AddComponent<PilotView>();
-            string who = side == 0 ? Film.Argument("-first", "HeHun") : Film.Argument("-second", "MoWengui");
-            GameObject model = Model(who, root.transform);
-            ArenaLook.Clothe(model);
-            root.grin = 0.1f;
-            root.animator = model.GetComponent<Animator>();
-            // The same person may stand on both sides: writing his motions a second time would empty the first.
-            var other = Object.FindObjectsByType<PilotView>().FirstOrDefault(p => p != root && p.animator && p.animator.name == model.name);
-            root.animator.runtimeAnimatorController = other ? other.animator.runtimeAnimatorController : Motions(who);
-            root.rim = side == 0 ? new Color(0.10f, 0.52f, 0.75f) : new Color(0.95f, 0.25f, 0.07f);
-            // How much of the side's light his clothes take, the room his robe needs, and how heavily it hangs.
-            (float light, float room, float heavy) = who switch
+            Directory.CreateDirectory(Generated + "/People");
+            return People.All.Select(p =>
             {
-                "HeHun" => (0.4f, 0.45f, 1f),           // his robe keeps its own red
-                "MoWengui" => (0.75f, 0.4f, 0.85f),     // grey cloth before grey stone needs its edge
-                "JianXiu" => (0.6f, 0.42f, 0.9f),
-                _ => (1f, root.room, root.heavy),
-            };
-            (root.rim, root.room, root.heavy) = (root.rim * light, room, heavy);
-            root.animator.applyRootMotion = false;
-            root.body = model.GetComponentInChildren<SkinnedMeshRenderer>();
-            root.body.meshLodSelectionBias = 2;       // simpler than Unity would choose: no difference seen in a fight, 1 ms saved
-            return root;
+                var root = new GameObject(p.Id).AddComponent<PilotView>();
+                GameObject model = Model(p.Id, root.transform);
+                ArenaLook.Clothe(model);
+                (root.grin, root.light, root.room, root.heavy) = (0.1f, p.Light, p.Room, p.Heavy);
+                root.animator = model.GetComponent<Animator>();
+                root.animator.runtimeAnimatorController = Motions(p.Id);
+                root.animator.applyRootMotion = false;
+                root.body = model.GetComponentInChildren<SkinnedMeshRenderer>();
+                ((SkinnedMeshRenderer)root.body).meshLodSelectionBias = 2;       // simpler than Unity would choose: no difference seen in a fight, 1 ms saved
+                GameObject saved = PrefabUtility.SaveAsPrefabAsset(root.gameObject, Generated + "/People/" + p.Id + ".prefab");
+                Object.DestroyImmediate(root.gameObject);
+                return new Person { id = p.Id, name = p.Name, view = saved.GetComponent<PilotView>() };
+            }).ToArray();
         }
 
         static WeaponView Weapon(string name, float trailWidth)

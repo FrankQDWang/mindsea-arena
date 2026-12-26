@@ -23,7 +23,7 @@ namespace Mindsea.Game
         public BattleHud hud;
         public VeinView vein;
         public ThreatView threats;
-        public PilotView[] pilots = new PilotView[2];
+        public Person[] people;                 // everybody who can be chosen, the first two are the default
         public WeaponView lightSword, heavySword, stone;
         public GameObject sparks, wound, spellBody, spellCast, spellBurst, talismanTrigger, launch;
         public Match match = new Match();       // what the setup screen edits
@@ -32,6 +32,7 @@ namespace Mindsea.Game
         public bool keepRecords = true;
         [NonSerialized] public bool remembersKeys = true;      // which keys the person has learned
         public Color[] robes = { new Color(0.09f, 0.27f, 0.33f), new Color(0.50f, 0.10f, 0.07f) };
+        [ColorUsage(false, true)] public Color[] rims = { Color.cyan, Color.red };      // the light from behind a pilot, which tells the sides apart
         public Color[] qiColors = { new Color(0.15f, 0.8f, 1f), new Color(1f, 0.38f, 0.1f) };
 
         public Arena World { get; private set; }
@@ -46,6 +47,8 @@ namespace Mindsea.Game
         public AgentLine Agents { get; private set; }
         /// <summary>The drill on stage, or null for an ordinary fight.</summary>
         public Drill Drill { get; private set; }
+        readonly PilotView[] pilots = new PilotView[2];
+        readonly Person[] stands = new Person[2];     // who is on the stage
         readonly Loadout[] loadouts = new Loadout[2];
         readonly IPilotControl[] control = new IPilotControl[2];
         readonly InputFrame[] input = new InputFrame[2];
@@ -169,6 +172,16 @@ namespace Mindsea.Game
             hud.Guide(Shown.builds[0]);
         }
 
+        /// <summary>Who stands on a side. Fights from before people could be chosen, and unknown names, get the default.</summary>
+        public Person Who(Match m, int side) => people.FirstOrDefault(p => side < m.people.Length && p.id == m.people[side]) ?? people[side];
+
+        /// <summary>Puts the next person on a side of the coming fight.</summary>
+        public void NextPerson(int side)
+        {
+            string next = people[(Array.IndexOf(people, Who(match, side)) + 1) % people.Length].id;
+            match.people = Enumerable.Range(0, 2).Select(s => s == side ? next : Who(match, s).id).ToArray();
+        }
+
         void Restart()
         {
             if (replay != null)
@@ -180,7 +193,7 @@ namespace Mindsea.Game
             else if (Drill != null)
             {
                 Drill = Drill.Again();
-                Shown = new Match { builds = new[] { KitOf(Mindsea.Game.Drill.Kit), KitOf(Mindsea.Game.Drill.Kit) } };
+                Shown = new Match { builds = new[] { KitOf(Mindsea.Game.Drill.Kit), KitOf(Mindsea.Game.Drill.Kit) }, people = match.people };
                 for (int side = 0; side < 2; side++) loadouts[side] = Shown.builds[side].ToLoadout();
             }
             else
@@ -238,7 +251,23 @@ namespace Mindsea.Game
             }
             for (int side = 0; side < 2; side++)
             {
-                pilots[side].Restart(robes[side]);
+                Person who = Who(Shown, side);
+                if (stands[side] != who)
+                {
+                    // Where the one before stood, or on the spot: the next picture may come before the first Draw.
+                    Body b = World.B[side];
+                    Transform before = pilots[side] ? pilots[side].transform : null;
+                    Vector3 at = before ? before.position : b.P.ToUnity() + Vector3.down * (b.Radius + b.HalfHeight);
+                    Quaternion facing = before ? before.rotation : Quaternion.LookRotation((World.B[1 - side].P - b.P).ToUnity());
+                    if (before)
+                    {
+                        before.gameObject.SetActive(false);
+                        Destroy(before.gameObject);
+                    }
+                    pilots[side] = Instantiate(who.view, at, facing, transform);
+                    stands[side] = who;
+                }
+                pilots[side].Restart(robes[side], rims[side]);
                 if (spells[side]) Destroy(spells[side]);
                 spells[side] = null;
             }

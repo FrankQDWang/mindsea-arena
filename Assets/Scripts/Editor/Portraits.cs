@@ -18,7 +18,8 @@ namespace Mindsea.Game.Editor
             string folder = Film.Argument("-out", "Recordings"), who = Film.Argument("-who", "HeHun");
             Directory.CreateDirectory(folder);
             EditorSceneManager.OpenScene("Assets/Scenes/Arena.unity");
-            PilotView pilot = Object.FindObjectsByType<PilotView>(FindObjectsInactive.Include).First(p => p.animator.name.StartsWith(who));
+            Battle battle = Object.FindAnyObjectByType<Battle>();
+            PilotView pilot = Object.Instantiate(battle.people.First(p => p.id == who).view);
             foreach (Transform other in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include))
                 if (other && (other.GetComponent<PilotView>() || other.GetComponent<WeaponView>() || other.GetComponent<VeinView>())) other.gameObject.SetActive(false);
             pilot.gameObject.SetActive(true);
@@ -27,7 +28,7 @@ namespace Mindsea.Game.Editor
             skin.meshLodSelectionBias = 0;                       // close enough to see every hair
             skin.forceMatrixRecalculationPerRender = true;       // many poses within one frame of the editor
             var block = new MaterialPropertyBlock();
-            block.SetColor("_Rim", pilot.rim);
+            block.SetColor("_Rim", battle.rims[0] * pilot.light);
             for (int i = 0; i < skin.sharedMaterials.Length; i++) skin.SetPropertyBlock(block, i);
             AnimationClip idle = pilot.animator.runtimeAnimatorController.animationClips.First(c => c.name == "Idle");
             Camera camera = Camera.main;

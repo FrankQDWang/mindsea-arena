@@ -55,6 +55,7 @@ namespace Mindsea.Game
         {
             var battle = FindAnyObjectByType<Battle>();
             Library.Scan();
+            battle.match.people = new[] { Argument("-first", ""), Argument("-second", "") };
             string[] pair = Argument("-pair", "听风,初试").Split(',');
             for (int side = 0; side < 2; side++) battle.match.builds[side].Use(Library.FindKit(pair[side]));
             var film = new GameObject("Film").AddComponent<Film>();
@@ -163,8 +164,8 @@ namespace Mindsea.Game
         }
 
         // Points from the top left on a screen 1920 wide and 1247 high, the shape of -size 1512x982, clicked one after
-        // the other every second: my kit, beside the list, the details, back.
-        static readonly Vector2[] Clicks = { new Vector2(300, 936), new Vector2(60, 600), new Vector2(1700, 59), new Vector2(1136, 83) };
+        // the other every second: my person twice, the foe's, my kit, beside the list, the details, back.
+        static readonly Vector2[] Clicks = { new Vector2(200, 870), new Vector2(200, 870), new Vector2(1740, 870), new Vector2(300, 936), new Vector2(60, 600), new Vector2(1700, 59), new Vector2(1136, 83) };
 
         void Click()
         {

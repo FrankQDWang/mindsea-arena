@@ -18,7 +18,7 @@ namespace Mindsea.Game
         [Range(0, 1)] public float grin;                // how much this one enjoys danger
         [Range(0, 1)] public float room = 1;            // how far the clothes let the legs go: a robe down to the calves is narrow
         [Range(0, 1)] public float heavy;               // 1: a big man in thick wool. It hangs, and he moves in one piece
-        [ColorUsage(false, true)] public Color rim;     // the light from behind, in the colour of the pilot's side
+        [Range(0, 1)] public float light = 1;           // how much of the light from behind, in the colour of the side, the clothes take
         static readonly int Rim = Shader.PropertyToID("_Rim"), BaseColor = Shader.PropertyToID("_BaseColor"), Wave = Shader.PropertyToID("_Wave"), Right = Shader.PropertyToID("_Right"), Faces = Shader.PropertyToID("_Ahead"), Flutter = Shader.PropertyToID("_Flutter"), Sideways = Animator.StringToHash("Sideways"), Ahead = Animator.StringToHash("Ahead");
         static readonly string[] Strikes = { "Cast", "Sweep", "Lift", "Chop", "Whirl" };
 
@@ -237,7 +237,7 @@ namespace Mindsea.Game
 
         float hurtUntil;
 
-        public void Restart(Color robe)
+        public void Restart(Color robe, Color rim)
         {
             Prepare();
             defeated = false;
@@ -270,7 +270,7 @@ namespace Mindsea.Game
             for (int i = 0; i < materials.Length; i++)
             {
                 var block = new MaterialPropertyBlock();
-                block.SetColor(Rim, rim);
+                block.SetColor(Rim, rim * light);
                 // Everybody wears something in the colour of the side, however else they dress.
                 if (materials[i] && Dyed.TryGetValue(materials[i].name, out float share)) block.SetColor(BaseColor, Color.Lerp(materials[i].GetColor(BaseColor), robe, share));
                 body.SetPropertyBlock(block, i);

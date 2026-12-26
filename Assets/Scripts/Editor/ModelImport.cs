@@ -11,15 +11,13 @@ namespace Mindsea.Game.Editor
     {
         static readonly string[] Loops = { "Idle", "Fly", "FlyBack", "FlyLeft", "FlyRight" };
 
-        public static readonly string[] People = { "HeHun", "MoWengui", "JianXiu" };       // with a face that moves
-
         public override uint GetVersion() => 6;
 
         void OnPreprocessModel()
         {
             if (!assetPath.StartsWith("Assets/Art/Models/")) return;
             var importer = (ModelImporter)assetImporter;
-            bool rigged = assetPath.EndsWith("Cultivator.fbx") || People.Any(p => assetPath.EndsWith("/" + p + ".fbx"));
+            bool rigged = assetPath.EndsWith("Cultivator.fbx") || People.All.Any(p => assetPath.EndsWith("/" + p.Id + ".fbx"));
             importer.importBlendShapes = rigged;
             importer.importBlendShapeNormals = ModelImporterNormals.None;
             importer.animationType = rigged ? ModelImporterAnimationType.Generic : ModelImporterAnimationType.None;

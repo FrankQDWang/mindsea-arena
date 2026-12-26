@@ -65,8 +65,10 @@ namespace Mindsea.Game
             float sign = side == 0 ? 1 : -1;
             TextAnchor align = side == 0 ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight;
             Ui.Shade(simple, corner, new Vector2(-120 * sign, -40), new Vector2(980, 560));
-            Text who = Ui.Label(simple, corner, new Vector2(90 * sign, 360), new Vector2(560, 34), 23, align);
-            who.color = Ui.Faint;
+            Button person = Ui.Button(simple, corner, new Vector2(76 * sign, 354), new Vector2(440, 46), "", 23, () => { battle.NextPerson(side); Changed(); });
+            Plain(person);
+            Text who = person.GetComponentInChildren<Text>();
+            who.alignment = align;
             Button kit = Ui.Button(simple, corner, new Vector2(76 * sign, 266), new Vector2(560, 90), "", 66, () => PickKit(build));
             Plain(kit);
             Text name = kit.GetComponentInChildren<Text>();
@@ -79,8 +81,10 @@ namespace Mindsea.Game
                 name.text = side == 0 ? build.Name + "  ▾" : "▾  " + build.Name;
                 note.text = problem ?? (build.Whole == null ? "自己搭配的一套" : build.Whole.Note.Split('。')[0]);
                 note.color = problem == null ? Ui.Paper : Ui.Warning;
-                who.text = side == 0 ? match.playing ? "你" : match.guest[0] ? OwnAgent + "上场" : "内置 Agent 上场"
+                string plays = side == 0 ? match.playing ? "你" : match.guest[0] ? OwnAgent + "上场" : "内置 Agent 上场"
                     : match.opponent == Opponent.Dummy ? "对手是木桩，不还手" : match.opponent == Opponent.Partner ? "对手是陪练，只躲不还手" : match.guest[1] ? "对手是" + OwnAgent : "对手";
+                string looks = battle.Who(match, side).name;
+                who.text = side == 0 ? plays + "　" + looks + "  <size=36>▸</size>" : "<size=36>◂</size>  " + looks + "　" + plays;
             });
             if (side == 0)
             {

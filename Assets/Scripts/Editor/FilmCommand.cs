@@ -7,7 +7,7 @@ namespace Mindsea.Game.Editor
 {
     /// <summary>
     /// Films a battle from the command line, without -quit:
-    /// Unity -batchmode -projectPath . -executeMethod Mindsea.Game.Editor.FilmCommand.Run -film folder [-frames 900] [-pair 听风,镇岳] [-play] [-opponent Agent|Partner|Dummy] [-level 0..2] [-guest 0|1|01 [-wait seconds]] [-setup] [-replay] [-save] [-drill 0..2 -release seconds] [-size 1280x720]
+    /// Unity -batchmode -projectPath . -executeMethod Mindsea.Game.Editor.FilmCommand.Run -film folder [-frames 900] [-pair 听风,镇岳] [-first HeHun] [-second MoWengui] [-play] [-opponent Agent|Partner|Dummy] [-level 0..2] [-guest 0|1|01 [-wait seconds]] [-setup] [-replay] [-save] [-drill 0..2 -release seconds] [-size 1280x720]
     /// With -play, scripted key and mouse events play side A through the real controls. With -setup, the film
     /// shows the screen before the fight instead and clicks through it.
     /// With -guest, the given sides are open to outside agents, and the film runs no faster than real time. It

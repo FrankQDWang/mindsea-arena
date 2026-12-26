@@ -123,6 +123,14 @@ namespace Mindsea.Game
         }
     }
 
+    /// <summary>Somebody to choose before a fight. Everybody fights alike, they only look different.</summary>
+    [Serializable]
+    public sealed class Person
+    {
+        public string id, name;
+        public PilotView view;
+    }
+
     public enum Opponent { Agent, Partner, Dummy }
 
     /// <summary>Every choice made before a fight. Kept between sessions.</summary>
@@ -133,6 +141,7 @@ namespace Mindsea.Game
         public bool playing = true;     // the person plays side 0; otherwise an agent does
         public Opponent opponent;
         public bool[] guest = new bool[2];  // an agent of the person's own plays this side, where an agent plays at all
+        public string[] people = new string[0];     // who stands on each side. Only looks: it changes nothing in the fight
         public int level = 0;
         public int feel = 1;
 
