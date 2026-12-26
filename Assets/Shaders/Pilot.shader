@@ -27,6 +27,7 @@ Shader "MindSea/Pilot"
         _Dust ("Dust and fading", Range(0, 1)) = 0
         _Hair ("Is hair", Range(0, 1)) = 0
         _Locks ("Red is how light a lock is", Range(0, 1)) = 0
+        _Holes ("The picture has holes in it", Range(0, 1)) = 0
         _Flesh ("Is skin", Range(0, 1)) = 0
         _Flutter ("How far loose cloth waves, metres", Range(0, 0.1)) = 0
         _Right ("The body's right", Vector) = (1, 0, 0, 0)
@@ -50,7 +51,7 @@ Shader "MindSea/Pilot"
             half4 _BaseColor, _Rim, _FretColor;
             float4 _Wave, _Right, _Ahead;
             float _Size, _Flutter;
-            half _Relief, _Thread, _Smooth, _Metal, _Fuzz, _Through, _Torn, _Dust, _Hair, _Locks, _Flesh, _Cut, _Painted;
+            half _Relief, _Thread, _Smooth, _Metal, _Fuzz, _Through, _Torn, _Dust, _Hair, _Locks, _Holes, _Flesh, _Cut, _Painted;
         CBUFFER_END
         half4 _Lamp;            // for people who are being shown and not fighting: a lamp from in front that only they feel
         float4 _LampWay;
@@ -101,6 +102,7 @@ Shader "MindSea/Pilot"
         {
         #if defined(_CUT)
             if (_Hair > 0.5) return SAMPLE_TEXTURE2D_GRAD(_Strand2D, sampler_Strand2D, uv, ddx(uv), ddy(uv)).a;
+            if (_Holes > 0.5) return SAMPLE_TEXTURE2D_GRAD(_Face2D, sampler_Fret2D, uv, ddx(uv), ddy(uv)).a;
             if (edge * 0.3 > _Torn * 1.25 + 0.01) return 1;     // too far from the hem to be torn
             float rag = edge * 0.3 - _Torn * smoothstep(0.35, 0.80, Clouds(uv * 11)) - 0.25 * _Torn * Noise(uv * float2(160, 20));
             return saturate(rag * 180 + 0.5);

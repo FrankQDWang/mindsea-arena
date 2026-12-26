@@ -153,6 +153,7 @@ namespace Mindsea.Game.Editor
             public string weave;
             public Color color, fret;
             public float size, relief, thread, smooth, metal, fuzz, through, torn, dust, hair, flesh, locks, flutter;
+            public bool holes;          // the picture of its own is torn: what is clear in it is not there
             public bool painted;        // has a picture of its own, from pilot_face.py
             public string photo;        // the picture of that name, with Normal beside it if relief is not 0
             public string strands;      // another picture of hairs than Strands
@@ -230,8 +231,21 @@ namespace Mindsea.Game.Editor
             Garments["JianOutfit"] = Read("JianOutfit", 0.08f, 0.45f, 0.08f, 0, 0.44f, 0.60f, 0.92f);
             Garments["JianHair"] = Strand(0.30f, 0.28f, 0.275f, 0.30f, 0.25f, 1);
             Garments["JianBrow"] = Strand(0.20f, 0.18f, 0.16f, 0.12f, 0.2f);
+            Garments["ShuangSkin"] = Read("ShuangSkin", 0.24f, 0.9f, 0, 1, 0.76f, 0.83f, 0.92f);
+            Garments["ShuangNeck"] = Read("ShuangNeck", 0.22f, 0, 0, 1, 0.76f, 0.83f, 0.92f);
+            Garments["ShuangHand"] = Read("ShuangHand", 0.24f, 0.9f, 0, 1, 0.70f, 0.77f, 0.86f);
+            Garments["ShuangEyeL"] = Read("ShuangEyeL", 0.12f, 0, 0, 0, 0.74f, 0.74f, 0.78f);
+            Garments["ShuangEyeR"] = Read("ShuangEyeR", 0.12f, 0, 0, 0, 0.74f, 0.74f, 0.78f);
+            Garments["ShuangOutfit"] = Read("ShuangOutfit", 0.08f, 0.8f, 0.10f, 0, 0.56f, 0.655f, 0.74f);
+            Garments["ShuangUnder"] = Cloth("Linen", 0.075f, 0.075f, 0.055f, 0.15f, 0.4f, 0, 0.4f, 0);
+            Garments["ShuangHat"] = Read("ShuangHat", 0.16f, 0.8f, 0, 0, 0.70f, 0.70f, 0.72f);
+            Garment veil = Read("ShuangVeil", 0.05f, 0, 0.2f, 0, 0.60f, 0.68f, 0.74f);
+            veil.holes = true;
+            veil.through = 0.8f;
+            Garments["ShuangVeil"] = veil;
+            Garments["ShuangHair"] = Strand(0.60f, 0.60f, 0.63f, 0.20f, 0.30f, 1);
             // Loose cloth waves. The models say how loose each point is.
-            foreach (var (name, far) in new[] { ("HeHunOutfit", 0.07f), ("HeHunTail", 0.045f), ("MoOutfit", 0.075f), ("MoHair", 0.03f), ("JianOutfit", 0.075f) })
+            foreach (var (name, far) in new[] { ("HeHunOutfit", 0.07f), ("HeHunTail", 0.045f), ("MoOutfit", 0.075f), ("MoHair", 0.03f), ("JianOutfit", 0.075f), ("ShuangOutfit", 0.075f), ("ShuangVeil", 0.05f) })
             {
                 Garment loose = Garments[name];
                 loose.flutter = far;
@@ -269,9 +283,9 @@ namespace Mindsea.Game.Editor
             Color fret = g.fret.gamma;
             fret.a = g.fret.maxColorComponent > 0 ? 1 : 0;
             m.SetColor("_FretColor", fret);
-            foreach (var (key, value) in new[] { ("_Size", g.size), ("_Relief", g.relief), ("_Thread", g.thread), ("_Smooth", g.smooth), ("_Metal", g.metal), ("_Fuzz", g.fuzz), ("_Through", g.through), ("_Torn", g.torn), ("_Dust", g.dust), ("_Hair", g.hair), ("_Locks", g.locks), ("_Flutter", g.flutter), ("_Flesh", g.flesh), ("_Cut", g.torn + g.hair > 0 ? 1 : 0) })
+            foreach (var (key, value) in new[] { ("_Size", g.size), ("_Relief", g.relief), ("_Thread", g.thread), ("_Smooth", g.smooth), ("_Metal", g.metal), ("_Fuzz", g.fuzz), ("_Through", g.through), ("_Torn", g.torn), ("_Dust", g.dust), ("_Hair", g.hair), ("_Locks", g.locks), ("_Flutter", g.flutter), ("_Flesh", g.flesh), ("_Holes", g.holes ? 1 : 0), ("_Cut", g.holes || g.torn + g.hair > 0 ? 1 : 0) })
                 m.SetFloat(key, value);
-            if (g.torn + g.hair > 0) m.EnableKeyword("_CUT");
+            if (g.holes || g.torn + g.hair > 0) m.EnableKeyword("_CUT");
             else m.DisableKeyword("_CUT");
             m.SetShaderPassEnabled("ShadowCaster", !name.EndsWith("Fur"));      // single hairs would draw ticks on the neck
             return m;
@@ -352,7 +366,7 @@ namespace Mindsea.Game.Editor
 
         static Texture Picture(string name)
         {
-            string path = Surfaces + name + (name == "Sky" ? ".hdr" : name == "Needles" || name == "Grass" || name == "Strands" || name == "Hairs" ? ".png" : ".jpg");
+            string path = Surfaces + name + (name == "Sky" ? ".hdr" : name == "Needles" || name == "Grass" || name == "Strands" || name == "Hairs" || name.EndsWith("Veil") ? ".png" : ".jpg");
             var texture = AssetDatabase.LoadAssetAtPath<Texture>(path);
             if (!texture) throw new FileNotFoundException(path);
             return texture;
@@ -376,7 +390,7 @@ namespace Mindsea.Game.Editor
             if (!assetPath.EndsWith(".png")) return;
             importer.alphaIsTransparency = true;
             importer.wrapMode = TextureWrapMode.Clamp;
-            if (name != "Hairs") return;
+            if (name != "Hairs" && !name.EndsWith("Veil")) return;
             importer.mipMapsPreserveCoverage = true;        // or hair would thin out with the distance
             importer.alphaTestReferenceValue = 0.35f;
         }

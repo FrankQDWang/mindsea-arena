@@ -61,6 +61,7 @@ Material:
     - _Flutter: 0
     - _Fuzz: 0
     - _Hair: 1
+    - _Holes: 0
     - _Locks: 0
     - _Metal: 0
     - _Painted: 0
