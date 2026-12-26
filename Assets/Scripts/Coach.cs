@@ -104,10 +104,10 @@ namespace Mindsea.Game
             string change = (bySword ? Of(KeyGuide.Change) : null) ?? KeyGuide.ChangeOfBody(build);
             if (swords)
             {
-                Step("对手的剑飞来就按住：" + change + KeyGuide.TwoFingers, m => m.Partner == null || m.Partner.Over, "右键");
+                Step("飞剑太快，看见再挡就晚了，先按住防着" + KeyGuide.TwoFingers, m => m.Partner == null || m.Partner.Over, "右键");
                 guard = tips[tips.Count - 1];
                 // The praise comes at once, before anything else that waits.
-                tips.Insert(0, new Tip { Keys = new string[0], Words = "挡住了。换哪套招式，右键都是保护自己", When = m => m.Partner.Stopped, Done = m => m.Partner.Over && !m.Partner.Stopped, Lasts = 3.5f });
+                tips.Insert(0, new Tip { Keys = new string[0], Words = "挡住了。对手用飞剑，就先把防御撑起来", When = m => m.Partner.Stopped, Done = m => m.Partner.Over && !m.Partner.Stopped, Lasts = 3.5f });
             }
             else if (bySword || KeyGuide.SteersByKey(build))
                 Step(change + KeyGuide.TwoFingers, m => m.Player.Change > 0, "右键");
@@ -228,7 +228,7 @@ namespace Mindsea.Game
             float x = 0;
             foreach (string key in tip.Keys) x += Ui.Key(row, new Vector2(x, 0), key) + 8;
             if (x > 0) x += 10;
-            Text words = Ui.Label(row, new Vector2(0, 0.5f), new Vector2(x, 0), new Vector2(1000, 52), 33, TextAnchor.MiddleLeft);
+            Text words = Ui.Label(row, new Vector2(0, 0.5f), new Vector2(x, 0), new Vector2(1500, 52), 33, TextAnchor.MiddleLeft);
             words.text = tip.Words;
             row.sizeDelta = new Vector2(x + words.preferredWidth, 52);
             shade.rectTransform.sizeDelta = new Vector2(row.sizeDelta.x + 220, 92);

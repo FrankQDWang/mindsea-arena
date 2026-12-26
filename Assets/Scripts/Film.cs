@@ -29,6 +29,7 @@ namespace Mindsea.Game
         public float wait;
         public int drill = -1;      // the round of the drill to play, with the key let go after so many seconds
         public float release;
+        public float high;          // metres above the stage at which the robot that plays stays, 0 for up and down
         public bool trial;          // goes through a trial by its pages
         bool resumes;
         float leave, pause, page;   // seconds of the fight after which the window loses the focus, or the fight is paused, once
@@ -65,6 +66,7 @@ namespace Mindsea.Game
             film.steady = Given("-steady");
             film.novice = film.steady || Given("-novice");
             film.play = film.novice || Given("-play");
+            film.high = float.Parse(Argument("-high", "0"), System.Globalization.CultureInfo.InvariantCulture);
             string[] size = Argument("-size", "1280x720").Split('x');
             film.width = int.Parse(size[0]);
             film.height = int.Parse(size[1]);
@@ -233,7 +235,9 @@ namespace Mindsea.Game
             if (novice) { Learn(t); return; }
             var keys = new KeyboardState(t % 6 < 3 ? Key.D : Key.A);
             if (t % 9 < 2) keys.Set(Key.W, true);
-            if (t % 5 < 1) keys.Set(Key.Space, true);
+            float height = battle.World.B[0].P.Y;
+            if (high > 0 ? height < high : t % 5 < 1) keys.Set(Key.Space, true);
+            if (high > 0 && height > high + 1) keys.Set(Key.LeftShift, true);
             if (t % 4 < 0.2f) keys.Set(Key.E, true);
             if (t % 12 > 6 && t % 12 < 6.2f) keys.Set(Key.Digit2, true);
             if (t % 12 < 0.2f) keys.Set(Key.Digit1, true);
@@ -277,8 +281,7 @@ namespace Mindsea.Game
             else if (reading > 2) asked = null;
             else reading += Time.deltaTime;
             bool now = asked != null && reading > 1 && reading < 2.5f;
-            // The partner's sword is answered a moment after it has left, and only from the second one on.
-            if (battle.Partner != null && asked == "右键") now = reading > 5 && (battle.World.B[3].P - battle.World.B[1].P).Length() > 3 && (battle.World.B[3].P - battle.World.B[0].P).Length() < 9;
+            if (battle.Partner != null && asked == "右键") now = reading > 2;
             if (now) known.Add(asked);
             if (now && asked == Coach.LetGo) resting = 2;
             bool again = known.Contains("左键") && (asks == null || asks == Coach.LetGo) && (resting -= Time.deltaTime) <= 0 && (steady || t % 3 < 2);      // what was learned is used from then on
