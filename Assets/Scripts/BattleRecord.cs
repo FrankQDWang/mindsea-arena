@@ -43,6 +43,7 @@ namespace Mindsea.Game
         public LawValue[] LawOverrides;     // fields of Laws.Draft02 that the player's movement choice changed
         public int Ticks;
         public bool Finished;           // false when time ran out
+        public bool Turned;             // the stage was turned half round, so side a began on the +Z side
         public string End;              // "knockout", "vein" or "time"
         public float Seconds, Distance, AverageDistance;
         public float StartLife;         // of both sides; 0 in older records, which all began with full life
@@ -281,10 +282,11 @@ namespace Mindsea.Game
         }
 
         /// <summary>Writes the fight to its own folder under Root and returns the path.</summary>
-        public string Save()
+        public string Save() => Save(Root, DateTime.Now.ToString("yyyy-MM-dd HHmmss ") + Report.Sides[0].Name + " 对 " + Report.Sides[1].Name);
+
+        public string Save(string root, string name)
         {
-            string name = DateTime.Now.ToString("yyyy-MM-dd HHmmss ") + Report.Sides[0].Name + " 对 " + Report.Sides[1].Name;
-            string draft = Path.Combine(Root, "." + name), folder = Path.Combine(Root, name);
+            string draft = Path.Combine(root, "." + name), folder = Path.Combine(root, name);
             for (int side = 0; side < 2; side++)
             {
                 string kit = Path.Combine(draft, side == 0 ? "a" : "b");
@@ -368,11 +370,12 @@ namespace Mindsea.Game
         // Reading back ---------------------------------------------------------------------
 
         /// <summary>Saved fights, newest first. One that cannot be read is left out.</summary>
-        public static List<KeyValuePair<string, BattleReport>> List(int most)
+        public static List<KeyValuePair<string, BattleReport>> List(int most, string root = null)
         {
+            root = root ?? Root;
             var found = new List<KeyValuePair<string, BattleReport>>();
-            if (!Directory.Exists(Root)) return found;
-            foreach (string folder in Directory.GetDirectories(Root).Where(d => !Path.GetFileName(d).StartsWith(".")).OrderByDescending(d => d, StringComparer.Ordinal).Take(most))
+            if (!Directory.Exists(root)) return found;
+            foreach (string folder in Directory.GetDirectories(root).Where(d => !Path.GetFileName(d).StartsWith(".")).OrderByDescending(d => d, StringComparer.Ordinal).Take(most))
             {
                 try { found.Add(new KeyValuePair<string, BattleReport>(folder, JsonUtility.FromJson<BattleReport>(File.ReadAllText(Path.Combine(folder, ReportFile))))); }
                 catch (Exception e) when (e is IOException || e is ArgumentException) { }

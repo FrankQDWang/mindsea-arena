@@ -29,6 +29,9 @@ namespace Mindsea.Game
         public float wait;
         public int drill = -1;      // the round of the drill to play, with the key let go after so many seconds
         public float release;
+        public bool trial;          // goes through a trial by its pages
+        bool resumes;
+        float leave, pause, page;   // seconds of the fight after which the window loses the focus, or the fight is paused, once
         public Battle battle;
         public Action done;
         const float ReadingTime = 4;
@@ -78,7 +81,7 @@ namespace Mindsea.Game
             film.Aim();     // the battle looks at the shape of the picture when it starts
             if (Given("-replay"))
             {
-                var saved = BattleRecord.List(1);
+                var saved = BattleRecord.List(1, Argument("-from", null));
                 if (saved.Count == 0)
                 {
                     Debug.LogError("There is no saved fight to show");
@@ -87,6 +90,15 @@ namespace Mindsea.Game
                 }
                 var newest = saved[0];
                 battle.Replay(newest.Key, newest.Value);
+            }
+            else if (Given("-trial"))
+            {
+                Trial.Root = Argument("-trial", "");
+                film.leave = float.Parse(Argument("-leave", "0"), System.Globalization.CultureInfo.InvariantCulture);
+                film.pause = float.Parse(Argument("-pause", "0"), System.Globalization.CultureInfo.InvariantCulture);
+                film.trial = film.play = true;
+                battle.Choose();
+                battle.OpenTrial();
             }
             else if (Given("-drill"))
             {
@@ -195,6 +207,7 @@ namespace Mindsea.Game
                 battle.Begin();
             }
             if (drill >= 0) Hold();
+            if (trial && Turn()) return;
             if (!play) return;
             // By the clock of the fight, so that two films of one fight show the same moments.
             float t = battle.World.Tick * Arena.Dt;
@@ -212,6 +225,33 @@ namespace Mindsea.Game
             if (t % 12 < 0.2f) keys.Set(Key.Digit1, true);
             InputSystem.QueueStateEvent(Keyboard.current, keys);
             InputSystem.QueueStateEvent(Mouse.current, new MouseState().WithButton(MouseButton.Left, t % 6 < 2 || t % 12 >= 8 && t % 12 < 11).WithButton(MouseButton.Right, t % 12 >= 3 && t % 12 < 5 || t % 12 >= 6.5f && t % 12 < 6.6f || t % 12 >= 9 && t % 12 < 11));
+        }
+
+        // Reads a page of the trial for two seconds and takes its first button, or clicks beside it when the fight is
+        // only paused. Writes something where there is a place for it.
+        bool Turn()
+        {
+            float t = battle.World.Tick * Arena.Dt;
+            if (leave > 0 && t > leave) { leave = 0; battle.SendMessage("OnApplicationFocus", false); }
+            if (pause > 0 && t > pause)
+            {
+                InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState(Key.Escape));
+                if (battle.Paused) pause = 0;
+                return true;
+            }
+            var button = FindAnyObjectByType<TrialView>().GetComponentInChildren<UnityEngine.UI.Button>();
+            if (!button) { page = 0; return false; }
+            page += Time.deltaTime;
+            InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState());
+            InputSystem.QueueStateEvent(Mouse.current, new MouseState().WithButton(MouseButton.Left, battle.Paused && !battle.Over && page > 2 && page < 2.2f));
+            var field = FindAnyObjectByType<UnityEngine.UI.InputField>();
+            if (field && page > 1) field.text = "试试看：能不能写字";
+            if (battle.Paused && !battle.Over) return resumes = true;
+            if (resumes) { resumes = false; page = 0; }     // the page is still there in the picture in which it is clicked away
+            if (page < 2) return true;
+            page = 0;
+            button.onClick.Invoke();
+            return true;
         }
 
         // Reads a sign for a second, then does it for a second. Walking to the middle needs the camera locked on

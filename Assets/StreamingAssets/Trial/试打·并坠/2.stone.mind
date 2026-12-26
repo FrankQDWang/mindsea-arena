@@ -1,0 +1,19 @@
+mindsea/2
+# 双攻石，跟踪可见目标，控制横向偏差。松左停推。
+n unit foe
+relativev sub vel drift
+speed dot n relativev
+front scale n speed
+slip sub relativev front
+damp num 5.437
+brake scale slip damp
+top num 25.839
+diff minus top speed
+advance scale n diff
+move sub advance brake
+dir unit move
+budget num 75
+force scale dir budget
+chase select visible force zero
+drive select held chase zero
+push drive
