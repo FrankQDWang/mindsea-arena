@@ -11,13 +11,17 @@ namespace Mindsea.Game.Editor
     {
         static readonly string[] Loops = { "Idle", "Fly", "FlyBack", "FlyLeft", "FlyRight" };
 
-        public override uint GetVersion() => 5;
+        public static readonly string[] People = { "HeHun", "MoWengui", "JianXiu" };       // with a face that moves
+
+        public override uint GetVersion() => 6;
 
         void OnPreprocessModel()
         {
             if (!assetPath.StartsWith("Assets/Art/Models/")) return;
             var importer = (ModelImporter)assetImporter;
-            bool rigged = assetPath.EndsWith("Cultivator.fbx");
+            bool rigged = assetPath.EndsWith("Cultivator.fbx") || People.Any(p => assetPath.EndsWith("/" + p + ".fbx"));
+            importer.importBlendShapes = rigged;
+            importer.importBlendShapeNormals = ModelImporterNormals.None;
             importer.animationType = rigged ? ModelImporterAnimationType.Generic : ModelImporterAnimationType.None;
             if (rigged) importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
             importer.generateMeshLods = true;       // a pilot 15 m away does not need 130,000 triangles

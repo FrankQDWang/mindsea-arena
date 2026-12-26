@@ -152,8 +152,10 @@ namespace Mindsea.Game.Editor
         {
             public string weave;
             public Color color, fret;
-            public float size, relief, thread, smooth, metal, fuzz, through, torn, dust, hair, flesh;
+            public float size, relief, thread, smooth, metal, fuzz, through, torn, dust, hair, flesh, locks, flutter;
             public bool painted;        // has a picture of its own, from pilot_face.py
+            public string photo;        // the picture of that name, with Normal beside it if relief is not 0
+            public string strands;      // another picture of hairs than Strands
         }
 
         static Garment Cloth(string weave, float r, float g, float b, float smooth, float fuzz, float torn, float dust, float through = 0.5f) =>
@@ -186,11 +188,66 @@ namespace Mindsea.Game.Editor
             ["Fur"] = new Garment { weave = "Silk", color = new Color(0.075f, 0.055f, 0.042f), size = 1, smooth = 0.22f, through = 0.8f, hair = 1 },
         };
 
+        // People whose skin and clothes are read from drawings of them carry a picture for each part, with the light of the drawing mostly taken out.
+        static Garment Read(string photo, float smooth, float relief, float fuzz = 0, float flesh = 0, float r = 1, float g = 1, float b = 1) =>
+            new Garment { weave = "Silk", color = new Color(r, g, b), size = 1, relief = relief, smooth = smooth, fuzz = fuzz, flesh = flesh, through = flesh > 0 ? 0.12f : 0.15f, photo = photo };
+
+        static Garment Strand(float r, float g, float b, float smooth, float through, float locks = 0) =>
+            new Garment { weave = "Silk", color = new Color(r, g, b), size = 1, smooth = smooth, through = through, hair = 1, strands = "Hairs", locks = locks };
+
+        static ArenaLook()
+        {
+            Garments["HeHunSkin"] = Read("HeHunSkin", 0.24f, 0.9f, 0, 1, 0.76f, 0.84f, 0.94f);
+            Garments["HeHunNeck"] = Read("HeHunNeck", 0.22f, 0, 0, 1, 0.76f, 0.84f, 0.94f);
+            Garments["HeHunHand"] = Read("HeHunHand", 0.24f, 0.9f, 0, 1, 0.70f, 0.78f, 0.88f);
+            Garments["HeHunEyeL"] = Read("HeHunEyeL", 0.12f, 0, 0, 0, 0.74f, 0.74f, 0.78f);
+            Garments["HeHunEyeR"] = Read("HeHunEyeR", 0.12f, 0, 0, 0, 0.74f, 0.74f, 0.78f);
+            Garments["HeHunCoat"] = Read("HeHunCoat", 0.10f, 1, 0.3f);
+            Garments["HeHunOutfit"] = Read("HeHunOutfit", 0.12f, 1, 0.2f);
+            Garments["HeHunHood"] = Read("HeHunHood", 0.08f, 1, 0.10f, 0, 0.52f, 0.55f, 0.62f);
+            Garments["HeHunTail"] = Read("HeHunTail", 0.08f, 1, 0.10f, 0, 0.52f, 0.55f, 0.62f);
+            Garments["HeHunBack"] = Read("HeHunBack", 0.10f, 0, 0, 0, 0.55f, 0.55f, 0.58f);
+            Garments["HeHunFurCore"] = Read("HeHunFurCore", 0.05f, 0, 0.5f, 0, 0.36f, 0.38f, 0.42f);
+            Garments["HeHunFur"] = Strand(0.185f, 0.185f, 0.20f, 0.06f, 0.2f);
+            Garments["HeHunHair"] = Strand(0.010f, 0.0085f, 0.0075f, 0.35f, 0.3f);
+            Garments["HeHunUnder"] = Cloth("Linen", 0.022f, 0.020f, 0.020f, 0.18f, 0.4f, 0, 0.4f, 0);
+            Garments["HeHunDark"] = new Garment { weave = "Silk", color = new Color(0.02f, 0.006f, 0.005f), size = 1, smooth = 0.1f };
+            Garments["HeHunTooth"] = Plain("Silk", 0.34f, 0.31f, 0.27f, 0.5f, 0);
+            Garments["HeHunGum"] = Plain("Silk", 0.16f, 0.05f, 0.045f, 0.5f, 0);
+            Garments["MoSkin"] = Read("MoSkin", 0.24f, 0.9f, 0, 1, 0.76f, 0.82f, 0.90f);
+            Garments["MoNeck"] = Read("MoNeck", 0.22f, 0, 0, 1, 0.76f, 0.82f, 0.90f);
+            Garments["MoHand"] = Read("MoHand", 0.24f, 0.9f, 0, 1, 0.70f, 0.76f, 0.84f);
+            Garments["MoEyeL"] = Read("MoEyeL", 0.12f, 0, 0, 0, 0.74f, 0.74f, 0.78f);
+            Garments["MoEyeR"] = Read("MoEyeR", 0.12f, 0, 0, 0, 0.74f, 0.74f, 0.78f);
+            Garments["MoOutfit"] = Read("MoOutfit", 0.08f, 0.8f, 0.10f, 0, 0.60f, 0.62f, 0.68f);
+            Garments["MoHair"] = Strand(0.92f, 0.94f, 1.0f, 0.16f, 0.30f, 1);
+            Garments["MoBrow"] = Strand(0.42f, 0.39f, 0.35f, 0.15f, 0.3f);
+            Garments["JianSkin"] = Read("JianSkin", 0.24f, 0.9f, 0, 1, 0.74f, 0.82f, 0.90f);
+            Garments["JianNeck"] = Read("JianNeck", 0.22f, 0, 0, 1, 0.80f, 0.86f, 0.92f);
+            Garments["JianHand"] = Read("JianHand", 0.24f, 0.9f, 0, 1, 0.68f, 0.76f, 0.84f);
+            Garments["JianEyeL"] = Read("JianEyeL", 0.12f, 0, 0, 0, 0.74f, 0.74f, 0.78f);
+            Garments["JianEyeR"] = Read("JianEyeR", 0.12f, 0, 0, 0, 0.74f, 0.74f, 0.78f);
+            Garments["JianOutfit"] = Read("JianOutfit", 0.08f, 0.45f, 0.08f, 0, 0.44f, 0.60f, 0.92f);
+            Garments["JianHair"] = Strand(0.30f, 0.28f, 0.275f, 0.30f, 0.25f, 1);
+            Garments["JianBrow"] = Strand(0.20f, 0.18f, 0.16f, 0.12f, 0.2f);
+            // Loose cloth waves. The models say how loose each point is.
+            foreach (var (name, far) in new[] { ("HeHunOutfit", 0.07f), ("HeHunTail", 0.045f), ("MoOutfit", 0.075f), ("MoHair", 0.03f), ("JianOutfit", 0.075f) })
+            {
+                Garment loose = Garments[name];
+                loose.flutter = far;
+                Garments[name] = loose;
+            }
+            Garments["HeHunSocket"] = new Garment { weave = "Silk", color = new Color(0.27f, 0.135f, 0.11f), size = 1, smooth = 0.5f, flesh = 1 };
+        }
+
         public static void Clothe(GameObject model)
         {
             foreach (Renderer part in model.GetComponentsInChildren<Renderer>())
-                part.sharedMaterials = part.sharedMaterials.Select(m => m && Garments.TryGetValue(m.name, out Garment g) ? Material(m.name, g) : m).ToArray();
+                part.sharedMaterials = part.sharedMaterials.Select(m => m && m.name == "HeHunLid" ? Lid(m.name) : m && Garments.TryGetValue(m.name, out Garment g) ? Material(m.name, g) : m).ToArray();
         }
+
+        // The soft shadow of the upper lid on the eye.
+        static UnityEngine.Material Lid(string name) => made.TryGetValue(name, out UnityEngine.Material known) && known ? known : made[name] = Made(name, "MindSea/Lid");
 
         static UnityEngine.Material Material(string name, Garment g)
         {
@@ -198,7 +255,7 @@ namespace Mindsea.Game.Editor
             UnityEngine.Material m = made[name] = Made(name, "MindSea/Pilot");
             m.SetTexture("_Mask2D", Picture(g.weave + "Mask"));
             m.SetTexture("_Normal2D", Picture(g.weave + "Normal"));
-            m.SetTexture("_Strand2D", Picture("Strands"));
+            m.SetTexture("_Strand2D", Picture(g.strands ?? "Strands"));
             m.SetTexture("_Fret2D", Picture("Fret"));
             m.SetColor("_BaseColor", g.color.gamma);
             if (g.painted)
@@ -206,14 +263,17 @@ namespace Mindsea.Game.Editor
                 m.SetTexture("_Face2D", Picture(name));
                 m.SetTexture("_FaceHeight2D", Picture(name + "Mask"));
             }
-            m.SetFloat("_Painted", g.painted ? 1 : 0);
+            if (g.photo != null) m.SetTexture("_Face2D", Picture(g.photo));
+            if (g.photo != null && g.relief > 0) m.SetTexture("_FaceNormal2D", Picture(g.photo + "Normal"));
+            m.SetFloat("_Painted", g.photo != null ? 2 : g.painted ? 1 : 0);
             Color fret = g.fret.gamma;
             fret.a = g.fret.maxColorComponent > 0 ? 1 : 0;
             m.SetColor("_FretColor", fret);
-            foreach (var (key, value) in new[] { ("_Size", g.size), ("_Relief", g.relief), ("_Thread", g.thread), ("_Smooth", g.smooth), ("_Metal", g.metal), ("_Fuzz", g.fuzz), ("_Through", g.through), ("_Torn", g.torn), ("_Dust", g.dust), ("_Hair", g.hair), ("_Flesh", g.flesh), ("_Cut", g.torn + g.hair > 0 ? 1 : 0) })
+            foreach (var (key, value) in new[] { ("_Size", g.size), ("_Relief", g.relief), ("_Thread", g.thread), ("_Smooth", g.smooth), ("_Metal", g.metal), ("_Fuzz", g.fuzz), ("_Through", g.through), ("_Torn", g.torn), ("_Dust", g.dust), ("_Hair", g.hair), ("_Locks", g.locks), ("_Flutter", g.flutter), ("_Flesh", g.flesh), ("_Cut", g.torn + g.hair > 0 ? 1 : 0) })
                 m.SetFloat(key, value);
             if (g.torn + g.hair > 0) m.EnableKeyword("_CUT");
             else m.DisableKeyword("_CUT");
+            m.SetShaderPassEnabled("ShadowCaster", !name.EndsWith("Fur"));      // single hairs would draw ticks on the neck
             return m;
         }
 
@@ -292,7 +352,7 @@ namespace Mindsea.Game.Editor
 
         static Texture Picture(string name)
         {
-            string path = Surfaces + name + (name == "Sky" ? ".hdr" : name == "Needles" || name == "Grass" || name == "Strands" ? ".png" : ".jpg");
+            string path = Surfaces + name + (name == "Sky" ? ".hdr" : name == "Needles" || name == "Grass" || name == "Strands" || name == "Hairs" ? ".png" : ".jpg");
             var texture = AssetDatabase.LoadAssetAtPath<Texture>(path);
             if (!texture) throw new FileNotFoundException(path);
             return texture;
@@ -316,6 +376,9 @@ namespace Mindsea.Game.Editor
             if (!assetPath.EndsWith(".png")) return;
             importer.alphaIsTransparency = true;
             importer.wrapMode = TextureWrapMode.Clamp;
+            if (name != "Hairs") return;
+            importer.mipMapsPreserveCoverage = true;        // or hair would thin out with the distance
+            importer.alphaTestReferenceValue = 0.35f;
         }
     }
 }

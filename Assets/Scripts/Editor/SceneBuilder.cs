@@ -174,14 +174,27 @@ namespace Mindsea.Game.Editor
         static PilotView Pilot(int side)
         {
             var root = new GameObject(side == 0 ? "Pilot A" : "Pilot B").AddComponent<PilotView>();
-            string who = side == 0 ? "Cultivator" : "ElderCultivator";
+            string who = side == 0 ? Film.Argument("-first", "HeHun") : Film.Argument("-second", "MoWengui");
             GameObject model = Model(who, root.transform);
             ArenaLook.Clothe(model);
+            root.grin = 0.1f;
             root.animator = model.GetComponent<Animator>();
-            root.animator.runtimeAnimatorController = Motions(who);
+            // The same person may stand on both sides: writing his motions a second time would empty the first.
+            var other = Object.FindObjectsByType<PilotView>().FirstOrDefault(p => p != root && p.animator && p.animator.name == model.name);
+            root.animator.runtimeAnimatorController = other ? other.animator.runtimeAnimatorController : Motions(who);
             root.rim = side == 0 ? new Color(0.10f, 0.52f, 0.75f) : new Color(0.95f, 0.25f, 0.07f);
+            // How much of the side's light his clothes take, the room his robe needs, and how heavily it hangs.
+            (float light, float room, float heavy) = who switch
+            {
+                "HeHun" => (0.4f, 0.45f, 1f),           // his robe keeps its own red
+                "MoWengui" => (0.75f, 0.4f, 0.85f),     // grey cloth before grey stone needs its edge
+                "JianXiu" => (0.6f, 0.42f, 0.9f),
+                _ => (1f, root.room, root.heavy),
+            };
+            (root.rim, root.room, root.heavy) = (root.rim * light, room, heavy);
             root.animator.applyRootMotion = false;
             root.body = model.GetComponentInChildren<SkinnedMeshRenderer>();
+            root.body.meshLodSelectionBias = 2;       // simpler than Unity would choose: no difference seen in a fight, 1 ms saved
             return root;
         }
 

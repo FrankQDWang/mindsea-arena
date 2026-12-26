@@ -11,6 +11,7 @@
 | 文件 | 约定 |
 | --- | --- |
 | `Cultivator.fbx` | 高约 1.8 米，原点在脚底，Unity 中面朝 +Z。动作：`Idle` `Fly` `FlyBack` `FlyLeft` `FlyRight`（循环），`Cast` `Sweep` `Lift` `Chop` `Whirl`（出剑）`Spell`（施法）`Talisman`（甩符）`Hit` `HitRight`（受击）`Defeat`（被打倒，还在空中）`Down`（落地躺倒），`Raise`（剑悬在头顶时举手）`Draw`（剑藏在身后时收肘）。`Robe` 材质用来区分双方颜色，手部骨骼为 `hand_l` `hand_r` |
+| `HeHun.fbx` `MoWengui.fbx` `JianXiu.fbx` | 贺浑、莫问归、剑修（西方面孔）。衣服保持自己的颜色，不染阵营颜色，双方靠轮廓光区分。动作和骨骼名同上，另有 5 个表情（`blink` `glare` `strain` `pain` `grin`）和第二套 UV `Cloth`（见“布料的波动”） |
 | `ElderCultivator.fbx` | 第二位修士：白须、发冠、毛领斗篷。身材不同，所以自带一套同名动作和自己的动画控制器，另有 `cape_*` 骨骼。其余约定同上 |
 | `LightSword.fbx` `HeavySword.fbx` | 剑尖朝 +Z，原点在重心。场景里没有可供金属反射的东西，剑身金属度要低，否则会发黑 |
 | `Stage.fbx` | 台面 y = 0，半径 18 米。8 根石柱的位置、半径和高度必须与 mindsea-core 的 `Laws.Draft02` 一致，否则会撞到看不见的东西。柱身半径不超过 0.6 米。松树、石灯等高出台面的东西，放在修士能到达的 36 米见方范围之外 |
@@ -53,6 +54,12 @@
 
 `_Rim` 是带阵营颜色的轮廓光，十几米外更强，让人在暗色山影前也能一眼找到对手。改暗画面时不要去掉它。
 
+贺浑、莫问归和剑修不走这条路：先有一张定稿的设定图，再把 MakeHuman 的头和身体一步步贴合到图上，皮肤和衣服的颜色从图里读出来，去掉一部分画里的光，头发沿着画里的发丝排成细条。做他们的脚本还没整理进 `ArtSource/`，所以现在不能从仓库重新生成，只能直接用模型和贴图。
+
+站在两边的人在重建场景时选：`SceneBuilder.Build` 加 `-first <模型名> -second <模型名>`，默认是 `HeHun` 对 `MoWengui`。近看脸和表情用 `Portraits.Run`，参数写在文件开头。加新人物时要改三处：`ModelImport.cs` 的 `People`、`ArenaLook.cs` 的 `Garments`、`SceneBuilder.cs` 的 `Pilot`。
+
+![贺浑、莫问归和剑修](images/people.jpg)
+
 ### 素材来源
 
 | 文件 | 来源 | 授权 |
@@ -68,6 +75,10 @@
 | `Surfaces/Leather*` | Poly Haven `fabric_leather_01` | CC0 |
 | `ArtSource/motion/borrowed.json` | Quaternius `Universal Animation Library`（Standard） | CC0 |
 | 两位修士的身体（在 `Cultivator.fbx` `ElderCultivator.fbx` 里） | MakeHuman 标准人体，经 MPFB 插件导出 | CC0 |
+| 贺浑、莫问归、剑修的头、身体和骨骼（在各自的 FBX 里） | 以 MakeHuman 标准人体为底，按本项目的设定图改形 | 底模 CC0 |
+| `Surfaces/HeHunHand*` | MakeHuman 皮肤 `middleage_asian_male`，只取手，重新调色 | CC0 |
+| `Surfaces/MoHand*` `JianHand*` | MakeHuman 皮肤 `old_eurasian_male`（onlytheghosts），只取手，重新调色 | CC0 |
+| 其余 `Surfaces/HeHun*` `Mo*` `Jian*` | 从本项目的设定图读出，没画到的皮肤用上面两种 MakeHuman 皮肤补 | 补的部分 CC0 |
 | `Surfaces/Sky.hdr` | Poly Haven `scythian_tombs_puresky` | CC0 |
 
 其余贴图和模型都是自己用脚本做的。
@@ -174,6 +185,10 @@
 
 ![特效在 Unity 里的画面](images/effects-preview.png)
 
+## 布料的波动
+
+骨骼带着整件衣服走，`Pilot.shader` 再让松的地方起波：从系住的一端往下摆走，飞得越快越高。模型第二套 UV 存着每一点绕身体的方位（0 到 1）和松的程度（0 到 1）；负数表示它盖在别的衣服上，只能往外掀，免得里面的袖子穿出来。`_Flutter` 是最大幅度，在 `ArenaLook.cs` 里按材质设；`PilotView.Ripple` 每帧给出波走了多远和风有多大。
+
 ## 流畅度
 
 目标是在 3024 × 1964 的屏幕上稳定 60 帧。量法：用 `SceneBuilder.BuildMac` 加 `-filmable -out <临时目录>` 打测试包，再以 `-batchmode -size 3024x1964` 和拍片参数运行，日志里 `Film:` 一行是每帧耗时。2026-12-25 在 M4 上量得中位数约 12 毫秒，百分之一最慢的画面 20 到 27 毫秒。
@@ -183,4 +198,5 @@
 - `Haze.shader` 每个像素沿视线取 6 次阴影，是全屏里最费的一步，加步数前先量。
 - `BattleCamera.Fit` 限制战斗画面最多 380 万像素，再锐化放大到全屏；文字和标记始终按全分辨率画。
 - 衣料里只有带破边或头发的才镂空（`_CUT`），其余按实心画。
+- 贺浑、莫问归、剑修每人 26 万到 39 万个三角形，头发占近一半。`SceneBuilder.Pilot` 把 `meshLodSelectionBias` 设为 2，打斗中用简化版本；`Portraits` 拍近照时设回 0。2026-12-26 用贺浑对莫问归量得中位数约 14 毫秒，百分之一最慢的画面 17 到 20 毫秒。
 - `Effects.Rehearse` 在第一帧把所有特效在台面下画一遍，减少打斗中第一次出现时的卡顿。

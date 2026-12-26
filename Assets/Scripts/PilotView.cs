@@ -15,11 +15,16 @@ namespace Mindsea.Game
     {
         public Animator animator;
         public Renderer body;
+        [Range(0, 1)] public float grin;                // how much this one enjoys danger
+        [Range(0, 1)] public float room = 1;            // how far the clothes let the legs go: a robe down to the calves is narrow
+        [Range(0, 1)] public float heavy;               // 1: a big man in thick wool. It hangs, and he moves in one piece
         [ColorUsage(false, true)] public Color rim;     // the light from behind, in the colour of the pilot's side
-        static readonly int Rim = Shader.PropertyToID("_Rim"), BaseColor = Shader.PropertyToID("_BaseColor"), Sideways = Animator.StringToHash("Sideways"), Ahead = Animator.StringToHash("Ahead");
+        static readonly int Rim = Shader.PropertyToID("_Rim"), BaseColor = Shader.PropertyToID("_BaseColor"), Wave = Shader.PropertyToID("_Wave"), Right = Shader.PropertyToID("_Right"), Faces = Shader.PropertyToID("_Ahead"), Flutter = Shader.PropertyToID("_Flutter"), Sideways = Animator.StringToHash("Sideways"), Ahead = Animator.StringToHash("Ahead");
         static readonly string[] Strikes = { "Cast", "Sweep", "Lift", "Chop", "Whirl" };
 
         static readonly Vector3[] Throw = { new Vector3(120, -170, 40), new Vector3(90, 200, -60), new Vector3(-130, -150, 50), new Vector3(200, -60, 20), new Vector3(60, 0, -50) };
+
+        static readonly Dictionary<string, float> Dyed = new Dictionary<string, float> { ["Robe"] = 1 };
 
         const int Torso = 1, Legs = 2;      // the animation layers from the waist up and below it, so a pilot strikes without losing the flight
         const float Edge = 17.5f, Clear = 15.6f;    // where the stage ends, and up to where nothing stands on it
@@ -47,6 +52,8 @@ namespace Mindsea.Game
         float hipTurn, hipSpeed;            // degrees the hips are turned away from the opponent
         Transform[] knees;                  // hip, knee and ankle of the left leg, then of the right one
         Tail[] tails;
+        MaterialPropertyBlock[] blocks;     // one for each material of the body, null where nothing waves
+        float ran, pulled;                  // the waves in the loose cloth: how far they have run, how hard the air pulls, 0 to 1
         Vector2 stride, strideSpeed;        // how much of the flight poses shows: right, ahead
         Vector3 lastVelocity, push;         // push: acceleration, smoothed
         Vector3 lean, leanSpeed;            // degrees: pitch, turn, roll
@@ -70,6 +77,7 @@ namespace Mindsea.Game
             public Transform bone;
             public Vector3 axis;            // from the bone to its tip, in the bone's own space
             public float stiff, damp, air, most;
+            public float gap = 0.145f;      // from the middle of a leg to the cloth over it
             public Transform[] legs;        // for the robe: hip, knee, ankle, twice
             public Vector3 outward;         // the side of the hips it hangs on, in the space of the hips
             public Transform hips;
@@ -93,8 +101,8 @@ namespace Mindsea.Game
                         float t = Mathf.Clamp01(Vector3.Dot(at - a, b - a) / (b - a).sqrMagnitude);
                         Vector3 near = a + (b - a) * t - at;
                         float beside = Mathf.Abs(Vector3.Dot(near, across));
-                        float share = 1 - Mathf.Clamp01((beside - 0.06f) / 0.16f);
-                        need = Mathf.Max(need, (Vector3.Dot(near, side) + 0.125f) * share);
+                        float share = 1 - Mathf.Clamp01((beside - 0.08f) / 0.17f);
+                        need = Mathf.Max(need, (Vector3.Dot(near, side) + gap) * share);
                     }
                 return at + side * need;
             }
@@ -112,7 +120,9 @@ namespace Mindsea.Game
                 speed *= Mathf.Exp(-damp * (1 + 1.6f * rest) * dt);
                 tip += speed * dt;
                 Vector3 now = Vector3.RotateTowards(wanted.normalized, (tip - from).normalized, most * Mathf.Deg2Rad, 0) * wanted.magnitude;
+                // Twice, because pulling it back to its length takes away a part of the room.
                 Vector3 kept = from + (Clear(from + now) - from).normalized * length;
+                if (legs != null) kept = from + (Clear(kept) - from).normalized * length;
                 if (rest > 0 && kept.y < 0.03f) kept.y = Mathf.Lerp(kept.y, 0.03f, rest);
                 now = kept - from;
                 speed += (kept - tip) / Mathf.Max(dt, 1e-3f) * 0.4f;      // the cloth is not elastic
@@ -147,22 +157,92 @@ namespace Mindsea.Game
                     Vector3 axis = i + 1 < names.Length ? bone.InverseTransformPoint(bones[names[i + 1]].position) : bone.parent.InverseTransformPoint(bone.position);
                     float far = names.Length > 1 ? i / (names.Length - 1f) : 1;
                     Vector3 outward = Vector3.ProjectOnPlane(hips.InverseTransformPoint(bones[names[0]].position), Vector3.up).normalized;
-                    list.Add(new Tail { bone = bone, axis = axis, hips = hips, outward = outward, legs = names[0].StartsWith("skirt") ? knees : null, stiff = Mathf.Lerp(stiff, stiff * 0.42f, far), damp = Mathf.Lerp(damp, damp * 0.7f, far), air = Mathf.Lerp(air, air * 1.9f, far), most = Mathf.Lerp(most * 0.55f, most, far) });
+                    list.Add(new Tail { bone = bone, axis = axis, hips = hips, outward = outward, legs = names[0].StartsWith("skirt") ? knees : null, stiff = Mathf.Lerp(stiff, stiff * 0.42f, far), damp = Mathf.Lerp(damp, damp * 0.7f, far), air = Mathf.Lerp(air, air * 1.9f, far), most = Mathf.Lerp(most * 0.55f, most, far), gap = 0.145f - heavy * (0.005f + 0.015f * far) });
                 }
             }
-            for (int i = 0; i < 8; i++) Chain(130, 5.5f, 0.9f, 36, $"skirt_{i}a", $"skirt_{i}b", $"skirt_{i}c");
-            Chain(105, 4, 1.0f, 60, "hair_1", "hair_2", "hair_3");
+            // No two parts of a skirt answer alike, or it would open like an umbrella.
+            for (int i = 0; i < 8; i++) Chain(130 * (1 + heavy) * (1 + 0.28f * Mathf.Sin(i * 2.4f)), (5.5f + 4 * heavy) * (1 + 0.2f * Mathf.Sin(i * 1.7f + 1)), 0.9f, 36 - 20 * heavy, $"skirt_{i}a", $"skirt_{i}b", $"skirt_{i}c");
+            Chain(105 * (1 + 0.7f * heavy), 4 + 3 * heavy, 1.0f, 60 - 30 * heavy, "hair_1", "hair_2", "hair_3");
             foreach (string part in new[] { "l", "m", "r" }) Chain(75, 4, 1.3f, 55, $"cape_{part}_1", $"cape_{part}_2", $"cape_{part}_3");
             foreach (string side in new[] { "l", "r" }) Chain(95, 4.5f, 1.3f, 48, "sleeve_" + side, "sleeve_" + side + "2");
             tails = list.ToArray();
+            face = new Face(body as SkinnedMeshRenderer, bones, 40 + transform.GetSiblingIndex());
         }
+
+        Face face;
+
+        /// <summary>Eyes that hold on to the opponent, lids that blink, and a face that shows what the fight does to it.</summary>
+        sealed class Face
+        {
+            static readonly string[] Names = { "blink", "glare", "strain", "pain", "grin" };
+            readonly SkinnedMeshRenderer skin;
+            readonly int[] shapes;
+            readonly float[] shown = new float[Names.Length];
+            readonly Transform[] eyes;
+            readonly Quaternion[] rest;
+            readonly System.Random chance;
+            float nextBlink = 1.5f, blinking = 1, nextGlance;
+            Vector3 glance;
+
+            public Face(SkinnedMeshRenderer skin, Dictionary<string, Transform> bones, int seed)
+            {
+                this.skin = skin;
+                chance = new System.Random(seed);
+                shapes = Names.Select(n => skin ? skin.sharedMesh.GetBlendShapeIndex(n) : -1).ToArray();
+                eyes = new[] { "eye_l", "eye_r" }.Where(bones.ContainsKey).Select(n => bones[n]).ToArray();
+                rest = eyes.Select(e => e.localRotation).ToArray();
+            }
+
+            /// <param name="wanted">glare, strain, pain, grin, each 0 to 1.</param>
+            public void Show(Vector3 foe, Vector4 wanted, bool closed, float dt)
+            {
+                if (shapes[0] < 0) return;
+                nextBlink -= dt;
+                // Nobody blinks in the moment of a blow.
+                if (nextBlink <= 0 && wanted.y < 0.5f && !closed)
+                {
+                    blinking = 0;
+                    nextBlink = chance.NextDouble() < 0.15 ? 0.25f : Mathf.Lerp(1.6f, 5.5f, (float)chance.NextDouble());
+                }
+                blinking = Mathf.Min(1, blinking + dt / 0.17f);
+                float lid = blinking < 0.35f ? blinking / 0.35f : 1 - (blinking - 0.35f) / 0.65f;
+                shown[0] = closed ? Mathf.MoveTowards(shown[0], 1, dt * 1.2f) : lid * (1 - 0.5f * shown[0 + 3]);
+                for (int i = 1; i < Names.Length; i++) shown[i] = Mathf.Lerp(shown[i], wanted[i - 1], 1 - Mathf.Exp(-(wanted[i - 1] > shown[i] ? 18 : 3.5f) * dt));
+                for (int i = 0; i < Names.Length; i++)
+                    if (shapes[i] >= 0) skin.SetBlendShapeWeight(shapes[i], 100 * Mathf.Clamp01(shown[i]));
+                // Eyes never rest quite still: they jump a little over what they look at.
+                nextGlance -= dt;
+                if (nextGlance <= 0)
+                {
+                    nextGlance = Mathf.Lerp(0.3f, 1.4f, (float)chance.NextDouble());
+                    glance = new Vector3((float)chance.NextDouble() - 0.5f, (float)chance.NextDouble() - 0.4f, 0) * 0.5f;
+                }
+                for (int i = 0; i < eyes.Length; i++)
+                {
+                    eyes[i].localRotation = rest[i];
+                    if (closed) continue;
+                    Vector3 ahead = eyes[i].up, to = Vector3.RotateTowards(ahead, (foe + glance - eyes[i].position).normalized, 24 * Mathf.Deg2Rad, 0);
+                    eyes[i].rotation = Quaternion.FromToRotation(ahead, to) * eyes[i].rotation;
+                }
+            }
+        }
+
+        // Calm between strikes, a hard look while a blade gathers, teeth clenched in a strike, pain when hit.
+        Vector4 Mood()
+        {
+            if (defeated) return new Vector4(0, 0, fallTime < 1 ? 0.8f : 0.25f, 0);
+            float hurt = Mathf.Clamp01((hurtUntil - Time.time) * 2.5f), strikes = Time.time < busyUntil && gathers == null ? 1 : 0, winds = gathers != null ? Mathf.Clamp01(0.4f + gathered * 0.5f) : 0;
+            return new Vector4(Mathf.Max(0.25f, winds, strikes * 0.7f), strikes * 0.8f * (1 - 0.5f * grin), hurt, (1 - hurt) * grin * Mathf.Max(winds, strikes * 0.6f));
+        }
+
+        float hurtUntil;
 
         public void Restart(Color robe)
         {
             Prepare();
             defeated = false;
             fresh = true;
-            busyUntil = heldUntil = 0;
+            busyUntil = heldUntil = hurtUntil = 0;
             gathers = null;
             stride = strideSpeed = Vector2.zero;
             lastVelocity = push = lean = leanSpeed = Vector3.zero;
@@ -185,12 +265,16 @@ namespace Mindsea.Game
             animator.Play("Move", 0, 0);
             shows = "Move";
             UnityEngine.Material[] materials = body.sharedMaterials;
+            blocks = new MaterialPropertyBlock[materials.Length];
+            pulled = 0;
             for (int i = 0; i < materials.Length; i++)
             {
                 var block = new MaterialPropertyBlock();
                 block.SetColor(Rim, rim);
-                if (materials[i] && materials[i].name == "Robe") block.SetColor(BaseColor, robe);
+                // Everybody wears something in the colour of the side, however else they dress.
+                if (materials[i] && Dyed.TryGetValue(materials[i].name, out float share)) block.SetColor(BaseColor, Color.Lerp(materials[i].GetColor(BaseColor), robe, share));
                 body.SetPropertyBlock(block, i);
+                if (materials[i] && materials[i].HasFloat(Flutter) && materials[i].GetFloat(Flutter) > 0) blocks[i] = block;
             }
         }
 
@@ -235,11 +319,11 @@ namespace Mindsea.Game
                 leanSpeed += ((goal - lean) * Stiff - leanSpeed * Damp) * step;
                 lean += leanSpeed * step;
                 // The hips go first. Backwards they turn only a little, or the legs would seem to run at the opponent.
-                float aside = defeated ? 0 : stride.x * (stride.y < 0 ? 24 : 46) - stance[0] * 0.9f;
+                float aside = defeated ? 0 : (stride.x * (stride.y < 0 ? 24 : 46) - stance[0] * 0.9f) * (1 - 0.45f * heavy);
                 hipTurn = Mathf.SmoothDamp(hipTurn, aside, ref hipSpeed, 0.12f, 600, dt);
                 Vector3 felt = Quaternion.Euler(0, -hipTurn, 0) * pushed, going3 = Quaternion.Euler(0, -hipTurn, 0) * local;
                 Vector2 trail = defeated ? Vector2.zero : new Vector2(Mathf.Clamp(felt.z * 1.5f + going3.z * 1.6f, -26, 38), Mathf.Clamp(-felt.x * 1.3f - going3.x * 1.3f, -22, 22));
-                swingSpeed += ((trail - swing) * 60 - swingSpeed * 7) * step;
+                swingSpeed += ((trail * room - swing) * 60 - swingSpeed * 7) * step;
                 swing += swingSpeed * step;
             }
             if (!held)
@@ -374,9 +458,10 @@ namespace Mindsea.Game
             float force = Mathf.Lerp(190, 620, strength);
             leanSpeed += new Vector3(local.z * force, local.x * force * 0.7f, -local.x * force);
             heldUntil = Time.time + Mathf.Lerp(0.03f, HoldTime, strength);
+            hurtUntil = Time.time + Mathf.Lerp(0.3f, 1.0f, strength);
             // Struck in the middle, the trunk goes with the blow at once and the limbs come after it.
             knockSpeed += Vector3.ClampMagnitude(new Vector3(local.x, local.y * 0.4f, local.z), 1) * Mathf.Lerp(1.6f, 6.5f, strength);
-            swingSpeed += new Vector2(-local.z, local.x) * Mathf.Lerp(80, 380, strength);
+            swingSpeed += new Vector2(-local.z, local.x) * (Mathf.Lerp(80, 380, strength) * room);
             thrown = blow.normalized * Mathf.Lerp(1.5f, 3.5f, strength);
             thrown.y = 0;
             if (strength > 0.15f) OneShot(local.x > 0 ? "HitRight" : "Hit", 0.42f, 0.03f);
@@ -422,13 +507,13 @@ namespace Mindsea.Game
                 // A gesture has a shape of its own, so the stance shows less through it. While a blade gathers, the body winds up more and more.
                 bool gathering = gathers != null;
                 float free = 1 - (gathering ? 0.35f : 0.75f) * torso, wound = gathering ? 1 - Mathf.Exp(-1.6f * gathered) : 0, strain = wound * 0.9f * Mathf.Sin(Time.time * 47);
-                float twist = (stance[0] * free + 17 * wound) / trunk.Length, bow = (stance[1] * free - 9 * wound + strain) / trunk.Length, aslant = stance[2] * free / trunk.Length;
+                float twist = (stance[0] * free + 17 * wound) / trunk.Length, bow = (stance[1] * free - 9 * wound + strain) / trunk.Length, aslant = stance[2] * free * (1 - 0.7f * heavy) / trunk.Length;
                 foreach (Transform joint in trunk) joint.rotation = Quaternion.AngleAxis(twist, model.up) * Quaternion.AngleAxis(bow, model.right) * Quaternion.AngleAxis(aslant, model.forward) * Quaternion.AngleAxis(-hipTurn / trunk.Length, model.up) * Quaternion.AngleAxis(-1.3f * breath, model.right) * joint.rotation;
                 // The legs are heavy and come after. Bent legs swing less, or a kick would lose its shape. One hangs lower than the other.
                 float loose = 1 - 0.7f * legs;
                 for (int i = 0; i < 2; i++)
                 {
-                    float own = loose * (i == 0 ? 1 : 0.62f), drawn = Mathf.Max(0, stance[3 + i]) * loose;
+                    float own = loose * (i == 0 ? 1 : 0.62f), drawn = room * Mathf.Max(0, stance[3 + i]) * loose;
                     knees[i * 3].rotation = Quaternion.AngleAxis(swing.x * own - drawn, model.right) * Quaternion.AngleAxis(-swing.y * own, model.forward) * knees[i * 3].rotation;
                     knees[i * 3 + 1].rotation = Quaternion.AngleAxis(Mathf.Max(0, swing.x) * own * 0.5f + drawn * 1.35f, model.right) * knees[i * 3 + 1].rotation;
                 }
@@ -455,10 +540,30 @@ namespace Mindsea.Game
                 float up = Mathf.Asin(Mathf.Clamp(toFoe.normalized.y, -1, 1)) * Mathf.Rad2Deg;
                 head.rotation = Quaternion.AngleAxis(-Mathf.Clamp(up, -35, 35) * 0.7f, transform.right) * upright * head.rotation;
             }
+            face.Show(looksAt + Vector3.up * 0.55f, Mood(), defeated && fallTime > 1.1f, Time.deltaTime);
             Vector3 wind = new Vector3(1.3f, 0, 0.6f) * (0.7f + 0.5f * Mathf.Sin(Time.time * 0.9f));
             int parts = Mathf.CeilToInt(Time.deltaTime / 0.012f);
             Drag(parts, wind);
+            Ripple(Time.deltaTime);
             fresh = false;
+        }
+
+        // The bones carry the cloth as a whole. The shader sends smaller waves down it, faster and higher the harder the air pulls.
+        void Ripple(float dt)
+        {
+            if (blocks == null) return;
+            float air = down ? 0 : Mathf.Clamp01(lastVelocity.magnitude / FullSpeed * 0.75f + push.magnitude * 0.012f);
+            pulled = Mathf.Lerp(pulled, air, 1 - Mathf.Exp(-(air > pulled ? 7 : 2.5f) * dt));
+            ran = Mathf.Repeat(ran + (down ? 0 : 1.6f + 9 * pulled) * dt, 200 * Mathf.PI);      // both waves of the shader fit into this
+            var wave = new Vector4(ran, down ? 0 : pulled, 0, 0);
+            for (int i = 0; i < blocks.Length; i++)
+            {
+                if (blocks[i] == null) continue;
+                blocks[i].SetVector(Wave, wave);
+                blocks[i].SetVector(Right, model.right);
+                blocks[i].SetVector(Faces, model.forward);
+                body.SetPropertyBlock(blocks[i], i);
+            }
         }
 
         void Drag(int parts, Vector3 wind)

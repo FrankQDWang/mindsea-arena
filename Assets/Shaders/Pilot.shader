@@ -13,7 +13,8 @@ Shader "MindSea/Pilot"
         [NoScaleOffset] _Fret2D ("Woven pattern", 2D) = "black" {}
         [NoScaleOffset] _Face2D ("Painted face", 2D) = "white" {}
         [NoScaleOffset] _FaceHeight2D ("Height of the painted face", 2D) = "grey" {}
-        [Toggle] _Painted ("Has a painted face", Float) = 0
+        [NoScaleOffset] [Normal] _FaceNormal2D ("Pores and wrinkles", 2D) = "bump" {}
+        _Painted ("1: painted face, 2: picture with all colours in it", Float) = 0
         _FretColor ("Pattern colour", Color) = (0, 0, 0, 0)
         _Size ("Metres per tile", Float) = 0.4
         _Relief ("Relief", Float) = 1
@@ -25,7 +26,12 @@ Shader "MindSea/Pilot"
         _Torn ("Torn edges, metres", Range(0, 0.2)) = 0
         _Dust ("Dust and fading", Range(0, 1)) = 0
         _Hair ("Is hair", Range(0, 1)) = 0
+        _Locks ("Red is how light a lock is", Range(0, 1)) = 0
         _Flesh ("Is skin", Range(0, 1)) = 0
+        _Flutter ("How far loose cloth waves, metres", Range(0, 0.1)) = 0
+        _Right ("The body's right", Vector) = (1, 0, 0, 0)
+        _Ahead ("Where the body faces", Vector) = (0, 0, 1, 0)
+        _Wave ("x: how far the waves have run, y: how hard the air pulls", Vector) = (0, 0, 0, 0)
         [Toggle(_CUT)] _Cut ("Has holes or ragged edges", Float) = 1
     }
     SubShader
@@ -37,24 +43,41 @@ Shader "MindSea/Pilot"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
-        TEXTURE2D(_Mask2D); TEXTURE2D(_Normal2D); TEXTURE2D(_Strand2D); TEXTURE2D(_Fret2D); TEXTURE2D(_Face2D); TEXTURE2D(_FaceHeight2D);
+        TEXTURE2D(_Mask2D); TEXTURE2D(_Normal2D); TEXTURE2D(_Strand2D); TEXTURE2D(_Fret2D); TEXTURE2D(_Face2D); TEXTURE2D(_FaceHeight2D); TEXTURE2D(_FaceNormal2D);
         SAMPLER(sampler_Mask2D); SAMPLER(sampler_Strand2D); SAMPLER(sampler_Fret2D);
 
         CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor, _Rim, _FretColor;
-            float _Size;
-            half _Relief, _Thread, _Smooth, _Metal, _Fuzz, _Through, _Torn, _Dust, _Hair, _Flesh, _Cut, _Painted;
+            float4 _Wave, _Right, _Ahead;
+            float _Size, _Flutter;
+            half _Relief, _Thread, _Smooth, _Metal, _Fuzz, _Through, _Torn, _Dust, _Hair, _Locks, _Flesh, _Cut, _Painted;
         CBUFFER_END
 
-        struct Attributes { float4 position : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; half4 color : COLOR; };
+        struct Attributes { float4 position : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; float2 cloth : TEXCOORD1; half4 color : COLOR; };
         struct Varyings { float4 clip : SV_POSITION; float3 world : TEXCOORD0; float3 normal : TEXCOORD1; float2 uv : TEXCOORD2; half2 worn : TEXCOORD3; };
 
         Varyings Vertex(Attributes i)
         {
             Varyings o;
             o.world = TransformObjectToWorld(i.position.xyz);
-            o.clip = TransformWorldToHClip(o.world);
             o.normal = TransformObjectToWorldNormal(i.normal);
+            // Loose cloth: waves run from where it is held down to the free edge. cloth.x is the way round the body, 0 to 1,
+            // cloth.y how loose it hangs. Below zero it lies on something and only lifts off it.
+            float down = abs(i.cloth.y), loose = down * _Flutter;
+            if (loose > 0)
+            {
+                float round = i.cloth.x * 6.2832;
+                float3 out_ = -(_Right.xyz * sin(round - 3.1416) + _Ahead.xyz * cos(round - 3.1416));
+                float3 along = -(_Right.xyz * cos(round - 3.1416) - _Ahead.xyz * sin(round - 3.1416));
+                float2 at = float2(round * 3 - down * 4.5 + _Wave.x, round * 5 + down * 6.5 - _Wave.x * 1.37 + 1);
+                float far = loose * down * (0.25 + _Wave.y);
+                // It swells outwards more than it sinks in, or the legs would show through it.
+                float w = dot(sin(at), float2(0.6, 0.4));
+                o.world += out_ * (far * (i.cloth.y < 0 ? w + 1 : w * (0.7 + 0.3 * w) + 0.3));
+                float slope = dot(cos(at), float2(3 * 0.6, 5 * 0.4)) * (i.cloth.y < 0 ? 1 : 0.7 + 0.6 * w) * far * 3;      // about a third of a metre from the middle of the body
+                o.normal = normalize(normalize(o.normal) - along * slope);
+            }
+            o.clip = TransformWorldToHClip(o.world);
             o.uv = i.uv;
             o.worn = i.color.rg;
             return o;
@@ -114,7 +137,7 @@ Shader "MindSea/Pilot"
                 half kept = Kept(i.uv, i.worn.g);
                 Hole(kept, 0.3);
                 float3 flat = normalize(i.normal) * (front ? 1 : -1), view = GetWorldSpaceNormalizeViewDir(i.world);
-                half open = i.worn.r * (front ? 1 : 0.6);
+                half open = lerp(i.worn.r, 1, _Locks) * (front ? 1 : lerp(0.6, 0.85, _Locks));
 
                 // The directions of the pattern on the surface, from how it changes across the screen.
                 float3 dpx = ddx(i.world), dpy = ddy(i.world);
@@ -129,7 +152,16 @@ Shader "MindSea/Pilot"
                 float3 normal = normalize(flat * bump.z + (along * bump.x + up * bump.y) * (1 - _Hair));
 
                 half3 albedo = _BaseColor.rgb * lerp(1, mask.r * 2, _Thread);
-                if (_Painted > 0.5)
+                half sheen = -1;
+                if (_Painted > 1.5)
+                {
+                    albedo = _BaseColor.rgb * SAMPLE_TEXTURE2D(_Face2D, sampler_Fret2D, i.uv).rgb;
+                    half3 pores = UnpackNormalScale(SAMPLE_TEXTURE2D(_FaceNormal2D, sampler_Fret2D, i.uv), _Relief);
+                    normal = normalize(flat * pores.z + along * pores.x + up * pores.y);
+                    sheen = _Smooth * saturate(dot(albedo, half3(0.30, 0.59, 0.11)) * 8);     // dark hair in the picture does not shine like skin
+                    mask.b = 1;
+                }
+                else if (_Painted > 0.5)
                 {
                     albedo *= SAMPLE_TEXTURE2D(_Face2D, sampler_Fret2D, i.uv).rgb;
                     // Wrinkles, lips and brows stand out by the height painted for them.
@@ -139,6 +171,7 @@ Shader "MindSea/Pilot"
                     normal = normalize(normal - (normalize(along + 1e-6) * rise.x + normalize(up + 1e-6) * rise.y) * 4.5);
                 }
                 half smooth = _Smooth * lerp(1, 1.5 * (1 - mask.g) + 0.35, saturate(_Thread));
+                if (sheen >= 0) smooth = sheen;
                 half metal = _Metal;
 
                 if (_FretColor.a > 0)
@@ -168,7 +201,7 @@ Shader "MindSea/Pilot"
                 if (_Hair > 0.5)
                 {
                     half strand = SAMPLE_TEXTURE2D(_Strand2D, sampler_Strand2D, i.uv).r;
-                    albedo = _BaseColor.rgb * (0.35 + 1.1 * strand);
+                    albedo = _BaseColor.rgb * (0.35 + 1.1 * strand) * lerp(1, i.worn.r, _Locks);
                     float side = (strand - 0.5) * 0.9;
                     normal = normalize(normal + normalize(along + 1e-6) * side);
                     smooth = _Smooth * (0.5 + 0.7 * strand);
@@ -179,8 +212,9 @@ Shader "MindSea/Pilot"
                 input.positionCS = i.clip;
                 input.normalWS = normal;
                 input.viewDirectionWS = view;
-                // Skin takes its shadow from a little outside itself, or the corners of the model would show where the light ends.
-                input.shadowCoord = TransformWorldToShadowCoord(i.world + flat * (0.022 * _Flesh));
+                // Skin and loose cloth take their shadow from a little outside themselves, or the corners of the model would show where the light ends,
+                // and shallow folds would throw black spots on themselves.
+                input.shadowCoord = TransformWorldToShadowCoord(i.world + flat * max(0.022 * _Flesh, 0.03 * step(0.001, _Flutter)));
                 input.bakedGI = SampleSH(normal);
                 input.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.clip);
                 input.shadowMask = 1;
@@ -203,8 +237,8 @@ Shader "MindSea/Pilot"
                 color += (albedo * 0.7 + 0.03) * _Fuzz * pow(across, 3) * (input.bakedGI * 1.6 + sun.color * lit * 0.22 * saturate(facing + 0.4)) * open;
                 // The side's light comes from behind and above, and holds its strength where the fight is far away.
                 half far = saturate((distance(i.world, _WorldSpaceCameraPos) - 5) / 12);
-                half edge = pow(across, lerp(3.4, 1.7, far)) * (0.55 + 0.45 * normal.y);
-                color += _Rim.rgb * edge * lerp(0.55, 1.25, far) * lerp(0.35, 1, open) * (1 - 0.6 * _Hair);
+                half edge = pow(across, lerp(5.0, 2.2, far)) * (0.55 + 0.45 * normal.y);
+                color += _Rim.rgb * edge * lerp(0.22, 1.25, far) * lerp(0.35, 1, open) * (1 - 0.6 * _Hair);
                 return half4(color, kept);
             }
             ENDHLSL
