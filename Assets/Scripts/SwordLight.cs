@@ -25,8 +25,16 @@ namespace Mindsea.Game
         /// <summary>How much larger than life a sword is drawn at this distance from the camera.</summary>
         public static float Grown(float distance) => Mathf.Clamp(distance / Near, 1, MostGrown);
 
+        Renderer path;
+        float sure;                     // 0 to 1: how brightly the path is drawn
+
         public void Restart(Color owner, Transform model)
         {
+            if (!path)
+            {
+                path = Instantiate(thread, thread.transform.parent);
+                path.name = "Path";
+            }
             block = new MaterialPropertyBlock();
             qi = owner;
             var size = new Bounds();
@@ -52,10 +60,28 @@ namespace Mindsea.Game
                 back = front = (back + front) / 2;
                 half = size.extents.z * 0.7f;
             }
-            foreach (Renderer part in new[] { blade, thread, mark }) part.localBounds = new Bounds(Vector3.zero, Vector3.one * 60);
+            foreach (Renderer part in new[] { blade, thread, mark, path }) part.localBounds = new Bounds(Vector3.zero, Vector3.one * 60);
         }
 
-        public void Hide() => blade.enabled = thread.enabled = mark.enabled = false;
+        public void Hide() => blade.enabled = thread.enabled = mark.enabled = path.enabled = false;
+
+        /// <summary>Draws the way it will fly in the next moment, from the tip on. Bright when it leads into the foe.</summary>
+        /// <param name="way">From the sword to where it will be, null for no path.</param>
+        public void Lead(Vector3? way, bool meets, float distance)
+        {
+            path.enabled = way != null;
+            if (way == null) { sure = 0; return; }
+            sure = Mathf.MoveTowards(sure, meets ? 1 : 0, 9 * Time.deltaTime);
+            Vector3 at = transform.position, along = way.Value.normalized;
+            block.SetColor(Qi, Color.Lerp(qi, Color.white, 0.5f * sure));
+            block.SetFloat(Distant, 1);
+            block.SetFloat(Half, Mathf.Lerp(0.012f, 0.03f, sure) * Grown(distance));
+            block.SetFloat(Thread, 1);
+            block.SetFloat(Power, Mathf.Lerp(1, 4, sure));
+            block.SetVector(Hilt, at + along * Mathf.Min(front * Grown(distance), way.Value.magnitude));
+            block.SetVector(Tip, at + way.Value);
+            path.SetPropertyBlock(block);
+        }
 
         /// <param name="force">0 to 1: how hard it strives.</param>
         /// <param name="marks">Whether the place below it matters now.</param>

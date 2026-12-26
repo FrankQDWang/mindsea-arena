@@ -85,12 +85,12 @@ namespace Mindsea.Game
             }
             if (mine.Any(w => w.Uses("held")))
             {
-                Step((Of(KeyGuide.Strike) ?? "出剑") + "（触控板：单指点）", m => struck > 0.9f, "左键", "J");
+                Step((Of(KeyGuide.Strike) ?? "出剑") + "（触控板：一指按）", m => struck > 0.9f, "左键", "J");
                 Say("剑旁的数字是它离对手多远，看不见剑时有箭头指着", m => BladeSight.IsOut(m.World, m.Player.Focus));
             }
             bool bySword = mine.Any(w => w.Uses("alt"));
             if (bySword || KeyGuide.SteersByKey(build))
-                Step(((bySword ? Of(KeyGuide.Change) : null) ?? KeyGuide.ChangeOfBody(build)) + "（触控板：双指点）", m => m.Player.Change > 0, "右键", "K");
+                Step(((bySword ? Of(KeyGuide.Change) : null) ?? KeyGuide.ChangeOfBody(build)) + KeyGuide.TwoFingers, m => m.Player.Change > 0, "右键");
             if (build[3] != null)
                 Step(build[3].Keys.TryGetValue(KeyGuide.Cast, out string cast) ? cast : "放出法术", m => m.World.SpellIndex(0) >= 0 && m.World.B[m.World.SpellIndex(0)] != null, "E");
             Part alone = weapons.FirstOrDefault(w => !w.TakesKeys);
@@ -124,7 +124,7 @@ namespace Mindsea.Game
                 Add(new[] { LetGo }, spender.Keys[KeyGuide.Rest], m => m.Input.Held && Little(m), m => released > 0.5f);
             bool bySword = weapons.Any(w => w.Uses("alt"));
             if (bySword || KeyGuide.SteersByKey(build))
-                Add(new[] { "右键", "K" }, (bySword ? Of(KeyGuide.Change) : null) ?? KeyGuide.ChangeOfBody(build), m => m.ChangeMatters && (m.Threatened || Time(m) > 12), m => m.Player.Change > 0);
+                Add(new[] { "右键" }, ((bySword ? Of(KeyGuide.Change) : null) ?? KeyGuide.ChangeOfBody(build)) + KeyGuide.TwoFingers, m => m.ChangeMatters && (m.Threatened || Time(m) > 12), m => m.Player.Change > 0);
             if (build[3] != null)
                 Add(new[] { "E" }, build[3].Keys.TryGetValue(KeyGuide.Cast, out string cast) ? cast : "放出法术", m => Time(m) > 5 && Readings.SpellWait(m.World, 0) == null, m => m.World.SpellIndex(0) >= 0 && m.World.B[m.World.SpellIndex(0)] != null);
             if (walks) Add(new string[0], "站进地上的光圈，独占 90 秒也能赢", m => m.World.Laws.VeinTicks > 0 && (m.World.VeinHolder == 1 || Time(m) > 15) && !m.World.InVein(0), m => stood > 0.5f, 8);

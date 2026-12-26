@@ -15,6 +15,9 @@ namespace Mindsea.Game
         public SwordLight beacon;
         /// <summary>Whether the person needs to know where on the stage it is: their own sword that is out, or one that comes at them.</summary>
         [System.NonSerialized] public bool placed;
+        /// <summary>The way it will fly in the next moment, for a sword whose path is worth drawing, and whether that leads into its foe.</summary>
+        [System.NonSerialized] public Vector3? way;
+        [System.NonSerialized] public bool meets;
         public bool rolls;                  // a stone turns over in flight, faster the faster it is
         const float FlyingSpeed = 6;
         const float NearView = 8, MostGrown = 3f;     // from this distance on the light around the blade grows, so it stays as easy to find
@@ -145,6 +148,7 @@ namespace Mindsea.Game
             float distance = Vector3.Distance(view.transform.position, position), grown = Mathf.Clamp(distance / NearView, 1, MostGrown);
             model.transform.localScale = size * SwordLight.Grown(distance);
             beacon.Show(view, distance, force, placed);
+            beacon.Lead(way, meets, distance);
             trail.widthMultiplier = trailWidth * grown * Mathf.Lerp(0.45f + 0.35f * nears, 1.1f, force);
             // At rest close by, only a thin shine on the steel. Far off it keeps its full size, or it could not be found.
             float shine = Mathf.Lerp(0.5f, 1, Mathf.Max(charge, (grown - 1) / (MostGrown - 1)));

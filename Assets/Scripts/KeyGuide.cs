@@ -13,6 +13,8 @@ namespace Mindsea.Game
     public sealed class KeyGuide
     {
         public const string Strike = "左键", Change = "右键", Rest = "松开", Move = "移动", Cast = "施法", Auto = "自动";
+        /// <summary>How to press the second key without a mouse. Said each time, because nothing on a trackpad shows it.</summary>
+        public const string TwoFingers = "（触控板：两指一起按）";
         static readonly Regex Line = new Regex("^#\\s*(" + string.Join("|", Strike, Change, Rest, Move, Cast, Auto) + ")\\s*[：:]\\s*(.+?)\\s*$");
 
         /// <summary>Reads "# 左键：…" and the like. Null if the line says nothing about a key.</summary>
@@ -80,20 +82,20 @@ namespace Mindsea.Game
             for (int i = 0; i < mine.Length; i++)
             {
                 if (mine.Length > 1) Line("指挥第 " + (i + 1) + " 把：" + NameOf(mine[i]), (System.Array.IndexOf(weapons, mine[i]) + 1).ToString());
-                foreach (KeyValuePair<string, string> key in Keys(mine[i])) Line(key.Value, key.Key == Strike ? new[] { Strike, "J" } : key.Key == Change ? new[] { Change, "K" } : new[] { key.Key });
+                foreach (KeyValuePair<string, string> key in Keys(mine[i])) Line(key.Value, key.Key == Strike ? new[] { Strike, "J" } : key.Key == Change ? new[] { Change } : new[] { key.Key });
             }
-            if (SteersByKey(build)) Line(ChangeOfBody(build), Change, "K");
-            foreach (Part talisman in Talismans(build)) if (talisman.Keys.TryGetValue(Change, out string pressed)) Line(pressed, Change, "K");
+            if (SteersByKey(build)) Line(ChangeOfBody(build), Change);
+            foreach (Part talisman in Talismans(build)) if (talisman.Keys.TryGetValue(Change, out string pressed)) Line(pressed, Change);
             if (build[3] != null) Line(build[3].Keys.TryGetValue(Cast, out string cast) ? cast : build[3].Note, "E");
             if (build[2] == null || !build[2].IgnoresStick)
             {
                 Line("走位", "W", "A", "S", "D");
                 Line("升、降", "空格", "Shift");
             }
-            Text rest = Ui.Label(rows, new Vector2(0, 1), new Vector2(0, y - 6), new Vector2(Width - 120, 36), 20, TextAnchor.MiddleCenter);
-            rest.text = "Q 自由视角        R 重来        M 静音        Tab 换招式";
+            Text rest = Ui.Label(rows, new Vector2(0, 1), new Vector2(0, y - 6), new Vector2(Width - 120, 64), 20, TextAnchor.MiddleCenter);
+            rest.text = "触控板：一指按是左键，两指一起按是右键\nQ 自由视角        R 重来        M 静音        Tab 换招式";
             rest.color = Ui.Faint;
-            return y - 48;
+            return y - 76;
         }
 
         // How to play the kit as a whole, what acts by itself, and what a program measured.
