@@ -28,6 +28,7 @@ namespace Mindsea.Game
         bool own, two, training, guards;
         const float Slow = 1.5f;        // seconds over which the use of qi is evened out
         const float Soon = 30;          // seconds: a guard that lasts longer needs no number
+        const float Empty = 0.05f;      // share of all qi below which the guard is about to fail
         float qiWas, use, guarded, told;
 
         public StatusView(Transform parent)
@@ -128,7 +129,18 @@ namespace Mindsea.Game
             use = Mathf.Lerp(use, (qiWas - now) / passed, 1 - Mathf.Exp(-passed / Slow));
             qiWas = now;
             guarded += passed;
-            if (guarded > 0.05f && names[0].text == "") names[0].text = "护身中";
+            if (now < world.Laws.Qi * Empty)
+            {
+                names[0].text = "灵力见底，快护不住了";
+                names[0].color = Ui.Warning;
+                told = 0.5f;
+                return;
+            }
+            if (guarded > 0.05f && names[0].text == "")
+            {
+                names[0].text = "护身中";
+                names[0].color = Ui.Paper;
+            }
             // A number that jumps about says nothing, so it is written anew only now and then, and never at once.
             if (guarded < Slow || (told -= passed) > 0) return;
             told = 0.5f;
