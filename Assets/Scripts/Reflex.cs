@@ -45,12 +45,13 @@ namespace Mindsea.Game
         public const string Question = "now";
         const string AsOrdered = "按原计划";
         const float Sure = 0.5f;            // probability from which an answer counts
+        const int Look = 9;                 // steps between two checks of the rules. Oftener won no more, and dodges stopped halfway
         const int Pause = 9, Holds = 60;    // steps between two questions, and how long an answer stays good
         const int FirstRest = 60, LongestRest = 300;
         public const int MostWaiting = 4;          // questions on their way, so that a slow line does not make them rarer
 
         readonly IJudge judge;
-        readonly int pause, holds;
+        readonly int pause, holds, look;
         readonly bool remembers, reads;
         Reaction[] reactions = new Reaction[0];
         Func<JToken, bool>[] checks = new Func<JToken, bool>[0];    // null for a situation that takes judgement
@@ -58,44 +59,62 @@ namespace Mindsea.Game
 
         readonly List<Asked> waiting = new List<Asked>();
         readonly Dictionary<string, Verdict> known = new Dictionary<string, Verdict>();     // what the judge said about a state in the same words
-        int askedAt = -LongestRest, heardAt = -LongestRest, holdsUntil, restsUntil, failures;     // failures in a row
-        bool stopped, ruled;        // ruled: what applies now was found by rule
+        int lookedAt = -LongestRest, askedAt = -LongestRest, heardAt = -LongestRest, holdsUntil, restsUntil, failures;     // failures in a row
+        bool stopped;
+        Reaction ruled, heard;      // what applies by rule, and what the judge said last
+        Reaction[] judged = new Reaction[0];        // those that take judgement
 
         /// <summary>What applies now, or null for the order as it was given.</summary>
         public Reaction Now { get; private set; }
         /// <summary>Whether the judge chose what applies now.</summary>
-        public bool Judged => Now != null && !ruled;
+        public bool Judged => Now != null && Now == heard;
         /// <summary>Whether any situation is one for the judge.</summary>
-        public bool Asks => judge != null && Array.Exists(checks, c => c == null);
+        public bool Asks => judge != null && judged.Length > 0;
         /// <summary>The situations that wait for a judge nobody has connected.</summary>
-        public IEnumerable<string> Unheard => judge != null ? new string[0] : reactions.Where((r, i) => checks[i] == null).Select(r => r.When);
+        public IEnumerable<string> Unheard => judge != null ? new string[0] : judged.Select(r => r.When);
         public string Trouble { get; private set; }
         /// <summary>How often the judge gave a clear answer in this fight.</summary>
         public int Answers { get; private set; }
-        /// <summary>Since the last look: how often each option was picked, the order itself first, then unclear answers and failures.</summary>
+        /// <summary>Since the last look: how often the order itself and each reaction applied, then unclear answers and failures.</summary>
         public int[] Picked { get; private set; } = new int[1];
         public int Unclear { get; private set; }
         public int Failed { get; private set; }
 
-        public Reflexes(IJudge judge, int pause = Pause, int holds = Holds, bool remembers = true, bool reads = true) { this.judge = judge; this.remembers = remembers; this.reads = reads; this.pause = pause; this.holds = holds; }
+        public Reflexes(IJudge judge, int pause = Pause, int holds = Holds, bool remembers = true, bool reads = true, int look = Look) { this.look = look; this.judge = judge; this.remembers = remembers; this.reads = reads; this.pause = pause; this.holds = holds; }
 
         public IReadOnlyList<Reaction> Reactions => reactions;
 
+        /// <summary>
+        /// New reactions. When the situations for the judge are still the same, what it said and what it is being
+        /// asked stay good, so that a change of mind of the agent leaves no gap.
+        /// </summary>
         public void Learn(Reaction[] now)
         {
+            Reaction[] before = judged;
             reactions = now;
             checks = now.Select(r => reads ? Situations.Read(r.When) : null).ToArray();
-            waiting.Clear();
-            known.Clear();
-            Now = null;
+            judged = now.Where((r, i) => checks[i] == null).ToArray();
+            lookedAt = -look;
+            ruled = null;
+            if (before.Select(r => r.When).SequenceEqual(judged.Select(r => r.When))) heard = heard == null ? null : judged[Array.IndexOf(before, heard)];
+            else
+            {
+                waiting.Clear();
+                known.Clear();
+                heard = null;
+            }
             if (stopped) Trouble = null;
             stopped = false;
+            Now = heard;
             Forget();
         }
 
         public void Forget() { Picked = new int[reactions.Length + 1]; Unclear = Failed = 0; }
 
-        /// <summary>Call once every step.</summary>
+        /// <summary>
+        /// Call once every step. Nothing here waits: the rules are checked several times a second, the judge is asked
+        /// alongside, also while a rule applies, and the order goes on until one of them says something else.
+        /// </summary>
         public void Step(Arena world, int side)
         {
             if (reactions.Length == 0) return;
@@ -110,29 +129,36 @@ namespace Mindsea.Game
                 heardAt = verdict.Trouble == null ? one.At : world.Tick;
                 Take(verdict, world.Tick);
             }
-            if (world.Tick >= holdsUntil) Now = null;
-            if (world.Tick < askedAt + pause) return;
-            JObject state = Senses.Describe(world, side);
-            int sure = Array.FindIndex(checks, c => c != null && c(state));
-            if (sure >= 0 || judge == null || Array.TrueForAll(checks, c => c != null))
+            if (world.Tick >= holdsUntil) heard = null;
+            bool asks = judge != null && judged.Length > 0 && !stopped && world.Tick >= askedAt + pause && world.Tick >= restsUntil;
+            bool looks = world.Tick >= lookedAt + look;
+            if (asks || looks)
             {
-                askedAt = heardAt = world.Tick;
-                Decide(sure + 1, world.Tick);
-                ruled = true;
-                return;
+                JObject state = Senses.Describe(world, side);
+                if (asks) Ask(state, world.Tick);
+                if (looks)
+                {
+                    lookedAt = world.Tick;
+                    int first = Array.FindIndex(checks, c => c != null && c(state));
+                    ruled = first < 0 ? null : reactions[first];
+                    Picked[1 + Array.IndexOf(reactions, ruled ?? heard)]++;
+                }
             }
-            if (ruled) Now = null;
-            if (stopped || world.Tick < restsUntil) return;
+            Now = ruled ?? heard;
+        }
+
+        void Ask(JObject state, int tick)
+        {
             string words = state.ToString(Newtonsoft.Json.Formatting.None);
             if (known.TryGetValue(words, out Verdict same))
             {
-                askedAt = heardAt = world.Tick;
-                Take(same, world.Tick);
+                askedAt = heardAt = tick;
+                Take(same, tick);
             }
             else if (waiting.Count < MostWaiting && !waiting.Exists(w => w.State == words))
             {
-                askedAt = world.Tick;
-                waiting.Add(new Asked { State = words, At = world.Tick, Answer = judge.Ask(Ask(state)) });
+                askedAt = tick;
+                waiting.Add(new Asked { State = words, At = tick, Answer = judge.Ask(Ask(state)) });
             }
         }
 
@@ -148,27 +174,20 @@ namespace Mindsea.Game
                 return;
             }
             failures = 0;
-            int pick = verdict.Choice == AsOrdered ? 0 : 1 + Array.FindIndex(reactions, r => Name(r) == verdict.Choice);
-            if (verdict.Choice != AsOrdered && pick == 0 || verdict.Probability < Sure) { Unclear++; return; }
+            int pick = Array.FindIndex(judged, r => Name(Array.IndexOf(judged, r)) == verdict.Choice);
+            if (verdict.Choice != AsOrdered && pick < 0 || verdict.Probability < Sure) { Unclear++; return; }
             Answers++;
-            ruled = false;
-            Decide(pick, tick);
-        }
-
-        void Decide(int pick, int tick)
-        {
-            Picked[pick]++;
-            Now = pick == 0 ? null : reactions[pick - 1];
+            heard = pick < 0 ? null : judged[pick];
             holdsUntil = tick + holds;
         }
 
-        string Name(Reaction reaction) => "应变" + "一二三四五"[Array.IndexOf(reactions, reaction)];
+        static string Name(int judged) => "应变" + "一二三四五"[judged];
 
         JObject Ask(JObject state)
         {
             // Such judges lean to the first option, so that one is the harmless one.
             var options = new JObject { [AsOrdered] = "下面几种情况都不符合" };
-            for (int i = 0; i < reactions.Length; i++) if (checks[i] == null) options[Name(reactions[i])] = reactions[i].When;
+            for (int i = 0; i < judged.Length; i++) options[Name(i)] = judged[i].When;
             return new JObject
             {
                 ["state"] = state,

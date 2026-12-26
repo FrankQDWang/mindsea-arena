@@ -95,7 +95,7 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 
 ## 让自己的 Agent 上场
 
-备战页的“详情”里，“我方”和“对手”都可以选“你的 Agent”，由你自己的 Codex、Claude Code、Antigravity 等来操纵人物。它每隔几秒看一次战况、下一道战术，细节由功法执行。用你的 Agent 打开 `~/MindSea`，对它说“上场打一场”就行。它可以先模拟几十局，想好打法再上场。不需要 API key，只有本机能连。详见 [让自己的 Agent 上场](docs/agent-play.md)。
+备战页的“详情”里，“我方”和“对手”都可以选“你的 Agent”，由你自己的 Codex、Claude Code、Antigravity 等来操纵人物。它每隔几秒看一次战况、下一道战术，细节由功法执行。用你的 Agent 打开 `~/MindSea`，对它说“上场打一场”就行。不需要 API key，只有本机能连。详见 [让自己的 Agent 上场](docs/agent-play.md)。
 
 ## 战斗中的提示
 

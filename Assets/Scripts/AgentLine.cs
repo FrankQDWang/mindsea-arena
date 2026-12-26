@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Text.RegularExpressions;
-using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 
@@ -21,8 +20,6 @@ namespace Mindsea.Game
         const float SoonestNews = 0.5f, BadWound = 5;   // a wound this bad ends the wait
         const float SeatKept = 60;          // seconds of silence after which another agent may take the side
         const int MostNews = 12, LongestSay = 40, LongestWhen = 80;
-        const int MostPlans = 4, Rehearsed = 60;        // plans in one rehearsal, and fights for each
-        const float RehearsalTime = 40;     // seconds for all plans together, below the usual one-minute limit for a tool
         const float JevRetry = 5;           // seconds before the key is looked for again
         static readonly string[] Sides = { "我方", "对手" };
 
@@ -51,9 +48,6 @@ namespace Mindsea.Game
         float jevSought = float.NegativeInfinity;
         readonly Dictionary<string, float> heard = new Dictionary<string, float>();     // when each agent last called, by name
         int veinHolder;
-        Task rehearsing;                    // null when none was ever started
-        string rehearser, builtInSetting;
-        JObject builtIn;                    // how the built-in agent does in this setting
 
         public static AgentLine Open(Battle battle)
         {
@@ -151,7 +145,6 @@ namespace Mindsea.Game
         {
             get
             {
-                if (rehearsing != null && !rehearsing.IsCompleted) return rehearser + " 正在模拟对局，想打法";
                 SeekJev();
                 string fast = jevTrouble ?? jev?.Trouble ?? (jev?.Ready == true ? "Jev 就绪" : null);
                 string[] here = heard.Where(h => Time.realtimeSinceStartup - h.Value < SeatKept).Select(h => h.Key).ToArray();
@@ -188,8 +181,7 @@ namespace Mindsea.Game
                 heard[call.Client] = Time.realtimeSinceStartup;
                 if (call.Tool == "join") Join(call);
                 else if (call.Tool == "act") Act(call);
-                else if (call.Tool == "rehearse") Rehearse(call);
-                else call.Fail("没有这个工具。可用的是 rehearse、join 和 act");
+                else call.Fail("没有这个工具。可用的是 join 和 act");
             }
             for (int i = joining.Count - 1; i >= 0; i--) if (Settle(joining[i])) joining.RemoveAt(i);
             foreach (Seat seat in seats) if (seat.Act != null) Finish(seat);
@@ -229,64 +221,6 @@ namespace Mindsea.Game
                 ["next"] = battle.Fighting ? "这一场没有空位给你。再调用一次 join，等下一场" : "还没开打。玩家要在备战界面把一方选成“你的 Agent”，再点开始。再调用一次 join 继续等",
             });
             return true;
-        }
-
-        // Before a fight: how plans would do between the two kits that are chosen now.
-        void Rehearse(McpServer.Call call)
-        {
-            if (battle.Fighting) { call.Fail("正在打。用 act 下命令，打完再模拟"); return; }
-            JToken asked = call.Arguments["side"], plans = call.Arguments["plans"];
-            Match match = battle.Shown;
-            if (match == null || battle.Drill != null || battle.Trial != null || !match.Guest(0) && !match.Guest(1)) { call.Fail("请用户先在备战界面把一方选成“你的 Agent”，再模拟"); return; }
-            if (Given(asked) && Array.IndexOf(Sides, Word(asked)) < 0) { call.Fail("side 只能是 我方 或 对手，也可以不写"); return; }
-            int side = Given(asked) ? Array.IndexOf(Sides, Word(asked)) : match.Guest(0) ? 0 : 1;
-            if (!match.Guest(side)) { call.Fail("这一方没有留给 Agent"); return; }
-            if (side == 0 && match.Training) { call.Fail("对手是木桩或陪练，不用模拟，等用户点开始就行"); return; }
-            if (rehearsing != null && !rehearsing.IsCompleted) { call.Fail("上一次模拟还没算完，等它返回再试"); return; }
-            if (Given(plans) && (!(plans is JArray given) || given.Count > MostPlans)) { call.Fail("plans 是一个列表，一次最多 " + MostPlans + " 套"); return; }
-
-            var orders = new List<Order>();
-            var reactions = new List<Reaction[]>();
-            foreach (JToken plan in Given(plans) ? (JArray)plans : new JArray())
-            {
-                if (!(plan is JObject one)) { call.Fail("plans 里的每一套要写成 {\"move\": \"…\", \"strike\": \"…\", \"reflex\": […]} 这样"); return; }
-                string problem = Read(one, null, out Order order, out Reaction[] with, out _);
-                if (problem != null) { call.Fail(problem); return; }
-                orders.Add(order);
-                reactions.Add(with ?? new Reaction[0]);
-            }
-            var answer = new JObject();
-            if (orders.Count == 0)
-            {
-                answer["side"] = Sides[side];
-                answer["rules"] = Rules(battle.World.Laws);
-                answer["your_kit"] = Kit(match.builds[side], true);
-                answer["foe_kit"] = Kit(match.builds[1 - side], false);
-            }
-            int level = side == 0 ? match.level : AgentControl.Levels.Length - 1;
-            if (side == 1 && match.playing) answer["note"] = "对面是真人，模拟里由内置 Agent 代替";
-            // Everything that belongs to the game is read here. The fights themselves need nothing of it.
-            var rehearsal = new Rehearsal(battle.World.Laws, match.builds[side].ToLoadout(), new[] { match.builds[1 - side].ToLoadout() }, () => new AgentControl(level), Rehearsed, 1);
-            string setting = side + JsonUtility.ToJson(match);
-            JObject usual = setting == builtInSetting ? builtIn : null;
-            rehearser = call.Client;
-            rehearsing = Task.Run(() =>
-            {
-                try
-                {
-                    float each = RehearsalTime / (orders.Count + (usual == null ? 1 : 0));
-                    usual = usual ?? rehearsal.Try(new Order(), new Reaction[0], each);
-                    (builtIn, builtInSetting) = (usual, setting);
-                    answer["built_in"] = usual.DeepClone();
-                    if (orders.Count > 0) answer["plans"] = new JArray(orders.Select((o, i) => rehearsal.Try(o, reactions[i], each)));
-                    call.Reply(answer);
-                }
-                catch (Exception e)
-                {
-                    Debug.LogException(e);
-                    call.Fail("模拟出错了，直接用 join 上场吧");
-                }
-            });
         }
 
         static bool Free(Seat seat, string session)
@@ -500,7 +434,7 @@ namespace Mindsea.Game
                 ["move_works"] = mine[2] == null || !mine[2].IgnoresStick,
                 ["reflex_works"] = "用 seen 里的固定说法写的 when，由程序当场判断。" + (jev == null ? NoJev : jev.Ready == false ? "要靠判断的 when 现在不起作用：" + jev.Trouble : "要靠判断的 when，由 Jev 判断，约慢半秒"),
                 ["now"] = now,
-                ["next"] = "马上调用 act 下第一道命令，模拟过就用模拟里最好的那一套。然后一直接着调用，打得顺就不用改，直到 status 变成 over" + (mine[2] != null && mine[2].IgnoresStick ? "。这套功法自己走位，move 不起作用，你管出手、变招、法术和兵器" : ""),
+                ["next"] = "马上调用 act 下第一道命令，然后一直接着调用，直到 status 变成 over" + (mine[2] != null && mine[2].IgnoresStick ? "。这套功法自己走位，move 不起作用，你管出手、变招、法术和兵器" : ""),
             };
         }
 
@@ -528,7 +462,7 @@ namespace Mindsea.Game
         const string NoJev = "没有接上 Jev，要靠判断的 when 不起作用";
 
         const string Instructions =
-            "识海是一款 3D 斗法游戏。你操纵场上的一个人物。有时间就先用 rehearse 模拟：不带参数调用一次，看双方的配置和内置 Agent 的成绩，再试几套打法，看着结果改，三到六次就够。然后调用 join 等开打。然后不停地调用 act：每次下一道战术，等几秒，返回最新战况。"
+            "识海是一款 3D 斗法游戏。你操纵场上的一个人物。先调用 join 等开打，拿到规则和双方的配置。然后不停地调用 act：每次下一道战术，等几秒，返回最新战况。"
             + "你管战术，瞄准、躲闪和剑怎么飞由功法执行。命令一直有效，直到你改它。战斗不会停下来等你想，所以每次想得短一点。超过 15 秒没有新命令，内置 Agent 会先替你打。"
             + "来不及想的事写进 reflex：几种情况和各自的应变，每秒看几次战况，符合哪种就先照哪种打，都不符合就照你的命令打。"
             + "status 是 over 时这一场结束。";
@@ -544,16 +478,6 @@ namespace Mindsea.Game
                 ["annotations"] = new JObject { ["readOnlyHint"] = false, ["destructiveHint"] = false, ["openWorldHint"] = false },
             };
             return new JArray(
-                Tool("rehearse", "开打前快进模拟，看一套打法值不值得用。只在备战时能用，用的是现在选好的双方配置。每套最多打 " + Rehearsed + " 场，起始位置各不相同，每套要几秒，返回胜率、怎么输的、每条应变占的时间，还有内置 Agent 打同样这些场的成绩（built_in）。"
-                    + "不带 plans 调用，返回规则和双方配置。找不到比 built_in 更好的，就用它的打法：move 听功法、strike 强攻、alt false、cast true、没有应变。", new JObject
-                {
-                    ["side"] = Word("替哪一方试。不写就是留给 Agent 的那一方", Sides),
-                    ["plans"] = new JObject
-                    {
-                        ["type"] = "array", ["maxItems"] = MostPlans, ["description"] = "一次最多 " + MostPlans + " 套。每套写 move、strike、alt、cast、weapon、reflex，意思和 act 的一样，没写的就是 built_in 的打法。reflex 的 when 只能用固定说法",
-                        ["items"] = new JObject { ["type"] = "object" },
-                    },
-                }),
                 Tool("join", "上场。等到有一场开打、而且有一方留给你，就返回规则、双方配置和当前战况。最多等 " + JoinWait + " 秒，返回 waiting 时再调用一次。", new JObject
                 {
                     ["side"] = Word("想操纵哪一方。不写就坐空着的那一方", Sides),
