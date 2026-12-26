@@ -1,0 +1,254 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using V = System.Numerics.Vector3;
+
+namespace Mindsea.Game
+{
+    /// <summary>What to do instead of the order while something is the case. What it leaves out stays as ordered.</summary>
+    public sealed class Reaction
+    {
+        public string When, Move, Strike;
+        public bool? Alt, Cast;
+        public int? Weapon;
+
+        public Order Over(Order order) => new Order
+        {
+            Move = Move ?? order.Move, Strike = Strike ?? order.Strike, Alt = Alt ?? order.Alt, Cast = Cast ?? order.Cast, Weapon = Weapon ?? order.Weapon, Say = order.Say,
+        };
+    }
+
+    /// <summary>One answer to "which of these is the case now". A trouble means that there is no answer.</summary>
+    public sealed class Verdict
+    {
+        public string Choice, Trouble;
+        public float Probability;
+        public bool Final;          // asking the same again would fail again
+    }
+
+    /// <summary>Something that picks one of a few options within a fraction of a second.</summary>
+    public interface IJudge
+    {
+        /// <summary>Asks without waiting. The function returned gives null until the answer is there.</summary>
+        Func<Verdict> Ask(JObject question);
+    }
+
+    /// <summary>
+    /// The fast half of an outside agent. The language model says beforehand which situations matter and what to
+    /// do in each. Several times a second a fast judge says which of them is the case. Without an answer, or
+    /// without a clear one, the order itself counts.
+    /// </summary>
+    public sealed class Reflexes
+    {
+        public const int Most = 5;
+        public const string Question = "now";
+        const string AsOrdered = "按原计划";
+        const float Sure = 0.5f;            // probability from which an answer counts
+        const int Pause = 9, Holds = 60;    // steps between two questions, and how long an answer stays good
+        const int FirstRest = 60, LongestRest = 300;
+        public const int MostWaiting = 4;          // questions on their way, so that a slow line does not make them rarer
+
+        readonly IJudge judge;
+        readonly int pause, holds;
+        readonly bool remembers;
+        Reaction[] reactions = new Reaction[0];
+        sealed class Asked { public string State; public int At; public Func<Verdict> Answer; }
+
+        readonly List<Asked> waiting = new List<Asked>();
+        readonly Dictionary<string, Verdict> known = new Dictionary<string, Verdict>();     // what the judge said about a state in the same words
+        int askedAt = -LongestRest, heardAt = -LongestRest, holdsUntil, restsUntil, failures;     // failures in a row
+        bool stopped;
+
+        /// <summary>What applies now, or null for the order as it was given.</summary>
+        public Reaction Now { get; private set; }
+        public string Trouble { get; private set; }
+        public int Answers { get; private set; }
+        /// <summary>Since the last look: how often each option was picked, the order itself first, then unclear answers and failures.</summary>
+        public int[] Picked { get; private set; } = new int[1];
+        public int Unclear { get; private set; }
+        public int Failed { get; private set; }
+
+        public Reflexes(IJudge judge, int pause = Pause, int holds = Holds, bool remembers = true) { this.judge = judge; this.remembers = remembers; this.pause = pause; this.holds = holds; }
+
+        public IReadOnlyList<Reaction> Reactions => reactions;
+
+        public void Learn(Reaction[] now)
+        {
+            reactions = now;
+            waiting.Clear();
+            known.Clear();
+            Now = null;
+            if (stopped) Trouble = null;
+            stopped = false;
+            Forget();
+        }
+
+        public void Forget() { Picked = new int[reactions.Length + 1]; Unclear = Failed = 0; }
+
+        /// <summary>Call once every step.</summary>
+        public void Step(Arena world, int side)
+        {
+            if (reactions.Length == 0) return;
+            for (int i = 0; i < waiting.Count; i++)
+            {
+                Verdict verdict = waiting[i].Answer();
+                if (verdict == null) continue;
+                Asked one = waiting[i];
+                waiting.RemoveAt(i--);
+                if (verdict.Trouble == null && remembers) known[one.State] = verdict;
+                if (one.At <= heardAt) continue;        // overtaken by a later one
+                heardAt = verdict.Trouble == null ? one.At : world.Tick;
+                Take(verdict, world.Tick);
+            }
+            if (world.Tick >= holdsUntil) Now = null;
+            if (stopped || world.Tick < askedAt + pause || world.Tick < restsUntil) return;
+            JObject state = Senses.Describe(world, side);
+            string words = state.ToString(Newtonsoft.Json.Formatting.None);
+            if (known.TryGetValue(words, out Verdict same))
+            {
+                askedAt = heardAt = world.Tick;
+                Take(same, world.Tick);
+            }
+            else if (waiting.Count < MostWaiting && !waiting.Exists(w => w.State == words))
+            {
+                askedAt = world.Tick;
+                waiting.Add(new Asked { State = words, At = world.Tick, Answer = judge.Ask(Ask(state)) });
+            }
+        }
+
+        void Take(Verdict verdict, int tick)
+        {
+            Trouble = verdict.Trouble;
+            if (verdict.Trouble != null)
+            {
+                Failed++;
+                stopped = verdict.Final;
+                // One late answer is normal.
+                if (++failures > 1) restsUntil = tick + Math.Min(FirstRest << Math.Min(failures - 2, 8), LongestRest);
+                return;
+            }
+            failures = 0;
+            int pick = verdict.Choice == AsOrdered ? 0 : 1 + Array.FindIndex(reactions, r => Name(r) == verdict.Choice);
+            if (verdict.Choice != AsOrdered && pick == 0 || verdict.Probability < Sure) { Unclear++; return; }
+            Answers++;
+            Picked[pick]++;
+            Now = pick == 0 ? null : reactions[pick - 1];
+            holdsUntil = tick + holds;
+        }
+
+        string Name(Reaction reaction) => "应变" + "一二三四五"[Array.IndexOf(reactions, reaction)];
+
+        JObject Ask(JObject state)
+        {
+            // Such judges lean to the first option, so that one is the harmless one.
+            var options = new JObject { [AsOrdered] = "下面几种情况都不符合" };
+            foreach (Reaction r in reactions) options[Name(r)] = r.When;
+            return new JObject
+            {
+                ["state"] = state,
+                ["questions"] = new JObject
+                {
+                    [Question] = new JObject { ["type"] = "choice", ["instructions"] = "`state` 是一场斗法此刻的情况。选项里的“我”和“你”都指我方。哪一条说的正是此刻的情况？", ["criteria"] = options },
+                },
+            };
+        }
+
+        /// <summary>Reads an answer in the format of TypeSafe's System One interface.</summary>
+        public static Verdict Read(string body)
+        {
+            try
+            {
+                JToken answer = JObject.Parse(body)["answers"][Question];
+                string choice = (string)answer["choice"];
+                return new Verdict { Choice = choice, Probability = (float)answer["probabilities"][choice] };
+            }
+            catch (Exception e) when (e is Newtonsoft.Json.JsonException || e is InvalidOperationException || e is NullReferenceException || e is ArgumentException || e is FormatException || e is InvalidCastException || e is OverflowException)
+            {
+                return new Verdict { Trouble = "Jev 的回答看不懂" };
+            }
+        }
+    }
+
+    /// <summary>
+    /// Puts a fight into words for a judge that reads well but does not calculate: distances, times and shares
+    /// come as named steps. The words here are also what an agent should use for its situations.
+    /// </summary>
+    public static class Senses
+    {
+        /// <summary>For the agent that writes the situations.</summary>
+        public const string Words =
+            "来袭：没有 / 兵器或法术 1 秒内会打中我方（马上、快了、还有一会儿）。对手距离：贴身（4 米内）、近（4 到 8）、中（8 到 13）、远（13 以上），以及在靠近、在远离还是不变。"
+            + "对手的兵器：在它身边、在我方附近、在别处。我方的兵器：在我方身边、在对手附近、在别处。我方的灵力、对手的灵力：充足（60% 以上）、一般（30 到 60）、不多（10 到 30）、快没了。"
+            + "血量：我方领先、差不多、我方落后。灵脉：没人、只有我方、只有对手、双方都在，以及我方离灵脉多远。我方的法术：就绪、没就绪、没带";
+
+        const float Reach = 2, Ahead = 1;       // metres by which something may miss, seconds to look ahead
+
+        public static JObject Describe(Arena world, int side)
+        {
+            Body me = world.B[side], foe = world.B[1 - side];
+            V to = foe.P - me.P;
+            float distance = to.Length(), closing = distance < 0.01f ? 0 : -V.Dot(to, foe.Velocity - me.Velocity) / distance;
+            float lead = world.HP[side] - world.HP[1 - side];
+            int spell = world.SpellIndex(side);
+            bool mine = world.InVein(side), theirs = world.InVein(1 - side);
+            return new JObject
+            {
+                ["来袭"] = Coming(world, side),
+                ["对手距离"] = (distance < 4 ? "贴身" : distance < 8 ? "近" : distance < 13 ? "中" : "远") + "，" + (closing > 1.5f ? "在靠近" : closing < -1.5f ? "在远离" : "不变"),
+                ["对手的兵器"] = Weapons(world, 1 - side, "在它身边", "在我方附近"),
+                ["我方的兵器"] = Weapons(world, side, "在我方身边", "在对手附近"),
+                ["我方的灵力"] = Qi(world, side),
+                ["对手的灵力"] = Qi(world, 1 - side),
+                ["血量"] = lead > 8 ? "我方领先" : lead < -8 ? "我方落后" : "差不多",
+                ["灵脉"] = (mine && theirs ? "双方都在" : mine ? "只有我方" : theirs ? "只有对手" : "没人") + "，我方离灵脉" + (mine ? "很近，就在里面" : (me.P - world.Laws.Vein).Length() < 9 ? "不远" : "很远"),
+                ["我方的法术"] = spell < 0 ? "没带" : world.B[spell] == null && world.Tick >= world.SpellReadyAt[side] && world.Qi[side] >= world.Laws.SpellCost ? "就绪" : "没就绪",
+            };
+        }
+
+        static string Qi(Arena world, int side)
+        {
+            float share = world.Qi[side] / world.Laws.Qi;
+            return share > 0.6f ? "充足" : share > 0.3f ? "一般" : share > 0.1f ? "不多" : "快没了";
+        }
+
+        static string Weapons(Arena world, int side, string home, string away)
+        {
+            var places = new List<string>();
+            for (int k = side + 2; k < 2 + 2 * world.WeaponSlots; k += 2)
+            {
+                if (world.B[k] == null) continue;
+                float own = (world.B[k].P - world.B[side].P).Length(), other = (world.B[k].P - world.B[1 - side].P).Length();
+                places.Add(other < 4 && other < own ? away : own < 4 ? home : "在别处");
+            }
+            return places.Count == 0 ? "没有" : string.Join("；", places.Distinct());
+        }
+
+        static string Coming(Arena world, int side)
+        {
+            int first = Next(world, side, out float time);
+            if (first < 0) return "没有";
+            return "对手的" + (first == world.SpellIndex(1 - side) ? "法术" : "兵器") + "正朝我方飞来，" + (time < 0.3f ? "马上就打中" : time < 0.6f ? "快了" : "还有一会儿");
+        }
+
+        /// <summary>The foe's weapon or spell that will reach this pilot first, or -1 when none will soon.</summary>
+        public static int Next(Arena world, int side, out float time)
+        {
+            int first = -1;
+            time = Ahead;
+            for (int k = 3 - side; k < world.B.Length; k += 2)
+            {
+                Body b = world.B[k];
+                if (b == null) continue;
+                V p = b.P - world.B[side].P, v = b.Velocity - world.B[side].Velocity;
+                float fast = v.LengthSquared();
+                if (fast < 16) continue;
+                float t = -V.Dot(p, v) / fast;
+                if (t <= 0 || t >= time || (p + t * v).Length() > Reach) continue;
+                first = k;
+                time = t;
+            }
+            return first;
+        }
+    }
+}

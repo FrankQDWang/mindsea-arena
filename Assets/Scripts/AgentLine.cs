@@ -19,11 +19,13 @@ namespace Mindsea.Game
         const float ActWait = 2, LongestActWait = 10, PausedWait = 20;
         const float SoonestNews = 0.5f, BadWound = 5;   // a wound this bad ends the wait
         const float SeatKept = 60;          // seconds of silence after which another agent may take the side
-        const int MostNews = 12, LongestSay = 40;
+        const int MostNews = 12, LongestSay = 40, LongestWhen = 80;
+        const float JevRetry = 5;           // seconds before the key is looked for again
         static readonly string[] Sides = { "我方", "对手" };
 
         sealed class Seat
         {
+            public JToken Reflex;           // the situations as the agent last wrote them
             public OrderControl Control;    // null when this side is not open to an agent in the current fight
             public string Session, Client;
             public bool Joined;             // in the current fight
@@ -41,7 +43,9 @@ namespace Mindsea.Game
         readonly List<Guest> joining = new List<Guest>();
         Battle battle;
         McpServer server;
-        string trouble;
+        string trouble, jevTrouble;
+        JevLine jev;                        // null without a key
+        float jevSought = float.NegativeInfinity;
         readonly Dictionary<string, float> heard = new Dictionary<string, float>();     // when each agent last called, by name
         int veinHolder;
 
@@ -58,7 +62,20 @@ namespace Mindsea.Game
             return line;
         }
 
-        void OnDestroy() => server?.Dispose();
+        void OnDestroy()
+        {
+            server?.Dispose();
+            jev?.Dispose();
+        }
+
+        // Only once a side is open to an agent: nobody else has use for Jev.
+        void SeekJev()
+        {
+            if (jev != null && jev.Ready != false || Time.realtimeSinceStartup - jevSought < JevRetry) return;
+            jevSought = Time.realtimeSinceStartup;
+            jev?.Dispose();
+            jev = JevLine.Open(out jevTrouble);
+        }
 
         // For the battle -------------------------------------------------------------------
 
@@ -73,11 +90,16 @@ namespace Mindsea.Game
                 seat.Joined = false;
                 seat.Orders = 0;
                 seat.News.Clear();
+                seat.Reflex = null;
             }
         }
 
         /// <summary>Opens this side to an agent. The fallback plays whenever no fresh order is there.</summary>
-        public IPilotControl Seated(int side, IPilotControl fallback) => seats[side].Control = new OrderControl(fallback);
+        public IPilotControl Seated(int side, IPilotControl fallback)
+        {
+            SeekJev();
+            return seats[side].Control = new OrderControl(fallback, jev == null ? null : new Reflexes(jev));
+        }
 
         /// <summary>Call right after every step: notes what an agent should hear about.</summary>
         public void After(Arena world)
@@ -115,7 +137,7 @@ namespace Mindsea.Game
             if (!seat.Joined) return "你的 Agent 还没接入，内置 Agent 先打着";
             if (seat.Control.Order == null) return seat.Client + " 正在看战况";
             if (!seat.Control.Obeys(battle.World)) return seat.Client + " 没有回应，内置 Agent 先打着";
-            return seat.Client + "：" + seat.Control.Order + (seat.Control.Order.Say == "" ? "" : "\n“" + seat.Control.Order.Say + "”");
+            return seat.Client + (seat.Control.Reflexes?.Now != null ? " + Jev：" : "：") + seat.Control.Current + (seat.Control.Order.Say == "" ? "" : "\n“" + seat.Control.Order.Say + "”");
         }
 
         /// <summary>For the screen before a fight.</summary>
@@ -123,13 +145,21 @@ namespace Mindsea.Game
         {
             get
             {
+                SeekJev();
+                string fast = jevTrouble ?? jev?.Trouble ?? (jev?.Ready == true ? "Jev 就绪" : null);
                 string[] here = heard.Where(h => Time.realtimeSinceStartup - h.Value < SeatKept).Select(h => h.Key).ToArray();
-                return trouble ?? (here.Length > 0 ? string.Join("、", here) + " 已接入，点开始就上场" : "还没有 Agent 接入，这时会由内置 Agent 代打");
+                return (trouble ?? (here.Length > 0 ? string.Join("、", here) + " 已接入，点开始就上场" : "还没有 Agent 接入，这时会由内置 Agent 代打")) + (trouble == null && fast != null ? "。" + fast : "");
             }
         }
 
         /// <summary>For the record of the fight, or null when no agent gave this side an order.</summary>
-        public string PlayedBy(int side) => seats[side].Control == null || seats[side].Orders == 0 ? null : "外接 Agent（" + seats[side].Client + "，下令 " + seats[side].Orders + " 次）";
+        public string PlayedBy(int side)
+        {
+            Seat seat = seats[side];
+            if (seat.Control == null || seat.Orders == 0) return null;
+            int fast = seat.Control.Reflexes?.Answers ?? 0;
+            return "外接 Agent（" + seat.Client + "，下令 " + seat.Orders + " 次" + (fast > 0 ? "，Jev 判断 " + fast + " 次" : "") + "）";
+        }
 
         void Tell(Arena world, int side, string news, bool urgent)
         {
@@ -201,8 +231,15 @@ namespace Mindsea.Game
             Seat seat = seats.FirstOrDefault(s => s.Joined && s.Session == call.Session);
             if (seat == null) { call.Fail("你现在不在场上。先调用 join"); return; }
             if (!battle.Fighting) { call.Reply(Over(Array.IndexOf(seats, seat))); return; }
-            string problem = Read(call.Arguments, seat.Control.Order, out Order order, out float wait);
+            string problem = Read(call.Arguments, seat.Control.Order, out Order order, out Reaction[] reactions, out float wait);
             if (problem != null) { call.Fail(problem); return; }
+            JToken reflex = call.Arguments["reflex"];
+            // The same situations once more must not interrupt what is being judged.
+            if (reactions != null && !JToken.DeepEquals(reflex, seat.Reflex))
+            {
+                seat.Reflex = reflex;
+                seat.Control.Reflexes?.Learn(reactions);
+            }
             Stop(seat);
             float now = battle.World.Tick * Arena.Dt;
             seat.Control.Give(order, battle.World.Tick);
@@ -241,28 +278,50 @@ namespace Mindsea.Game
         }
 
         /// <summary>Reads an order. What is left out stays as it was. Returns what is wrong with it, or null.</summary>
-        static string Read(JObject from, Order last, out Order order, out float wait)
+        static string Read(JObject from, Order last, out Order order, out Reaction[] reactions, out float wait)
         {
-            last = last ?? new Order();
-            order = new Order { Move = last.Move, Strike = last.Strike, Alt = last.Alt, Cast = last.Cast, Weapon = last.Weapon };
+            order = null;
+            reactions = null;
             wait = ActWait;
-            JToken move = from["move"], strike = from["strike"], alt = from["alt"], cast = from["cast"], weapon = from["weapon"], say = from["say"], seconds = from["wait"];
-            if (Given(move)) order.Move = Word(move);
-            if (Given(strike)) order.Strike = Word(strike);
-            if (Array.IndexOf(Order.Moves, order.Move) < 0) return "move 只能是 " + string.Join("、", Order.Moves);
-            if (Array.IndexOf(Order.Strikes, order.Strike) < 0) return "strike 只能是 " + string.Join("、", Order.Strikes);
-            if (Given(alt)) { if (alt.Type != JTokenType.Boolean) return "alt 只能是 true 或 false"; order.Alt = (bool)alt; }
-            if (Given(cast)) { if (cast.Type != JTokenType.Boolean) return "cast 只能是 true 或 false"; order.Cast = (bool)cast; }
-            if (Given(weapon))
-            {
-                if (!Number(weapon, out float slot) || slot != 0 && slot != 1 && slot != 2) return "weapon 只能是 0（两件都用）、1 或 2";
-                order.Weapon = (int)slot;
-            }
-            if (Given(say)) order.Say = Clean(Word(say), LongestSay);
+            JToken say = from["say"], seconds = from["wait"], reflex = from["reflex"];
+            string problem = Keys(from, out Reaction keys);
+            if (problem != null) return problem;
+            order = keys.Over(last ?? new Order());
+            order.Say = Given(say) ? Clean(Word(say), LongestSay) : "";
             if (Given(seconds))
             {
                 if (!Number(seconds, out wait)) return "wait 要写秒数，0 到 " + LongestActWait;
                 wait = Mathf.Clamp(wait, 0, LongestActWait);
+            }
+            if (!Given(reflex)) return null;
+            if (!(reflex is JArray list) || list.Count > Reflexes.Most) return "reflex 是一个列表，最多 " + Reflexes.Most + " 条，每条写 when 和要改的项。写空列表就是取消";
+            var read = new List<Reaction>();
+            foreach (JToken item in list)
+            {
+                if (!(item is JObject one)) return "reflex 的每一条要写成 {\"when\": \"…\", \"move\": \"…\"} 这样";
+                problem = Keys(one, out Reaction reaction);
+                if (problem != null) return "reflex 里，" + problem;
+                reaction.When = Clean(Word(one["when"]), LongestWhen);
+                if (reaction.When == "") return "reflex 的每一条都要有 when，写清楚是什么情况";
+                read.Add(reaction);
+            }
+            reactions = read.ToArray();
+            return null;
+        }
+
+        // What an order and each of its reactions have in common.
+        static string Keys(JObject from, out Reaction keys)
+        {
+            keys = new Reaction();
+            JToken move = from["move"], strike = from["strike"], alt = from["alt"], cast = from["cast"], weapon = from["weapon"];
+            if (Given(move) && Array.IndexOf(Order.Moves, keys.Move = Word(move)) < 0) return "move 只能是 " + string.Join("、", Order.Moves);
+            if (Given(strike) && Array.IndexOf(Order.Strikes, keys.Strike = Word(strike)) < 0) return "strike 只能是 " + string.Join("、", Order.Strikes);
+            if (Given(alt)) { if (alt.Type != JTokenType.Boolean) return "alt 只能是 true 或 false"; keys.Alt = (bool)alt; }
+            if (Given(cast)) { if (cast.Type != JTokenType.Boolean) return "cast 只能是 true 或 false"; keys.Cast = (bool)cast; }
+            if (Given(weapon))
+            {
+                if (!Number(weapon, out float slot) || slot != 0 && slot != 1 && slot != 2) return "weapon 只能是 0（两件都用）、1 或 2";
+                keys.Weapon = (int)slot;
             }
             return null;
         }
@@ -296,14 +355,26 @@ namespace Mindsea.Game
                 ["status"] = "fighting",
                 ["time"] = Tenth(world.Tick * Arena.Dt),
                 ["time_left"] = Tenth((world.Laws.MatchTicks - world.Tick) * Arena.Dt),
+                ["seen"] = Senses.Describe(world, side),        // word for word what Jev is told
                 ["distance"] = Tenth((world.B[0].P - world.B[1].P).Length()),
                 ["you"] = Pilot(world, side),
                 ["foe"] = Pilot(world, 1 - side),
                 ["news"] = new JArray(seat.News),
                 ["order"] = seat.Control.Obeys(world) ? seat.Control.Order.ToString() : "没有有效的命令，内置 Agent 在代打",
             };
+            if (seat.Reflex is JArray list && list.Count > 0) answer["reflex"] = Judged(seat.Control.Reflexes);
             seat.News.Clear();
             seat.Urgent = false;
+            return answer;
+        }
+
+        // How the situations did since the last report, so that the agent can word them better.
+        JToken Judged(Reflexes reflexes)
+        {
+            if (reflexes == null) return NoJev;
+            var answer = new JObject { ["as_ordered"] = reflexes.Picked[0], ["reactions"] = new JArray(reflexes.Picked.Skip(1)), ["unclear"] = reflexes.Unclear, ["failed"] = reflexes.Failed, ["milliseconds"] = jev.Milliseconds };
+            if (reflexes.Trouble != null) answer["trouble"] = reflexes.Trouble;
+            reflexes.Forget();
             return answer;
         }
 
@@ -360,6 +431,7 @@ namespace Mindsea.Game
                 ["your_kit"] = Kit(mine, true),
                 ["foe_kit"] = foe == Opponent.Dummy ? (JToken)"木桩，不动也不还手" : foe == Opponent.Partner ? "陪练，只躲不还手" : Kit(theirs, false),
                 ["move_works"] = mine[2] == null || !mine[2].IgnoresStick,
+                ["reflex_works"] = seats[side].Control.Reflexes == null ? NoJev : jev.Ready == false ? jev.Trouble + "。reflex 可能不起作用" : "可以用。第一道命令就写上 reflex",
                 ["now"] = now,
                 ["next"] = "马上调用 act 下第一道命令，然后一直接着调用，直到 status 变成 over" + (mine[2] != null && mine[2].IgnoresStick ? "。这套功法自己走位，move 不起作用，你管出手、变招、法术和兵器" : ""),
             };
@@ -383,9 +455,12 @@ namespace Mindsea.Game
 
         static double Tenth(float x) => Math.Round(x, 1);
 
+        const string NoJev = "没有接上 Jev，reflex 不起作用，只有你的命令算数";
+
         const string Instructions =
             "识海是一款 3D 斗法游戏。你操纵场上的一个人物。先调用 join 等开打，拿到规则和双方的配置。然后不停地调用 act：每次下一道战术，等几秒，返回最新战况。"
             + "你管战术，瞄准、躲闪和剑怎么飞由功法执行。命令一直有效，直到你改它。战斗不会停下来等你想，所以每次想得短一点。超过 15 秒没有新命令，内置 Agent 会先替你打。"
+            + "来不及想的事交给 reflex：你写好几种情况和各自的应变，一个很快的模型 Jev 每秒看几次战况，符合哪种就先照哪种打，都不符合就照你的命令打。"
             + "status 是 over 时这一场结束。";
 
         static JArray Tools()
@@ -405,11 +480,28 @@ namespace Mindsea.Game
                 }),
                 Tool("act", "下一道战术，等几秒，返回最新战况。没写的项保持原样，什么都不写就是只看战况。受重伤、对手放法术或独占灵脉时会提前返回。不停地调用它，直到 status 是 over。", new JObject
                 {
-                    ["move"] = Word("怎么走位。占灵脉：去台中央，在里面绕圈。逼近：贴到对手 3 米。绕行：离对手 8 米绕圈。拉开：离对手 14 米。听功法：不按方向键，由功法决定", Order.Moves),
+                    ["move"] = Word("怎么走位。占灵脉：去台中央，在里面绕圈。逼近：贴到对手 3 米。绕行：离对手 8 米绕圈。拉开：离对手 14 米。闪开：有兵器或法术飞来就横着让开，没有就绕着对手走。听功法：不按方向键，由功法决定", Order.Moves),
                     ["strike"] = Word("怎么出手。强攻：一直按住左键，费灵力。轮番：按一阵松一阵。收手：松开左键，让灵力恢复。兵器在这两种情况下各做什么，看功法注释里的“左键”和“松开”", Order.Strikes),
                     ["alt"] = Yes("是否一直按住右键变招。做什么看功法注释里的“右键”，多半会盖过左键，所以用完记得改回 false。功法里没有用到 alt 就没有效果"),
                     ["cast"] = Yes("true：法术一就绪、灵力也够，就放。false：先留着"),
                     ["weapon"] = new JObject { ["type"] = "integer", ["description"] = "出手和变招用哪件兵器。0 是两件都用", ["enum"] = new JArray(0, 1, 2) },
+                    ["reflex"] = new JObject
+                    {
+                        ["type"] = "array", ["maxItems"] = Reflexes.Most,
+                        ["description"] = "可选，接上 Jev 才有用（见 join 返回的 reflex_works）。最多 " + Reflexes.Most + " 条应变，会一直用到你改它，空列表是取消。每条写 when（一句话说清是什么情况）和这时要改的项，没写的项照命令来。"
+                            + "Jev 每次只选一条，所以各条不要重叠，要同时满足的条件写进同一条。它读得懂字面意思，但不会推算，请只用它看得到的说法。它看到的就是返回里的 seen，只用那里的项和说法：" + Senses.Words
+                            + "。例：{\"when\": \"对手的兵器正朝我方飞来，对手距离是中或远\", \"move\": \"闪开\", \"alt\": true}。返回的 reflex 里有每条被选中的次数，从没选中或老被选中就改写",
+                        ["items"] = new JObject
+                        {
+                            ["type"] = "object", ["required"] = new JArray("when"), ["additionalProperties"] = false,
+                            ["properties"] = new JObject
+                            {
+                                ["when"] = new JObject { ["type"] = "string", ["description"] = "什么情况，最多 " + LongestWhen + " 个字" },
+                                ["move"] = Word("同 act 的 move", Order.Moves), ["strike"] = Word("同 act 的 strike", Order.Strikes), ["alt"] = Yes("同 act 的 alt"), ["cast"] = Yes("同 act 的 cast"),
+                                ["weapon"] = new JObject { ["type"] = "integer", ["enum"] = new JArray(0, 1, 2), ["description"] = "同 act 的 weapon" },
+                            },
+                        },
+                    },
                     ["say"] = new JObject { ["type"] = "string", ["description"] = "可选。对场上说的一句话，会显示在屏幕上，最多 " + LongestSay + " 个字" },
                     ["wait"] = new JObject { ["type"] = "number", ["description"] = "过几秒返回，0 到 " + LongestActWait + "，默认 " + ActWait, ["minimum"] = 0, ["maximum"] = LongestActWait },
                 }));
