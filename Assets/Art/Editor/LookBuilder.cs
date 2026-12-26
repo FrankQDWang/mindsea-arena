@@ -349,6 +349,7 @@ namespace Mindsea.Art.Editor
         {
             ParticleSystem.VelocityOverLifetimeModule turn = system.velocityOverLifetime;
             turn.enabled = true;
+            turn.orbitalX = turn.orbitalZ = new ParticleSystem.MinMaxCurve(0, AnimationCurve.Constant(0, 1, 0));     // all three must be curves
             turn.orbitalY = new ParticleSystem.MinMaxCurve(speed, new AnimationCurve(new Keyframe(0, 1), new Keyframe(1, 0.25f)));
         }
 

@@ -49,11 +49,12 @@ namespace Mindsea.Game
         Vector2 swing, swingSpeed;          // of the legs from the hips, degrees: back, to the right
         // Between strikes nobody keeps one pose. Every second or two the body settles into another stance.
         // In degrees: shoulders turned, bent forward, bent aside, left knee drawn up, right knee, free arm raised, its elbow bent.
-        static readonly Vector2[] StanceRange = { new Vector2(-26, 26), new Vector2(-8, 17), new Vector2(-12, 12), new Vector2(0, 7), new Vector2(0, 6), new Vector2(-15, 62), new Vector2(0, 60) };
-        readonly float[] stance = new float[7], stanceGoal = new float[7], stanceSpeed = new float[7];
+        // The last one is no angle: how upright they glide, 0 thrown into the flight, 1 half standing in the air.
+        static readonly Vector2[] StanceRange = { new Vector2(-26, 26), new Vector2(-8, 17), new Vector2(-12, 12), new Vector2(0, 7), new Vector2(0, 6), new Vector2(-15, 62), new Vector2(0, 60), new Vector2(0, 1) };
+        readonly float[] stance = new float[8], stanceGoal = new float[8], stanceSpeed = new float[8];
         // One part starts after the other, from the waist outwards, and the heavy ones take longer.
-        static readonly float[] StanceLate = { 0, 0.05f, 0.10f, 0.12f, 0.22f, 0.16f, 0.30f }, StanceStiff = { 30, 26, 22, 26, 20, 34, 44 };
-        readonly float[] stanceNow = new float[7];      // where each part is on its way to
+        static readonly float[] StanceLate = { 0, 0.05f, 0.10f, 0.12f, 0.22f, 0.16f, 0.30f, 0 }, StanceStiff = { 30, 26, 22, 26, 20, 34, 44, 14 };
+        readonly float[] stanceNow = new float[8];      // where each part is on its way to
         float sinceStance;
         float effort, breathing, breath;    // 0 to 1 after strikes and blows; how far the breath has run; -1 out, 1 in
         float paddle;                       // the legs in flight, never both the same
@@ -315,14 +316,16 @@ namespace Mindsea.Game
 
             Vector2 wanted = Vector2.ClampMagnitude(new Vector2(local.x, local.z) / FullSpeed, 1);
             stride = Vector2.SmoothDamp(stride, wanted, ref strideSpeed, 0.13f, 100, dt);
-            animator.SetFloat(Sideways, stride.x);
-            animator.SetFloat(Ahead, stride.y);
+            // Even at a steady speed one does not hang in the same slant for long.
+            float thrownIn = 1 - 0.55f * Mathf.Clamp01(stance[7]);
+            animator.SetFloat(Sideways, stride.x * thrownIn);
+            animator.SetFloat(Ahead, stride.y * thrownIn);
 
             float turned = fresh ? 0 : Mathf.DeltaAngle(lastTurn, transform.eulerAngles.y) / dt;
             lastTurn = transform.eulerAngles.y;
             // Into the push: forward when it speeds up, rocking back when it brakes, banking in a turn. At a steady speed it stays slanted.
             float drift = Time.time + 3 * transform.GetSiblingIndex(), going = stride.magnitude;
-            var goal = new Vector3(Mathf.Clamp(pushed.z * 0.95f + stride.y * (stride.y > 0 ? 15 : 9) - local.y * 1.1f, -30, 34), 0, Mathf.Clamp(-pushed.x * 0.95f - stride.x * 13 - turned * 0.05f, -30, 30));
+            var goal = new Vector3(Mathf.Clamp(pushed.z * 0.95f + stride.y * thrownIn * (stride.y > 0 ? 17 : 10) - local.y * 1.1f, -30, 34), 0, Mathf.Clamp(-pushed.x * 0.95f - stride.x * thrownIn * 17 - turned * 0.05f, -30, 30));
             // Nobody hangs still in the air.
             goal += new Vector3(Mathf.Sin(drift * 1.3f) + 0.6f * Mathf.Sin(drift * 2.9f), 0, Mathf.Sin(drift * 0.9f + 2) + 0.6f * Mathf.Sin(drift * 2.3f)) * Mathf.Lerp(2, 4.2f, going);
             if (defeated) goal = Vector3.zero;
@@ -333,7 +336,7 @@ namespace Mindsea.Game
                 leanSpeed += ((goal - lean) * Stiff - leanSpeed * Damp) * step;
                 lean += leanSpeed * step;
                 // The hips go first. Backwards they turn only a little, or the legs would seem to run at the opponent.
-                float aside = defeated ? 0 : (stride.x * (stride.y < 0 ? 24 : 46) - stance[0] * 0.9f) * (1 - 0.45f * heavy);
+                float aside = defeated ? 0 : (stride.x * (stride.y < 0 ? 24 : 46) * (0.4f + 0.6f * thrownIn) - stance[0] * 0.9f) * (1 - 0.45f * heavy);
                 hipTurn = Mathf.SmoothDamp(hipTurn, aside, ref hipSpeed, 0.12f, 600, dt);
                 Vector3 felt = Quaternion.Euler(0, -hipTurn, 0) * pushed, going3 = Quaternion.Euler(0, -hipTurn, 0) * local;
                 Vector2 trail = defeated ? Vector2.zero : new Vector2(Mathf.Clamp(felt.z * 1.5f + going3.z * 1.6f, -26, 38), Mathf.Clamp(-felt.x * 1.3f - going3.x * 1.3f, -22, 22));
