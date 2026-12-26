@@ -13,7 +13,7 @@ namespace Mindsea.Game
         public static bool Mark = true;         // to film the fight without it
         const float Out = 2.6f;                 // metres from the pilot at which a sword is out
         const float Far = 0.72f;                // of the reach of control: from here on it is about to be lost
-        const float Side = 118, Above = 150, Below = 210;       // room along the edges for the mark, in a layout 1080 high
+        const float Side = 118, Above = 195, Below = 210;       // room along the edges for the mark, in a layout 1080 high
         const float Kept = 0.25f;               // seconds for which the arrow stays, so that it does not flicker
 
         /// <summary>Whether a sword of the person has left them.</summary>
@@ -25,6 +25,10 @@ namespace Mindsea.Game
         Text words;
         Image shade;
         Vector2 place;
+        Text missed;
+        Image behind;
+        float missShown;
+        const float MissStays = 1.4f;           // seconds
         float seenOut, strength, pointing, turn;
 
         public void Build(Texture picture)
@@ -42,13 +46,46 @@ namespace Mindsea.Game
             arrow.rectTransform.sizeDelta = new Vector2(118, 118);
             shade = Ui.Shade(mark, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one);
             words = Ui.Label(mark, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(260, 36), 25, TextAnchor.MiddleCenter);
+            behind = Ui.Shade(area, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(250, 62));
+            behind.enabled = false;
+            missed = Ui.Label(area, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(260, 40), 27, TextAnchor.MiddleLeft);
+            missed.enabled = false;
         }
 
-        public void Hide() => shown.alpha = strength = pointing = seenOut = 0;
+        /// <summary>Says beside the foe by how much a strike has just missed.</summary>
+        /// <param name="beside">From the foe to the sword when it was closest.</param>
+        public void Miss(float gap, Vector3 beside, Camera view)
+        {
+            Vector3 seen = view.transform.InverseTransformDirection(beside);
+            float across = Mathf.Abs(seen.x), up = Mathf.Abs(seen.y), deep = Mathf.Abs(seen.z);
+            string way = up >= across && up >= deep ? seen.y > 0 ? "高了" : "低了" : across >= deep ? seen.x > 0 ? "偏右" : "偏左" : seen.z < 0 ? "短了" : "过了";
+            missed.text = gap < 0.1f ? "只差一点" : way + " " + gap.ToString("0.0") + " 米";
+            missShown = MissStays;
+        }
+
+        /// <summary>Call once per picture, with where the foe is drawn.</summary>
+        void ShowMiss(Vector3 foe, Camera view)
+        {
+            missShown -= Time.deltaTime;
+            Vector3 seen = view.WorldToViewportPoint(foe);
+            missed.enabled = behind.enabled = Mark && missShown > 0 && seen.z > 0.3f;
+            if (!missed.enabled) return;
+            float clear = 60 + 420 / Mathf.Max(1, seen.z);         // beside the body, which is larger when it is near
+            missed.rectTransform.anchoredPosition = new Vector2((seen.x - 0.5f) * area.rect.width + clear + 130, (seen.y - 0.5f) * area.rect.height + 40);
+            behind.rectTransform.anchoredPosition = missed.rectTransform.anchoredPosition + new Vector2(-60, 0);
+            missed.color = new Color(Ui.Paper.r, Ui.Paper.g, Ui.Paper.b, Mathf.Clamp01(missShown / 0.4f));
+        }
+
+        public void Hide()
+        {
+            shown.alpha = strength = pointing = seenOut = missShown = 0;
+            missed.enabled = behind.enabled = false;
+        }
 
         /// <param name="limit">Metres from the pilot up to which the sword can be controlled.</param>
         public void Show(Vector3 pilot, Vector3 blade, Vector3 foe, float limit, Camera view, Color qi)
         {
+            ShowMiss(foe, view);
             float away = Vector3.Distance(blade, pilot), strain = Mathf.InverseLerp(Far, 1, away / limit);
             Vector3 seen = view.WorldToViewportPoint(blade);
             bool visible = seen.z > 0.3f && seen.x > 0.02f && seen.x < 0.98f && seen.y > 0.03f && seen.y < 0.97f;

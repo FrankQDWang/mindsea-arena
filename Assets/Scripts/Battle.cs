@@ -64,6 +64,7 @@ namespace Mindsea.Game
         readonly IPilotControl[] control = new IPilotControl[2];
         readonly InputFrame[] input = new InputFrame[2];
         readonly StrikeWatch strikes = new StrikeWatch();
+        readonly MissWatch misses = new MissWatch();
         readonly ChangeWatch change = new ChangeWatch();
         readonly List<WeaponView> weapons = new List<WeaponView>();
         readonly GameObject[] spells = new GameObject[2];
@@ -310,6 +311,7 @@ namespace Mindsea.Game
             if (record != null) record.Report.Turned = turned;
             if (Drill != null) (record.Report.Sides[0].PlayedBy, record.Report.Sides[1].PlayedBy) = ("人（试炼，只管右键）", "试炼对手");
             strikes.Restart(World);
+            misses.Restart();
             change.Restart();
             pending = 0;
             lastHit = roundDamage = sinceHit = 0;
@@ -488,6 +490,7 @@ namespace Mindsea.Game
             if (Playing && Drill == null && change.ReadClash(World, input[0].Focus)) record?.Note(World, 0, "clash," + input[0].Focus);
             Agents.After(World);
             strikes.Read(World);
+            if (FromBehind && misses.Read(World, strikes, 2 * input[0].Focus, out float gap, out System.Numerics.Vector3 beside)) sight.Miss(gap, beside.ToUnity(), view.GetComponent<Camera>());
             foreach (int blade in strikes.Launches) Launch(blade);
             Compare();
             float hurt = 0;
@@ -744,6 +747,18 @@ namespace Mindsea.Game
             return found;
         }
 
+        // The way of the person's own sword while it flies, and of one that is about to hit them. A foe's sword that will pass draws no line.
+        // Techniques steer: a line into the foe came true nine times in ten, one beside it often hit after all, so that one stays faint and promises nothing.
+        void Lead(int blade)
+        {
+            WeaponView w = weapons[blade];
+            w.way = null;
+            bool mine = blade % 2 == 0;
+            if (!FromBehind || !BladeSight.Mark || over || setup.Open || Trial != null || Drill != null || (mine ? blade != 2 * input[0].Focus || strikes.Blades[blade].State < BladeState.Strike || !BladeSight.IsOut(World, blade / 2) : strikes.Blades[blade].State != BladeState.Strike)) return;
+            w.meets = strikes.Blades[blade].State == BladeState.Strike & Flight.Passes(World, blade, out float after) <= 0;
+            if (mine || w.meets) w.way = World.B[blade].Velocity.ToUnity() * (w.meets ? after : Flight.Ahead);
+        }
+
         // Where the sword is that the person commands, also when it is out of view.
         void ShowSight(Vector3[] at)
         {
@@ -781,6 +796,7 @@ namespace Mindsea.Game
             {
                 if (!weapons[i]) continue;
                 weapons[i].placed = !over && !setup.Open && ((i & 1) == 0 && FromBehind ? i == 2 * input[0].Focus && BladeSight.IsOut(World, i / 2) : strikes.Blades[i].State == BladeState.Strike);
+                Lead(i);
                 weapons[i].Show(at[i], World.B[i].Velocity.ToUnity(), World.B[i % 2].Velocity.ToUnity(), input[i % 2].Aim.ToUnity(), over || setup.Open ? BladeState.Rest : strikes.Blades[i].State, strikes.Blades[i].Closing);
             }
             PilotView.Lit(setup.Open, view.transform);
