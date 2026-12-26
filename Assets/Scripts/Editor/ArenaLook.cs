@@ -244,8 +244,16 @@ namespace Mindsea.Game.Editor
             veil.through = 0.8f;
             Garments["ShuangVeil"] = veil;
             Garments["ShuangHair"] = Strand(0.60f, 0.60f, 0.63f, 0.20f, 0.30f, 1);
+            Garments["ShiSkin"] = Read("ShiSkin", 0.26f, 0.9f, 0, 1, 0.76f, 0.83f, 0.92f);
+            Garments["ShiBody"] = Read("ShiBody", 0.26f, 0.9f, 0, 1, 0.76f, 0.83f, 0.92f);
+            Garments["ShiHand"] = Read("ShiHand", 0.24f, 0.9f, 0, 1, 0.70f, 0.77f, 0.86f);
+            Garments["ShiEyeL"] = Read("ShiEyeL", 0.12f, 0, 0, 0, 0.74f, 0.74f, 0.78f);
+            Garments["ShiEyeR"] = Read("ShiEyeR", 0.12f, 0, 0, 0, 0.74f, 0.74f, 0.78f);
+            Garments["ShiOutfit"] = Read("ShiOutfit", 0.08f, 0.8f, 0.10f, 0, 0.80f, 0.80f, 0.84f);
+            Garments["ShiHair"] = Strand(0.13f, 0.12f, 0.118f, 0.24f, 0.25f, 1);
+            Garments["ShiBrow"] = Strand(0.034f, 0.029f, 0.027f, 0.12f, 0.2f);
             // Loose cloth waves. The models say how loose each point is.
-            foreach (var (name, far) in new[] { ("HeHunOutfit", 0.07f), ("HeHunTail", 0.045f), ("MoOutfit", 0.075f), ("MoHair", 0.03f), ("JianOutfit", 0.075f), ("ShuangOutfit", 0.075f), ("ShuangVeil", 0.05f) })
+            foreach (var (name, far) in new[] { ("HeHunOutfit", 0.07f), ("HeHunTail", 0.045f), ("MoOutfit", 0.075f), ("MoHair", 0.03f), ("JianOutfit", 0.075f), ("ShuangOutfit", 0.075f), ("ShuangVeil", 0.05f), ("ShiOutfit", 0.06f), ("ShiHair", 0.03f) })
             {
                 Garment loose = Garments[name];
                 loose.flutter = far;

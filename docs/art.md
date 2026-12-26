@@ -11,7 +11,7 @@
 | 文件 | 约定 |
 | --- | --- |
 | `Cultivator.fbx` | 高约 1.8 米，原点在脚底，Unity 中面朝 +Z。动作：`Idle` `Fly` `FlyBack` `FlyLeft` `FlyRight`（循环），`Cast` `Sweep` `Lift` `Chop` `Whirl`（出剑）`Spell`（施法）`Talisman`（甩符）`Hit` `HitRight`（受击）`Defeat`（被打倒，还在空中）`Down`（落地躺倒），`Raise`（剑悬在头顶时举手）`Draw`（剑藏在身后时收肘）。`Robe` 材质用来区分双方颜色，手部骨骼为 `hand_l` `hand_r` |
-| `HeHun.fbx` `MoWengui.fbx` `JianXiu.fbx` `ShuangNiang.fbx` | 贺浑、莫问归、剑修（西方面孔）、霜娘。衣服保持自己的颜色，不染阵营颜色，双方靠轮廓光区分。动作和骨骼名同上，另有 5 个表情（`blink` `glare` `strain` `pain` `grin`）和第二套 UV `Cloth`（见“布料的波动”） |
+| `HeHun.fbx` `MoWengui.fbx` `JianXiu.fbx` `ShuangNiang.fbx` `ShiGan.fbx` | 贺浑、莫问归、剑修（西方面孔）、霜娘、石敢。衣服保持自己的颜色，不染阵营颜色，双方靠轮廓光区分。动作和骨骼名同上，另有 5 个表情（`blink` `glare` `strain` `pain` `grin`）和第二套 UV `Cloth`（见“布料的波动”） |
 | `ElderCultivator.fbx` | 第二位修士：白须、发冠、毛领斗篷。身材不同，所以自带一套同名动作和自己的动画控制器，另有 `cape_*` 骨骼。其余约定同上 |
 | `LightSword.fbx` `HeavySword.fbx` | 剑尖朝 +Z，原点在重心。场景里没有可供金属反射的东西，剑身金属度要低，否则会发黑 |
 | `Stage.fbx` | 台面 y = 0，半径 18 米。8 根石柱的位置、半径和高度必须与 mindsea-core 的 `Laws.Draft02` 一致，否则会撞到看不见的东西。柱身半径不超过 0.6 米。松树、石灯等高出台面的东西，放在修士能到达的 36 米见方范围之外 |
@@ -55,7 +55,7 @@
 
 `_Rim` 是带阵营颜色的轮廓光，十几米外更强，让人在暗色山影前也能一眼找到对手。改暗画面时不要去掉它。
 
-贺浑、莫问归、剑修和霜娘不走这条路：先有一张定稿的设定图，再把 MakeHuman 的头和身体一步步贴合到图上，皮肤和衣服的颜色从图里读出来，去掉一部分画里的光，头发沿着画里的发丝排成细条。做他们的脚本还没整理进 `ArtSource/`，所以现在不能从仓库重新生成，只能直接用模型和贴图。
+贺浑、莫问归、剑修、霜娘和石敢不走这条路：先有一张定稿的设定图，再把 MakeHuman 的头和身体一步步贴合到图上，皮肤和衣服的颜色从图里读出来，去掉一部分画里的光，头发沿着画里的发丝排成细条。做他们的脚本还没整理进 `ArtSource/`，所以现在不能从仓库重新生成，只能直接用模型和贴图。
 
 站在两边的人在备战页选，点人名就换下一个；默认是名单里的前两位。拍片时用 `-first <模型名> -second <模型名>` 指定。近看脸和表情用 `Portraits.Run`，参数写在文件开头。加新人物时要改两处：`People.cs` 的名单加一行，`ArenaLook.cs` 的 `Garments` 加衣料，然后重建场景。贴图本身有破洞的布（霜娘的面纱）用带透明的 png，并在 `Garments` 里设 `holes`。每个人存成 `Assets/Generated/People` 里的一个预制体。
 
@@ -76,10 +76,10 @@
 | `Surfaces/Leather*` | Poly Haven `fabric_leather_01` | CC0 |
 | `ArtSource/motion/borrowed.json` | Quaternius `Universal Animation Library`（Standard） | CC0 |
 | 两位修士的身体（在 `Cultivator.fbx` `ElderCultivator.fbx` 里） | MakeHuman 标准人体，经 MPFB 插件导出 | CC0 |
-| 贺浑、莫问归、剑修、霜娘的头、身体和骨骼（在各自的 FBX 里） | 以 MakeHuman 标准人体为底，按本项目的设定图改形 | 底模 CC0 |
-| `Surfaces/HeHunHand*` | MakeHuman 皮肤 `middleage_asian_male`，只取手，重新调色 | CC0 |
+| 贺浑、莫问归、剑修、霜娘、石敢的头、身体和骨骼（在各自的 FBX 里） | 以 MakeHuman 标准人体为底，按本项目的设定图改形 | 底模 CC0 |
+| `Surfaces/HeHunHand*` `ShiHand*` | MakeHuman 皮肤 `middleage_asian_male`，只取手，重新调色 | CC0 |
 | `Surfaces/MoHand*` `JianHand*` `ShuangHand*` | MakeHuman 皮肤 `old_eurasian_male`（onlytheghosts），只取手，重新调色 | CC0 |
-| 其余 `Surfaces/HeHun*` `Mo*` `Jian*` `Shuang*` | 从本项目的设定图读出，没画到的皮肤用上面两种 MakeHuman 皮肤补，霜娘用 `old_asian_female` | 补的部分 CC0 |
+| 其余 `Surfaces/HeHun*` `Mo*` `Jian*` `Shuang*` `Shi*` | 从本项目的设定图读出，没画到的皮肤用上面两种 MakeHuman 皮肤补，霜娘用 `old_asian_female` | 补的部分 CC0 |
 | `Surfaces/Sky.hdr` | Poly Haven `scythian_tombs_puresky` | CC0 |
 
 其余贴图和模型都是自己用脚本做的。
