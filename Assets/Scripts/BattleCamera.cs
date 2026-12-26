@@ -38,6 +38,12 @@ namespace Mindsea.Game
         float reach = 1;
         float close;        // 0 to 1: the two are at arm's length, where the pilot would hide the opponent
 
+        /// <summary>The person's own sword, which the view makes room for while it is out, or null.</summary>
+        public Vector3? Wanted { get; set; }
+        public static float Room = 1;       // 0 leaves the view as it is
+        const float Wide = 10, Back = 1.6f;         // degrees and metres more while the sword is out
+        float wide, lensAngle;
+
         public Ray CenterRay => new Ray(transform.position, transform.forward);
 
         // A dense screen has more pixels than the eye can tell apart. The battle is drawn with at most this many and
@@ -83,7 +89,7 @@ namespace Mindsea.Game
             side = sideGoal = Sides[0];
             sideSpeed = sideKept = 0;
             reach = 1;
-            close = 0;
+            close = wide = 0;
         }
 
         /// <summary>
@@ -95,6 +101,7 @@ namespace Mindsea.Game
             Vector2 mouse = Mouse.current != null && MouseCaptured
                 ? Mouse.current.delta.ReadValue() * sensitivity : Vector2.zero;
             close = Mathf.Lerp(close, Locked ? Mathf.InverseLerp(Loose, Touching, (foe - pilot).magnitude) : 0, 1 - Mathf.Exp(-4 * Time.deltaTime));
+            MakeRoom(pilot);
             if (Locked)
             {
                 lead = (lead + mouse) * Mathf.Exp(-leadReturn * Time.deltaTime);
@@ -123,8 +130,17 @@ namespace Mindsea.Game
             MakeWay(new Vector2(steadyPosition.x, steadyPosition.z).magnitude > 11.5f);     // pillars stand at 17 m
         }
 
+        // Slow, and the same for as long as the sword is out, so that the view does not breathe with every strike.
+        void MakeRoom(Vector3 pilot)
+        {
+            if (lensAngle == 0) lensAngle = GetComponent<Camera>().fieldOfView;
+            float goal = Wanted is Vector3 sword ? Room * Mathf.InverseLerp(3, 9, Vector3.Distance(sword, pilot)) : 0;
+            wide = Mathf.Lerp(wide, goal, 1 - Mathf.Exp((goal > wide ? -3 : -0.7f) * Time.deltaTime));
+            GetComponent<Camera>().fieldOfView = lensAngle + Wide * wide;
+        }
+
         // Up close the view steps aside, up and back, so that the opponent can be seen past the pilot.
-        Vector3 Shoulder(float right) => new Vector3(right * (1 + 0.9f * close), shoulder.y + 0.6f * close, shoulder.z - 0.9f * close);
+        Vector3 Shoulder(float right) => new Vector3(right * (1 + 0.9f * close), shoulder.y + 0.6f * close, shoulder.z - 0.9f * close - Back * wide);
 
         // Keeps the side it has while that is free, then takes the nearest free one. It goes back to the usual side after a while.
         void ChooseSide(Vector3 pilot, Quaternion rotation, Pillar[] pillars)
@@ -150,6 +166,7 @@ namespace Mindsea.Game
         /// <summary>Stands to the side of the line between the pilots, so both stay in view.</summary>
         public void Watch(Vector3 a, Vector3 b, bool cut)
         {
+            if (lensAngle > 0) GetComponent<Camera>().fieldOfView = lensAngle;
             Vector3 middle = (a + b) / 2, line = Vector3.ProjectOnPlane(b - a, Vector3.up);
             Vector3 side = Vector3.Cross(Vector3.up, line).normalized;
             if (side == Vector3.zero) side = Vector3.ProjectOnPlane(transform.position - middle, Vector3.up).normalized;

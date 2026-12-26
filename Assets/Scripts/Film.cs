@@ -89,6 +89,9 @@ namespace Mindsea.Game
                     return;
                 }
                 var newest = saved[0];
+                battle.throughEyes = Given("-eyes");
+                BladeSight.Mark = !Given("-nomark");
+                BattleCamera.Room = float.Parse(Argument("-room", "1"), System.Globalization.CultureInfo.InvariantCulture);
                 battle.Replay(newest.Key, newest.Value);
             }
             else if (Given("-trial"))
@@ -106,6 +109,7 @@ namespace Mindsea.Game
                 film.release = float.Parse(Argument("-release", "1.5"), System.Globalization.CultureInfo.InvariantCulture);
                 battle.Practise(film.drill);
             }
+            else if (Given("-lesson")) battle.Learn();
             else if (Given("-setup") || Given("-wait")) battle.Choose();
             else battle.Begin();
             film.setup = Given("-setup");
@@ -123,7 +127,8 @@ namespace Mindsea.Game
         // near the foe in which the view turns too fast to follow.
         void Look()
         {
-            if (!play || battle.Over || battle.World.Tick == 0) return;
+            if (!battle.FromBehind || battle.Over || battle.World.Tick == 0) return;
+            Sword();
             float was = yaw;
             yaw = lens.transform.eulerAngles.y;
             Vector3 mine = lens.transform.InverseTransformPoint(battle.World.B[0].P.ToUnity()), theirs = lens.transform.InverseTransformPoint(battle.World.B[1].P.ToUnity());
@@ -138,6 +143,15 @@ namespace Mindsea.Game
             seen[band]++;
             float across = Mathf.Abs(mine.x / mine.z - theirs.x / theirs.z), up = Mathf.Abs(mine.y / mine.z - theirs.y / theirs.z);
             if (theirs.z < 0.3f || across < 0.4f / mine.z + 0.15f / theirs.z && up < 0.9f / mine.z) hidden[band]++;
+        }
+
+        readonly System.Text.StringBuilder swords = new System.Text.StringBuilder("t,x,y,z,me,foe\n");
+
+        // Where the person's first blade is in every picture: across and up from 0 to 1, and metres before the lens.
+        void Sword()
+        {
+            Vector3 at = battle.World.B[2].P.ToUnity(), seen = lens.WorldToViewportPoint(at);
+            swords.AppendLine(string.Join(",", new[] { battle.World.Tick * Arena.Dt, seen.x, seen.y, seen.z, Vector3.Distance(at, battle.World.B[0].P.ToUnity()), Vector3.Distance(at, battle.World.B[1].P.ToUnity()) }.Select(v => v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture))));
         }
 
         static bool Given(string name) => Array.IndexOf(Environment.GetCommandLineArgs(), name) >= 0;
@@ -271,6 +285,7 @@ namespace Mindsea.Game
             if (now && asked == "E") keys.Set(Key.E, true);
             if (now && asked == "1") keys.Set(Key.Digit2, true);
             if (now && asked == "空格") keys.Set(Key.Space, true);
+            if (now && asked == "Shift") keys.Set(Key.LeftShift, true);
             if (now && asked == "Esc") keys.Set(Key.Escape, true);
             if (battle.Paused)
             {
@@ -322,6 +337,7 @@ namespace Mindsea.Game
             if (seen.Sum() > 0) Debug.Log("Close: foe hidden in " + string.Join(", ", seen.Select((n, k) => $"{(n == 0 ? 0 : 100 * hidden[k] / n)}% of {n} up to {4 << k} m")) + $"; view turning faster than half a round a second in {(near == 0 ? 0 : 100 * turned / near)}% up to 4 m");
             Debug.Log($"Film: {frames} pictures of {width} x {height}, each drawn in {drawn[frames / 2]:0.0} ms (median), {drawn[frames * 99 / 100]:0.0} ms (99 in 100). Slowest, by number: {slowest}");
             sound.Dispose();
+            File.WriteAllText(Path.Combine(folder, "swords.csv"), swords.ToString());
             AudioRenderer.Stop();
             done?.Invoke();
         }
