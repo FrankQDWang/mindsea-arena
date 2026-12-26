@@ -137,6 +137,9 @@ namespace Mindsea.Game
         /// <summary>The sword wants more qi than there is.</summary>
         public void Strain() => status.Strain();
 
+        /// <summary>Call once per picture with whether the person's second key is on.</summary>
+        public void Guard(Arena world, bool key) => status.Guard(world, key);
+
         void Quiet()
         {
             trouble.text = "";

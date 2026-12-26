@@ -107,7 +107,7 @@ namespace Mindsea.Game
                 Step("飞剑太快，看见再挡就晚了，先按住防着" + KeyGuide.TwoFingers, m => m.Partner == null || m.Partner.Over, "右键");
                 guard = tips[tips.Count - 1];
                 // The praise comes at once, before anything else that waits.
-                tips.Insert(0, new Tip { Keys = new string[0], Words = "挡住了。对手用飞剑，就先把防御撑起来", When = m => m.Partner.Stopped, Done = m => m.Partner.Over && !m.Partner.Stopped, Lasts = 3.5f });
+                tips.Insert(0, new Tip { Keys = new string[0], Words = "挡住了。自带的招式，右键都是保护自己", When = m => m.Partner.Stopped, Done = m => m.Partner.Over && !m.Partner.Stopped, Lasts = 3.5f });
             }
             else if (bySword || KeyGuide.SteersByKey(build))
                 Step(change + KeyGuide.TwoFingers, m => m.Player.Change > 0, "右键");

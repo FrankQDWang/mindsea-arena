@@ -25,7 +25,10 @@ namespace Mindsea.Game
         readonly GameObject vein;
         readonly float[] behind = { 1, 1 };
         float refused, strained;
-        bool own, two, training;
+        bool own, two, training, guards;
+        const float Slow = 1.5f;        // seconds over which the use of qi is evened out
+        const float Soon = 30;          // seconds: a guard that lasts longer needs no number
+        float qiWas, use, guarded, told;
 
         public StatusView(Transform parent)
         {
@@ -71,6 +74,8 @@ namespace Mindsea.Game
             training = battle.Shown.Training;
             names[0].text = own ? "" : battle.NameOf(0);
             names[1].text = battle.NameOf(1);
+            guards = own && KeyGuide.Guards(battle.Shown.builds[0]);
+            qiWas = use = guarded = told = 0;
             vein.SetActive(false);
             for (int i = 0; i < 2; i++) hands[i].enabled = handKeys[i].enabled = false;
             refused = strained = 0;
@@ -110,6 +115,26 @@ namespace Mindsea.Game
             ShowVein(world, colors, beat, ended);
             float seconds = (world.Laws.MatchTicks - world.Tick) * Arena.Dt;
             clock.text = seconds <= LastSeconds && !ended ? Mathf.CeilToInt(Mathf.Max(0, seconds - 0.01f)).ToString() : "";
+        }
+
+        /// <summary>Says above the bars that the guard is up and, when qi runs out under it, for how long it still holds.</summary>
+        /// <param name="key">Whether the second key is on.</param>
+        public void Guard(Arena world, bool key)
+        {
+            if (!guards) return;
+            float now = world.Qi[0], passed = Time.deltaTime;
+            if (!key || passed <= 0) { if (!key) { names[0].text = ""; guarded = use = 0; } qiWas = now; return; }
+            if (guarded <= 0) qiWas = now;
+            use = Mathf.Lerp(use, (qiWas - now) / passed, 1 - Mathf.Exp(-passed / Slow));
+            qiWas = now;
+            guarded += passed;
+            if (guarded > 0.05f && names[0].text == "") names[0].text = "护身中";
+            // A number that jumps about says nothing, so it is written anew only now and then, and never at once.
+            if (guarded < Slow || (told -= passed) > 0) return;
+            told = 0.5f;
+            float left = use > 1 ? now / use : float.PositiveInfinity;
+            names[0].text = left < Soon ? "护身中，灵力还能撑约 " + Mathf.Max(1, Mathf.RoundToInt(left)) + " 秒" : "护身中";
+            names[0].color = left < 6 ? Ui.Warning : Ui.Paper;
         }
 
         void ShowSpell(Arena world, float passed)

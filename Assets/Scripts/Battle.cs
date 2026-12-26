@@ -820,6 +820,7 @@ namespace Mindsea.Game
             vein.Show(World, qiColors, setup.Open);
             if (setup.Open) return;
             hud.Show(World, view.GetComponent<Camera>(), qiColors, player?.Focus ?? 1);
+            if (Playing) hud.Guard(World, player.ChangeDown && !over);
             hud.ShowAgents(Agents);
             if (Drill != null) hud.ShowDrill(player.ChangeDown, !paused && ready > 0, !over && !paused && ready <= 0);
             else if (Trial != null && !over && !paused && ready <= 0) { }       // no sign says which key to press

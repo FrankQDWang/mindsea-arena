@@ -74,13 +74,42 @@ namespace Mindsea.Game
         // Only for the drill and the trial, so they are not offered for a fight.
         static List<Kit> hidden = new List<Kit>();
 
-        /// <summary>Own kits first, newest first. An own kit replaces a shipped one of the same name.</summary>
+        /// <summary>
+        /// Own kits first, newest first. An own kit replaces a shipped one of the same name, unless it is only an
+        /// unchanged copy of what an earlier version of the game shipped.
+        /// </summary>
         public static void Scan()
         {
-            Kits = Folders(Own).OrderByDescending(d => d.LastWriteTimeUtc)
+            Kits = Folders(Own).Where(d => !Outdated(d)).OrderByDescending(d => d.LastWriteTimeUtc)
                 .Concat(Folders(BuiltIn).OrderBy(d => d.Name, StringComparer.Ordinal))
                 .GroupBy(d => d.Name.Normalize()).Select(g => Read(g.First())).Where(k => k.Parts.Count > 0).ToList();
             hidden = new[] { "Drill", "Trial" }.SelectMany(f => Folders(Path.Combine(Application.streamingAssetsPath, f))).Select(Read).ToList();
+        }
+
+        static bool Outdated(DirectoryInfo own)
+        {
+            string name = own.Name.Normalize(), list = Path.Combine(Application.streamingAssetsPath, "Earlier.txt");
+            try { return Folders(BuiltIn).Any(d => d.Name.Normalize() == name) && File.Exists(list) && File.ReadLines(list).Contains(name + " " + Fingerprint(own)); }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
+        // The same as in Tools/earlier.py, which writes the list.
+        static string Fingerprint(DirectoryInfo folder)
+        {
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            using (var whole = new MemoryStream())
+            {
+                foreach (FileInfo file in folder.GetFiles("*.mind").Where(f => f.Length <= 65536).OrderBy(f => f.Name, StringComparer.Ordinal))
+                {
+                    byte[] name = System.Text.Encoding.UTF8.GetBytes(file.Name), text = File.ReadAllBytes(file.FullName);
+                    whole.Write(name, 0, name.Length);
+                    whole.WriteByte(0);
+                    whole.Write(text, 0, text.Length);
+                    whole.WriteByte(0);
+                }
+                return BitConverter.ToString(sha.ComputeHash(whole.ToArray())).Replace("-", "").ToLowerInvariant();
+            }
         }
 
         public static Part Find(string id) => string.IsNullOrEmpty(id) ? null : Kits.Concat(hidden).SelectMany(k => k.Parts).FirstOrDefault(p => p.Id == id);

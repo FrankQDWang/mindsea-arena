@@ -31,7 +31,7 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 一个文件夹就是一套配置，文件格式见 [mindsea-core 的接口说明](https://github.com/FrankQDWang/mindsea-core/blob/main/docs/interface.md)。游戏从两处读取，每次回到配装界面都会重新读，不用重新打包：
 
 - `Assets/StreamingAssets/Loadouts/`：随游戏附带的。
-- `~/MindSea/Loadouts/`：你和 Agent 自己写的。同名时用这里的。
+- `~/MindSea/Loadouts/`：你和 Agent 自己写的。同名时用这里的；但如果那一份和游戏以前附带的一字不差，就用游戏现在附带的。以前附带过哪些，记在 `Assets/StreamingAssets/Earlier.txt`：改了附带的配置并提交后，运行 `python3 Tools/earlier.py` 重写它。
 
 每个文件的第一行注释会显示成它的说明。可以只放一部分文件，例如只有一个 `spell.mind`，这时它只作为零件供搭配。兵器要听从出手键（`held`），否则难度设置对它不起作用；给人用的功法要读 `stick`，否则移动键会失效。
 
@@ -76,6 +76,10 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 - 剑尖前的细线是它接下来半秒要飞的路。变亮就是照这样飞会打中；没亮不等于打不中，功法还会自己修正。对手的剑只在会打中你时才画线。
 - 剑擦过对手没打中，对手旁边会写差了多少，例如“高了 0.4 米”。
 - 剑离你 17 米以外时，数字换成离你多远，并逐渐变成橙色；到 24 米就不听指挥了。
+
+## 右键护身
+
+自带的招式，右键都是保护自己：多数按住就让剑自动护身，听风、镇岳要自己用准星对着来剑，锋盾是人让开。按住时血条上方写“护身中”；照现在的消耗，灵力 30 秒内会见底，就写还能撑几秒。
 
 ## 右键试炼
 
