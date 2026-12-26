@@ -38,7 +38,7 @@ namespace Mindsea.Game
         public Arena World { get; private set; }
 
         public int TalismanCount(int side) => loadouts[side].Talismans.Length;
-        public string NameOf(int side) => side == 1 && Shown.opponent == Opponent.Partner ? "陪练" : side == 1 && Drill != null ? "对手，同一套招式" : loadouts[side].Name;
+        public string NameOf(int side) => side == 1 && Trial != null ? "对手" : side == 1 && Shown.opponent == Opponent.Partner ? "陪练" : side == 1 && Drill != null ? "对手，同一套招式" : loadouts[side].Name;
         bool Playing => player != null;
         /// <summary>A fight that can still be influenced is on stage, though the person may have paused it.</summary>
         public bool Fighting => World != null && !setup.Open && replay == null && !over;
@@ -47,6 +47,9 @@ namespace Mindsea.Game
         public AgentLine Agents { get; private set; }
         /// <summary>The drill on stage, or null for an ordinary fight.</summary>
         public Drill Drill { get; private set; }
+        /// <summary>The trial that is under way, or null. Its fights are set up by it alone.</summary>
+        public Trial Trial { get; private set; }
+        TrialView trialPages;
         readonly PilotView[] pilots = new PilotView[2];
         readonly Person[] stands = new Person[2];     // who is on the stage
         readonly Loadout[] loadouts = new Loadout[2];
@@ -79,6 +82,8 @@ namespace Mindsea.Game
             Agents = AgentLine.Open(this);
             setup = new GameObject("Setup").AddComponent<SetupScreen>();
             setup.Build(this);
+            trialPages = new GameObject("Trial").AddComponent<TrialView>();
+            trialPages.Build(this);
             Choose();
         }
 
@@ -86,6 +91,9 @@ namespace Mindsea.Game
         public void Choose()
         {
             view.MouseCaptured = false;
+            Trial?.End(World, record, "中途离开");
+            Trial = null;
+            trialPages.Hide();
             Drill = null;
             hud.gameObject.SetActive(false);
             setup.Show();
@@ -106,6 +114,33 @@ namespace Mindsea.Game
             replay = null;
             Drill = null;
             Enter();
+        }
+
+        public void OpenTrial()
+        {
+            Trial = Trial.Open();
+            trialPages.Intro(Trial);
+        }
+
+        /// <summary>The next fight of the trial. One that did not count is fought again.</summary>
+        public void NextRound()
+        {
+            replay = null;
+            Drill = null;
+            Trial.Begin(Laws.Draft02);
+            trialPages.Hide();
+            Enter();
+        }
+
+        // A fight of a trial that the person did not see to the end does not count.
+        void OnApplicationFocus(bool focused)
+        {
+            if (focused || Trial == null || !Trial.Running) return;
+            over = true;
+            view.MouseCaptured = false;
+            Trial.End(World, record, "窗口失去焦点");
+            hud.Message("", "");
+            trialPages.Spoiled();
         }
 
         /// <summary>Starts a round of the drill, in which only the second key is the person's.</summary>
@@ -157,7 +192,7 @@ namespace Mindsea.Game
         void Ready()
         {
             if (Drill != null) hud.Message("", "");      // it has a sign of its own
-            else hud.Message(replay != null ? "重放" : "准备", "");
+            else hud.Message(replay != null ? "重放" : "准备", Trial == null ? "" : Trial.Title(Trial.Now) + (Trial.Now.Part == 0 ? "，按 Esc 能看到有哪些键" : ""));
         }
 
         /// <summary>The fight stands still while the person reads what the keys do.</summary>
@@ -169,7 +204,8 @@ namespace Mindsea.Game
                 hud.DrillGuide(true);
                 return;
             }
-            hud.Guide(Shown.builds[0]);
+            if (Trial != null) { Trial.Paused(); trialPages.Pause(); }
+            else hud.Guide(Shown.builds[0]);
         }
 
         /// <summary>Who stands on a side. Fights from before people could be chosen, and unknown names, get the default.</summary>
@@ -196,6 +232,11 @@ namespace Mindsea.Game
                 Shown = new Match { builds = new[] { KitOf(Mindsea.Game.Drill.Kit), KitOf(Mindsea.Game.Drill.Kit) }, people = match.people };
                 for (int side = 0; side < 2; side++) loadouts[side] = Shown.builds[side].ToLoadout();
             }
+            else if (Trial != null && Trial.Running)
+            {
+                Shown = new Match { builds = new[] { KitOf(Trial.Mine), KitOf(Trial.Now.Foe) }, people = match.people, playing = true, opponent = Opponent.Agent, level = Trial.Level };
+                for (int side = 0; side < 2; side++) loadouts[side] = Shown.builds[side].ToLoadout();
+            }
             else
             {
                 Shown = match;
@@ -204,8 +245,11 @@ namespace Mindsea.Game
                     : match.opponent == Opponent.Partner ? match.builds[1].ToHarmless() : new Loadout("木桩", new Weapon[0]);
             }
             World = new Arena(Feel.Apply(Shown.feel), loadouts[0], loadouts[1]);
-            float distance = Drill?.Distance ?? (replay != null ? replayed.Distance : startDistance);
+            bool trial = Trial != null && Trial.Running;
+            float distance = Drill?.Distance ?? (replay != null ? replayed.Distance : trial ? Trial.Now.Distance : startDistance);
+            bool turned = replay != null ? replayed.Turned : trial && Trial.Now.Place == 1;
             Spawn.Place(World, setup.Open ? PreviewDistance * Mathf.Min(1, Camera.main.aspect * 9 / 16) : distance);
+            if (turned) Trial.Turn(World);
             float life = Drill != null ? Mindsea.Game.Drill.Life : replay != null ? replayed.StartLife : 0;
             if (life > 0) World.HP[0] = World.HP[1] = life;
             player = Shown.playing ? new PlayerControl(view, KeyGuide.Weapons(Shown.builds[0]), Drill == null) : null;
@@ -223,6 +267,7 @@ namespace Mindsea.Game
             }
             input[0] = input[1] = default;
             record = setup.Open || replay != null || Shown.Training ? null : new BattleRecord(World, loadouts, Shown, distance);
+            if (record != null) record.Report.Turned = turned;
             if (Drill != null) (record.Report.Sides[0].PlayedBy, record.Report.Sides[1].PlayedBy) = ("人（试炼，只管右键）", "试炼对手");
             strikes.Restart(World);
             change.Restart();
@@ -277,7 +322,7 @@ namespace Mindsea.Game
 
         void Update()
         {
-            if (Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame) Sounds.ToggleMute();
+            if (Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame && !trialPages.Writing) Sounds.ToggleMute();
             if (!setup.Open) HandleKeys();
             if (setup.Open)
             {
@@ -332,12 +377,15 @@ namespace Mindsea.Game
                     if (paused) Explain();
                     else
                     {
+                        trialPages.Hide();
                         if (Drill != null) hud.DrillGuide(false); else hud.Guide(null);
                         if (ready > 0) Ready(); else hud.Message("", "");
                     }
                 }
             }
+            if (Trial != null && !Trial.Running) return;       // its pages have buttons, and a place to write
             if (keys.qKey.wasPressedThisFrame) view.Locked = !view.Locked;
+            if (Trial != null) return;      // no fight is done twice, and none is left by a slip of the finger
             if (keys.rKey.wasPressedThisFrame) Again();
             if (keys.tabKey.wasPressedThisFrame || !Playing && keys.escapeKey.wasPressedThisFrame) Choose();
         }
@@ -352,7 +400,7 @@ namespace Mindsea.Game
             for (int slot = 1; slot <= carried.Length; slot++)
                 if (!Readings.Linked(World, 2 * slot))
                 {
-                    hud.Trouble("剑飞远了，走近它才能控制");
+                    hud.Trouble(Trial != null ? "剑飞远了，暂时控制不了" : "剑飞远了，走近它才能控制");
                     heldBack = powerless = 0;
                     return;
                 }
@@ -379,6 +427,7 @@ namespace Mindsea.Game
         {
             for (int i = 0; i < World.B.Length; i++) if (World.B[i] != null) previous[i] = World.B[i].P.ToUnity();
             for (int side = 0; side < 2; side++) input[side] = control[side].Read(World, side);
+            if (Trial != null) Trial.Before(World, input[0], player.Fingers);
             if (player != null)
             {
                 foreach (string finger in player.Fingers) record?.Note(World, 0, finger);
@@ -560,7 +609,12 @@ namespace Mindsea.Game
             string title = winner < 0 ? "平局" : !Playing ? loadouts[winner].Name + " 胜" : winner == 0 ? "胜" : "败";
             string how = a <= 0 || b <= 0 ? "" : winner >= 0 && VeinView.Share(World, winner) >= 1 ? (!Playing ? "" : winner == 0 ? "你" : "对手") + "占满了灵脉" : winner >= 0 ? "时间到，剩血多的一方胜" : "时间到";
             string saved = null;
-            if (record != null)
+            if (Trial != null)
+            {
+                Trial.End(World, record, null);
+                how = Trial.Title(Trial.Now);
+            }
+            else if (record != null)
             {
                 record.Finish(World);
                 for (int side = 0; side < 2; side++) record.Report.Sides[side].PlayedBy = Agents.PlayedBy(side) ?? record.Report.Sides[side].PlayedBy;
@@ -576,7 +630,7 @@ namespace Mindsea.Game
             }
             hud.Message(title, how);
             StartCoroutine(OpenResult(report, winner == 0, a <= 0 || b <= 0));
-            if (Drill == null && report != null && report.Sides[0].PlayedBy == Person && KeyGuide.ListensToChange(loadouts[0])) ReviewKeys(saved);
+            if (Trial == null && Drill == null && report != null && report.Sides[0].PlayedBy == Person && KeyGuide.ListensToChange(loadouts[0])) ReviewKeys(saved);
         }
 
         /// <summary>How a record names the person.</summary>
@@ -588,6 +642,7 @@ namespace Mindsea.Game
             Arena fought = World;
             Loadout[] kits = { loadouts[0], loadouts[1] };
             float distance = replay != null ? replayed.Distance : startDistance;
+            bool turned = replay != null && replayed.Turned;
             InputFrame[][] frames = replay != null ? BattleRecord.ReadInputs(replay) : record.Given.Select(g => g.ToArray()).ToArray();
             int level = Shown.level;
             // An agent from outside cannot be asked again, so it does what it did.
@@ -596,6 +651,7 @@ namespace Mindsea.Game
             {
                 var world = new Arena(fought.Laws, kits[0], kits[1]);
                 Spawn.Place(world, distance);
+                if (turned) Trial.Turn(world);
                 return world;
             }, frames[0], () => outside ? (IPilotControl)new ReplayControl(frames[1]) : new AgentControl(level));
             bool Gone() => World != fought;
@@ -613,7 +669,8 @@ namespace Mindsea.Game
             Arena fought = World;
             if (fell) yield return new WaitForSeconds(FallSeconds);
             if (World != fought) yield break;
-            if (Drill != null) ExplainDrill(won);
+            if (Trial != null) trialPages.Between(Trial);
+            else if (Drill != null) ExplainDrill(won);
             else hud.Result(report, replay != null);
         }
 
@@ -682,6 +739,7 @@ namespace Mindsea.Game
             hud.Show(World, view.GetComponent<Camera>(), qiColors, player?.Focus ?? 1);
             hud.ShowAgents(Agents);
             if (Drill != null) hud.ShowDrill(player.ChangeDown, !paused && ready > 0, !over && !paused && ready <= 0);
+            else if (Trial != null && !over && !paused && ready <= 0) { }       // no sign says which key to press
             else if (Playing && !over && !paused && ready <= 0) hud.Teach(new Coach.Moment { World = World, Player = player, Input = input[0], Blades = strikes, ChangeMatters = change.Matters, Threatened = Threatened });
             else hud.Rest();
         }
