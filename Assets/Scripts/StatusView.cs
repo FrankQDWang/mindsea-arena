@@ -25,7 +25,7 @@ namespace Mindsea.Game
         readonly GameObject vein;
         readonly float[] behind = { 1, 1 };
         float refused, strained;
-        bool own, two;
+        bool own, two, training;
 
         public StatusView(Transform parent)
         {
@@ -59,6 +59,7 @@ namespace Mindsea.Game
             edge.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
             holder = Ui.Box(edge.transform, Middle, Vector2.zero, new Vector2(12, 12), Color.white);
             warned = Ui.Shade(parent, Top, new Vector2(0, -98), new Vector2(400, 58));
+            warned.enabled = false;
             warning = Ui.Label(parent, Top, new Vector2(0, -108), new Vector2(900, 38), 24, TextAnchor.MiddleCenter);
             clock = Ui.Label(parent, Top, new Vector2(400, -44), new Vector2(120, 44), 32, TextAnchor.MiddleCenter);
         }
@@ -67,6 +68,7 @@ namespace Mindsea.Game
         public void Begin(Battle battle, bool own)
         {
             this.own = own;
+            training = battle.Shown.Training;
             names[0].text = own ? "" : battle.NameOf(0);
             names[1].text = battle.NameOf(1);
             vein.SetActive(false);
@@ -139,7 +141,7 @@ namespace Mindsea.Game
                 share[side].fillAmount = part;
                 share[side].color = part >= Urgent ? colors[side] * new Color(1, 1, 1, beat) : colors[side];
                 // What will lose the fight is said from the start, what will win it once it is near.
-                if (part < Urgent && !(own && side == 1) || world.VeinHolder != side || ended) continue;
+                if (part < Urgent && !(own && side == 1 && !training) || world.VeinHolder != side || ended) continue;
                 int left = Mathf.CeilToInt((1 - part) * world.Laws.VeinTicks * Arena.Dt);
                 warning.text = (own ? side == 0 ? "你" : "对手" : names[side].text) + "再占 " + left + " 秒就赢";
                 warned.enabled = true;
