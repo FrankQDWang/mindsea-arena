@@ -1,0 +1,11 @@
+mindsea/3
+# 贴近敌人时沿目标方向再推一次
+n unit foe
+d len foe
+gap num 2.2
+near lt d gap
+go both visible near
+force num 11
+strike scale n force
+when go
+push strike

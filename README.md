@@ -74,6 +74,15 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 - 三局的起点都是试出来的：一次不按会输，一直不松也会输。规则一改就要重新核对，用菜单 MindSea/Check Drill。
 - 双方带同一套招式，都从 40 血开始，好让一局不超过十秒。招式和对手的判断方式取自 0.3e 研究，放在 `Assets/StreamingAssets/Drill`，不出现在配置列表里。
 
+## 试打两场
+
+备战页“开始”下面的“试打两场”：都用锋盾，先打一局熟悉按键，再对两个对手各打 6 局。随时能停，下次从没打的那一局接着打。
+
+- 起始位置和对手都写死在 `Trial.cs`，功法在 `Assets/StreamingAssets/Trial`，不出现在配置列表里，也不随同名配置更新。
+- 画面上不提示按键，按 Esc 能看有哪些键。每局结束只显示输赢和局号。
+- 窗口失去焦点或中途离开的那一局作废，用同样的开局再打一次。
+- 记录只存在本机的 `~/MindSea/Trials`：`rounds.json` 每局一条汇总，每局的文件夹里还有每一步的按键、瞄准和双方位置，能原样重放。
+
 ## 让自己的 Agent 上场
 
 备战页的“详情”里，“我方”和“对手”都可以选“你的 Agent”，由你自己的 Codex、Claude Code、Antigravity 等来操纵人物。它每隔几秒看一次战况、下一道战术，细节由功法执行。用你的 Agent 打开 `~/MindSea`，对它说“上场打一场”就行。不需要 API key，只有本机能连。详见 [让自己的 Agent 上场](docs/agent-play.md)。
