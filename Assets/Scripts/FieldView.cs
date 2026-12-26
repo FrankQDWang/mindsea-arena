@@ -42,7 +42,7 @@ namespace Mindsea.Game
 
         static readonly int Tint = Shader.PropertyToID("_Color"), Strength = Shader.PropertyToID("_Strength"), Left = Shader.PropertyToID("_Left"),
             Way = Shader.PropertyToID("_Way"), Does = Shader.PropertyToID("_Does"), Held = Shader.PropertyToID("_Held"),
-            Which = Shader.PropertyToID("_Which"), Turn = Shader.PropertyToID("_Turn"), Flip = Shader.PropertyToID("_Flip"), Dark = Shader.PropertyToID("_Dark");
+            Other = Shader.PropertyToID("_Other"), Split = Shader.PropertyToID("_Split"), Which = Shader.PropertyToID("_Which"), Turn = Shader.PropertyToID("_Turn"), Flip = Shader.PropertyToID("_Flip"), Dark = Shader.PropertyToID("_Dark");
         readonly State[] states = { new State(), new State() };
         readonly ParticleSystem.Particle[] drawn = new ParticleSystem.Particle[Count];
         readonly Vector4[] held = new Vector4[4];
@@ -126,6 +126,18 @@ namespace Mindsea.Game
             ball.SetVector(Way, new Vector4(way.x, way.y, way.z, nature.Seen(nature.Way.magnitude) * shown));
             ball.SetVector(Does, new Vector4(nature.Seen(nature.Cold), Mathf.Sign(nature.Whirl) * nature.Seen(nature.Whirl), Mathf.Sign(nature.Out) * nature.Seen(nature.Out), nature.Seen(nature.Guard)) * shown);
             ball.SetVectorArray(Held, Hold(world, side, center, radius));
+
+            // The other field, and the plane halfway to it. Raised at the same place, they are parted by where their casters stand.
+            Vector4 other = Vector4.zero, split = Vector4.zero;
+            if (world.HasField(1 - side) && Readings.SpellOut(world, 1 - side))
+            {
+                Vector3 there = world.FieldAt[1 - side].ToUnity(), apart = center - there + 0.05f * (world.B[side].P - world.B[1 - side].P).ToUnity();
+                if (apart.sqrMagnitude < 1e-6f) apart = Vector3.right * (side == 0 ? 1 : -1);
+                apart.Normalize();
+                other = new Vector4(there.x, there.y, there.z, radius * Mathf.Clamp01(1 - (world.FieldStart[1 - side] - world.Tick) * Arena.Dt / world.Laws.FieldForm));
+                split = new Vector4(apart.x, apart.y, apart.z, Vector3.Dot(apart, (center + there) / 2));
+            }
+            foreach (UnityEngine.Material one in new[] { ball, seal.material }) { one.SetVector(Other, other); one.SetVector(Split, split); }
 
             // The seal is as wide as the ball is where it lies.
             float y = Mathf.Max(0.06f, center.y - Low * radius), down = center.y - y;

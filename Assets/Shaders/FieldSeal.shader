@@ -8,6 +8,8 @@ Shader "MindSea/Field Seal"
         _Color ("Color", Color) = (0.3, 0.8, 1, 1)
         _Strength ("Strength", Float) = 1
         _Left ("What is left", Range(0, 1)) = 1
+        [HideInInspector] _Other ("Middle and radius of the other field", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _Split ("Plane between the two, toward this one", Vector) = (0, 1, 0, 0)
         [HideInInspector] _Which ("Which drawing", Float) = 7
         [HideInInspector] _Turn ("Turned by", Float) = 0
         [HideInInspector] _Flip ("Mirrored", Float) = 1
@@ -31,17 +33,27 @@ Shader "MindSea/Field Seal"
             CBUFFER_START(UnityPerMaterial)
                 float4 _Seals_ST;
                 half4 _Color;
+                float4 _Other, _Split;
                 float _Strength, _Left, _Which, _Turn, _Flip, _Dark;
             CBUFFER_END
 
-            struct Varyings { float4 clip : SV_POSITION; float2 at : TEXCOORD0; };
+            struct Varyings { float4 clip : SV_POSITION; float2 at : TEXCOORD0; float3 world : TEXCOORD1; };
 
             Varyings Vertex(float4 position : POSITION)
             {
                 Varyings o;
                 o.clip = TransformObjectToHClip(position.xyz);
                 o.at = position.xy * 2;
+                o.world = TransformObjectToWorld(position.xyz);
                 return o;
+            }
+
+            // Where two fields lie over each other each keeps its drawing on its own side of the line between them.
+            float Mine(float3 p)
+            {
+                if (_Other.w <= 0) return 1;
+                float inside = smoothstep(0.05, -0.15, length(p - _Other.xyz) - _Other.w);
+                return lerp(1, smoothstep(-0.12, 0.12, dot(p, _Split.xyz) - _Split.w) * 0.94 + 0.06, inside);
             }
 
             half4 Fragment(Varyings i) : SV_Target
@@ -55,6 +67,7 @@ Shader "MindSea/Field Seal"
                 // It burns away round the ring as the field runs out.
                 float round = frac(atan2(i.at.x, i.at.y) / TWO_PI + 1);
                 ink *= lerp(0.25, 1, smoothstep(0, 0.03, _Left * 1.03 - round));
+                ink *= Mine(i.world);
                 half dark = _Dark * smoothstep(1, 0.55, r) * 0.45 * saturate(_Left * 3);
                 half3 light = lerp(_Color.rgb, pow(max(_Color.rgb, 0.001), 0.4), 0.3 * ink) * ink * _Strength;
                 return half4(light, saturate(ink * 0.55 * _Strength + dark));

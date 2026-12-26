@@ -12,6 +12,8 @@ Shader "MindSea/Field Shell"
         _Left ("What is left", Range(0, 1)) = 1
         _Frost ("Ice flowers", 2D) = "black" {}
         _Plates ("Tortoise shell, unrolled", 2D) = "black" {}
+        [HideInInspector] _Other ("Middle and radius of the other field", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _Split ("Plane between the two, toward this one", Vector) = (0, 1, 0, 0)
         [HideInInspector] _Way ("Way it pushes, and how much of it to show", Vector) = (0, -1, 0, 0)
         [HideInInspector] _Does ("Cold, whirl, outward, guard", Vector) = (0, 0, 0, 0)
     }
@@ -34,7 +36,7 @@ Shader "MindSea/Field Shell"
             CBUFFER_START(UnityPerMaterial)
                 float4 _Frost_ST, _Plates_ST;
                 half4 _Color;
-                float4 _Way, _Does;
+                float4 _Way, _Does, _Other, _Split;
                 float4 _Held[4];        // where the field has hold of a blade, and how hard
                 float _Strength, _Left;
             CBUFFER_END
@@ -63,6 +65,14 @@ Shader "MindSea/Field Shell"
                 f = f * f * (3 - 2 * f);
                 return lerp(lerp(lerp(Hash(i), Hash(i + float3(1, 0, 0)), f.x), lerp(Hash(i + float3(0, 1, 0)), Hash(i + float3(1, 1, 0)), f.x), f.y),
                             lerp(lerp(Hash(i + float3(0, 0, 1)), Hash(i + float3(1, 0, 1)), f.x), lerp(Hash(i + float3(0, 1, 1)), Hash(i + 1), f.x), f.y), f.z);
+            }
+
+            // Where two fields lie over each other each keeps its drawing on its own side of the line between them.
+            float Mine(float3 p)
+            {
+                if (_Other.w <= 0) return 1;
+                float inside = smoothstep(0.05, -0.15, length(p - _Other.xyz) - _Other.w);
+                return lerp(1, smoothstep(-0.12, 0.12, dot(p, _Split.xyz) - _Split.w) * 0.94 + 0.06, inside);
             }
 
             // A front that moves toward higher x: sharp ahead, fading behind.
@@ -137,7 +147,7 @@ Shader "MindSea/Field Shell"
                 }
                 // Paler within its own colour, blue by way of ice and orange by way of amber, never pink.
                 half3 hot = lerp(pow(max(_Color.rgb, 0.001), 0.40), half3(1, 0.97, 0.92), 0.12 + 0.50 * _Does.x * saturate(0.3 + _Color.b - _Color.r));
-                return half4(lerp(_Color.rgb, hot, saturate(pale)) * 1.4, saturate((alpha * whole + rim * max(whole, still)) * _Strength));
+                return half4(lerp(_Color.rgb, hot, saturate(pale)) * 1.4, saturate((alpha * whole * Mine(i.world) + rim * max(whole, still)) * _Strength));
             }
             ENDHLSL
         }

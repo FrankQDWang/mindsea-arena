@@ -45,7 +45,9 @@ Shader "MindSea/Pilot"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
         TEXTURE2D(_Mask2D); TEXTURE2D(_Normal2D); TEXTURE2D(_Strand2D); TEXTURE2D(_Fret2D); TEXTURE2D(_Face2D); TEXTURE2D(_FaceHeight2D); TEXTURE2D(_FaceNormal2D);
-        SAMPLER(sampler_Mask2D); SAMPLER(sampler_Strand2D); SAMPLER(sampler_Fret2D);
+        SAMPLER(sampler_Mask2D); SAMPLER(sampler_Strand2D);
+        // Shared by the woven pattern and the pictures of faces. It belongs to no picture, because some passes read only one of them.
+        SAMPLER(sampler_trilinear_repeat_aniso8);
 
         CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor, _Rim, _FretColor;
@@ -102,7 +104,7 @@ Shader "MindSea/Pilot"
         {
         #if defined(_CUT)
             if (_Hair > 0.5) return SAMPLE_TEXTURE2D_GRAD(_Strand2D, sampler_Strand2D, uv, ddx(uv), ddy(uv)).a;
-            if (_Holes > 0.5) return SAMPLE_TEXTURE2D_GRAD(_Face2D, sampler_Fret2D, uv, ddx(uv), ddy(uv)).a;
+            if (_Holes > 0.5) return SAMPLE_TEXTURE2D_GRAD(_Face2D, sampler_trilinear_repeat_aniso8, uv, ddx(uv), ddy(uv)).a;
             if (edge * 0.3 > _Torn * 1.25 + 0.01) return 1;     // too far from the hem to be torn
             float rag = edge * 0.3 - _Torn * smoothstep(0.35, 0.80, Clouds(uv * 11)) - 0.25 * _Torn * Noise(uv * float2(160, 20));
             return saturate(rag * 180 + 0.5);
@@ -159,19 +161,19 @@ Shader "MindSea/Pilot"
                 half sheen = -1;
                 if (_Painted > 1.5)
                 {
-                    albedo = _BaseColor.rgb * SAMPLE_TEXTURE2D(_Face2D, sampler_Fret2D, i.uv).rgb;
-                    half3 pores = UnpackNormalScale(SAMPLE_TEXTURE2D(_FaceNormal2D, sampler_Fret2D, i.uv), _Relief);
+                    albedo = _BaseColor.rgb * SAMPLE_TEXTURE2D(_Face2D, sampler_trilinear_repeat_aniso8, i.uv).rgb;
+                    half3 pores = UnpackNormalScale(SAMPLE_TEXTURE2D(_FaceNormal2D, sampler_trilinear_repeat_aniso8, i.uv), _Relief);
                     normal = normalize(flat * pores.z + along * pores.x + up * pores.y);
                     sheen = _Smooth * saturate(dot(albedo, half3(0.30, 0.59, 0.11)) * 8);     // dark hair in the picture does not shine like skin
                     mask.b = 1;
                 }
                 else if (_Painted > 0.5)
                 {
-                    albedo *= SAMPLE_TEXTURE2D(_Face2D, sampler_Fret2D, i.uv).rgb;
+                    albedo *= SAMPLE_TEXTURE2D(_Face2D, sampler_trilinear_repeat_aniso8, i.uv).rgb;
                     // Wrinkles, lips and brows stand out by the height painted for them.
                     const float2 near = float2(1.2 / 2048, 1.2 / 1024);
-                    half here = SAMPLE_TEXTURE2D(_FaceHeight2D, sampler_Fret2D, i.uv).r;
-                    half2 rise = half2(SAMPLE_TEXTURE2D(_FaceHeight2D, sampler_Fret2D, i.uv + float2(near.x, 0)).r, SAMPLE_TEXTURE2D(_FaceHeight2D, sampler_Fret2D, i.uv + float2(0, near.y)).r) - here;
+                    half here = SAMPLE_TEXTURE2D(_FaceHeight2D, sampler_trilinear_repeat_aniso8, i.uv).r;
+                    half2 rise = half2(SAMPLE_TEXTURE2D(_FaceHeight2D, sampler_trilinear_repeat_aniso8, i.uv + float2(near.x, 0)).r, SAMPLE_TEXTURE2D(_FaceHeight2D, sampler_trilinear_repeat_aniso8, i.uv + float2(0, near.y)).r) - here;
                     normal = normalize(normal - (normalize(along + 1e-6) * rise.x + normalize(up + 1e-6) * rise.y) * 4.5);
                 }
                 half smooth = _Smooth * lerp(1, 1.5 * (1 - mask.g) + 0.35, saturate(_Thread));
@@ -180,7 +182,7 @@ Shader "MindSea/Pilot"
 
                 if (_FretColor.a > 0)
                 {
-                    half fret = SAMPLE_TEXTURE2D(_Fret2D, sampler_Fret2D, float2(i.uv.x / 0.055, i.uv.y)).r * _FretColor.a;
+                    half fret = SAMPLE_TEXTURE2D(_Fret2D, sampler_trilinear_repeat_aniso8, float2(i.uv.x / 0.055, i.uv.y)).r * _FretColor.a;
                     fret *= 0.55 + 0.45 * Noise(i.uv * float2(60, 3));             // threads have come out here and there
                     albedo = lerp(albedo, _FretColor.rgb * (0.6 + 0.8 * mask.r), fret);
                     smooth = lerp(smooth, 0.55, fret);
