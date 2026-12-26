@@ -9,7 +9,8 @@ namespace Mindsea.Game
     /// <summary>
     /// Shows a key at the moment it is of use, with one line about what it does, and takes it away as soon as
     /// the person has used it. One key at a time, and never again once it was used in two fights. This is all
-    /// the teaching there is: no page has to be read before a fight.
+    /// the teaching there is: no page has to be read before a fight. Before the very first fight the same signs come
+    /// one after the other, one movement each, against a partner who does not hit back.
     /// </summary>
     public sealed class Coach
     {
@@ -60,14 +61,52 @@ namespace Mindsea.Game
             panel.blocksRaycasts = false;
         }
 
+        /// <summary>Whether every sign of the lesson has been followed.</summary>
+        public bool LessonDone => lesson && tips.Count == 0 && shown == null;
+        bool lesson;
+        float rose, sank, bare;     // bare: seconds without a sign
+
+        /// <summary>One movement after the other, from walking to the second key.</summary>
+        public void BeginLesson(Build build)
+        {
+            Begin(build, false);
+            tips.Clear();
+            lesson = true;
+            rest = 0.4f;
+            Part[] weapons = KeyGuide.Weapons(build), mine = weapons.Where(w => w.TakesKeys).ToArray();
+            string Of(string key) => mine.Select(w => w.Keys.TryGetValue(key, out string text) ? text : null).FirstOrDefault(t => t != null);
+            void Step(string words, Func<Moment, bool> done, params string[] keys) => tips.Add(new Tip { Keys = keys, Words = words, When = m => true, Done = done });
+            void Say(string words, Func<Moment, bool> when) => tips.Add(new Tip { Keys = new string[0], Words = words, When = m => when(m) || bare > 6, Done = m => false, Lasts = 5 });
+            if (build[2] == null || !build[2].IgnoresStick)
+            {
+                Step("走动", m => walked > 0.8f, "W", "A", "S", "D");
+                Step("按住，往上飞", m => rose > 0.6f, "空格");
+                Step("按住，往下降", m => sank > 0.5f, "Shift");
+            }
+            if (mine.Any(w => w.Uses("held")))
+            {
+                Step((Of(KeyGuide.Strike) ?? "出剑") + "（触控板：单指点）", m => struck > 0.9f, "左键", "J");
+                Say("剑旁的数字是它离对手多远，看不见剑时有箭头指着", m => BladeSight.IsOut(m.World, m.Player.Focus));
+            }
+            bool bySword = mine.Any(w => w.Uses("alt"));
+            if (bySword || KeyGuide.SteersByKey(build))
+                Step(((bySword ? Of(KeyGuide.Change) : null) ?? KeyGuide.ChangeOfBody(build)) + "（触控板：双指点）", m => m.Player.Change > 0, "右键", "K");
+            if (build[3] != null)
+                Step(build[3].Keys.TryGetValue(KeyGuide.Cast, out string cast) ? cast : "放出法术", m => m.World.SpellIndex(0) >= 0 && m.World.B[m.World.SpellIndex(0)] != null, "E");
+            Part alone = weapons.FirstOrDefault(w => !w.TakesKeys);
+            if (alone != null) Say("另一把剑不用管" + (alone.Keys.TryGetValue(KeyGuide.Auto, out string itself) ? "：" + itself.Replace("，不用管它", "") : "，它自己会动"), m => true);
+        }
+
         /// <param name="remembers">Whether what the person has learned is kept from fight to fight.</param>
         public void Begin(Build build, bool remembers)
         {
+            bool taught = LessonDone;       // what the lesson has just shown is not shown again in the fight after it
             this.remembers = remembers;
             tips.Clear();
             shown = null;
             age = rest = leaving = walked = stood = struck = released = 0;
-            spent = false;
+            spent = lesson = false;
+            rose = sank = bare = 0;
             panel.alpha = 0;
             Part[] weapons = KeyGuide.Weapons(build).Where(w => w.TakesKeys).ToArray();
             string Of(string key) => weapons.Select(w => w.Keys.TryGetValue(key, out string text) ? text : null).FirstOrDefault(t => t != null);
@@ -90,8 +129,11 @@ namespace Mindsea.Game
                 Add(new[] { "E" }, build[3].Keys.TryGetValue(KeyGuide.Cast, out string cast) ? cast : "放出法术", m => Time(m) > 5 && Readings.SpellWait(m.World, 0) == null, m => m.World.SpellIndex(0) >= 0 && m.World.B[m.World.SpellIndex(0)] != null);
             if (walks) Add(new string[0], "站进地上的光圈，独占 90 秒也能赢", m => m.World.Laws.VeinTicks > 0 && (m.World.VeinHolder == 1 || Time(m) > 15) && !m.World.InVein(0), m => stood > 0.5f, 8);
             if (weapons.Length > 1) Add(new[] { "1", "2" }, "换一把兵器指挥", m => Time(m) > 10, m => m.Player.Focus != focus);
-            if (walks) Add(new[] { "空格", "Shift" }, "升、降", m => Time(m) > 8 && Mathf.Abs(m.World.B[1].P.Y - m.World.B[0].P.Y) > 2.5f, m => Mathf.Abs(m.Input.Move.Y) > 0.1f);
+            // Each on its own: who has found the way up has not found the way down yet.
+            if (walks) Add(new[] { "空格" }, "往上飞", m => Time(m) > 8 && m.World.B[1].P.Y - m.World.B[0].P.Y > 2.5f, m => rose > 0.1f);
+            if (walks) Add(new[] { "Shift" }, "往下降", m => m.World.B[0].P.Y - m.World.B[1].P.Y > 2.5f, m => sank > 0.1f);
             Add(new[] { "Esc" }, "暂停，看全部按键", m => Time(m) > 25, m => false, 4);
+            if (taught) tips.RemoveAll(t => t.Keys.Length > 0 && new[] { "左键", "W", "空格" }.Contains(t.Keys[0]));
         }
 
         void Add(string[] keys, string words, Func<Moment, bool> when, Func<Moment, bool> done, float lasts = float.PositiveInfinity)
@@ -118,6 +160,8 @@ namespace Mindsea.Game
             float passed = Time.deltaTime;
             if (new Vector2(m.Input.Move.X, m.Input.Move.Z).magnitude > 0.1f) walked += passed;
             if (m.World.InVein(0)) stood += passed;
+            if (m.Input.Move.Y > 0.1f) rose += passed;
+            if (m.Input.Move.Y < -0.1f) sank += passed;
             if (m.Player.Strike > 0) struck += passed;
             if (m.Input.Held) { spent = Little(m); released = 0; }
             else if (spent) released += passed;
@@ -126,11 +170,12 @@ namespace Mindsea.Game
             if (shown == null)
             {
                 rest -= passed;
+                bare += passed;
                 if (rest > 0) return;
                 focus = m.Player.Focus;
                 shown = tips.FirstOrDefault(t => t.When(m));
                 if (shown == null) return;
-                age = leaving = 0;
+                age = leaving = bare = 0;
                 Lay(shown);
             }
             age += passed;

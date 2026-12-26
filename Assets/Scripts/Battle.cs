@@ -40,6 +40,10 @@ namespace Mindsea.Game
         public int TalismanCount(int side) => loadouts[side].Talismans.Length;
         public string NameOf(int side) => side == 1 && Trial != null ? "对手" : side == 1 && Shown.opponent == Opponent.Partner ? "陪练" : side == 1 && Drill != null ? "对手，同一套招式" : loadouts[side].Name;
         bool Playing => player != null;
+        /// <summary>Shows a saved fight as the person saw it. For filming, to compare what a change of the picture does to a real fight.</summary>
+        [NonSerialized] public bool throughEyes;
+        /// <summary>The picture is the one of the pilot on side 0.</summary>
+        public bool FromBehind => Playing || throughEyes && replay != null;
         /// <summary>A fight that can still be influenced is on stage, though the person may have paused it.</summary>
         public bool Fighting => World != null && !setup.Open && replay == null && !over;
         public bool Over => over;
@@ -47,9 +51,13 @@ namespace Mindsea.Game
         public AgentLine Agents { get; private set; }
         /// <summary>The drill on stage, or null for an ordinary fight.</summary>
         public Drill Drill { get; private set; }
+        /// <summary>The keys are being learned, one after the other, before the first fight begins.</summary>
+        public bool Lesson { get; private set; }
+        const string Learned = "lesson";
         /// <summary>The trial that is under way, or null. Its fights are set up by it alone.</summary>
         public Trial Trial { get; private set; }
         TrialView trialPages;
+        BladeSight sight;
         readonly PilotView[] pilots = new PilotView[2];
         readonly Person[] stands = new Person[2];     // who is on the stage
         readonly Loadout[] loadouts = new Loadout[2];
@@ -84,6 +92,8 @@ namespace Mindsea.Game
             setup.Build(this);
             trialPages = new GameObject("Trial").AddComponent<TrialView>();
             trialPages.Build(this);
+            sight = new GameObject("Sight").AddComponent<BladeSight>();
+            sight.Build(threats.arrow);
             Choose();
         }
 
@@ -93,6 +103,7 @@ namespace Mindsea.Game
             view.MouseCaptured = false;
             Trial?.End(World, record, "中途离开");
             Trial = null;
+            Lesson = false;
             trialPages.Hide();
             Drill = null;
             hud.gameObject.SetActive(false);
@@ -113,7 +124,27 @@ namespace Mindsea.Game
             if (keepRecords) PlayerPrefs.SetString(SavedMatch, JsonUtility.ToJson(match));
             replay = null;
             Drill = null;
+            Lesson = match.playing && remembersKeys && PlayerPrefs.GetInt(Learned) == 0;
             Enter();
+        }
+
+        /// <summary>Goes through the keys of the chosen kit, and on into the fight.</summary>
+        public void Learn()
+        {
+            if (match.builds.Any(b => b.Problem(Laws.Draft02) != null)) return;
+            match.playing = true;
+            replay = null;
+            Drill = null;
+            Lesson = true;
+            Enter();
+        }
+
+        void EndLesson()
+        {
+            if (remembersKeys) PlayerPrefs.SetInt(Learned, 1);
+            Lesson = false;
+            Enter();
+            hud.Message("开打", "");
         }
 
         public void OpenTrial()
@@ -146,6 +177,7 @@ namespace Mindsea.Game
         /// <summary>Starts a round of the drill, in which only the second key is the person's.</summary>
         public void Practise(int round)
         {
+            Lesson = false;
             replay = null;
             float speed = Drill?.Speed ?? Mindsea.Game.Drill.Slow;
             Drill = new Drill(round, KitOf(Mindsea.Game.Drill.Kit).ToLoadout()) { Speed = speed };
@@ -171,6 +203,7 @@ namespace Mindsea.Game
         public void Replay(string folder, BattleReport report)
         {
             replay = folder;
+            Lesson = false;
             replayed = report;
             Drill = null;
             Enter();
@@ -192,7 +225,7 @@ namespace Mindsea.Game
         void Ready()
         {
             if (Drill != null) hud.Message("", "");      // it has a sign of its own
-            else hud.Message(replay != null ? "重放" : "准备", Trial == null ? "" : Trial.Title(Trial.Now) + (Trial.Now.Part == 0 ? "，按 Esc 能看到有哪些键" : ""));
+            else hud.Message(replay != null ? "重放" : Lesson ? "先认几个键" : "准备", Trial == null ? "" : Trial.Title(Trial.Now) + (Trial.Now.Part == 0 ? "，按 Esc 能看到有哪些键" : ""));
         }
 
         /// <summary>The fight stands still while the person reads what the keys do.</summary>
@@ -236,6 +269,13 @@ namespace Mindsea.Game
             {
                 Shown = new Match { builds = new[] { KitOf(Trial.Mine), KitOf(Trial.Now.Foe) }, people = match.people, playing = true, opponent = Opponent.Agent, level = Trial.Level };
                 for (int side = 0; side < 2; side++) loadouts[side] = Shown.builds[side].ToLoadout();
+            }
+            else if (Lesson && !setup.Open)
+            {
+                Shown = JsonUtility.FromJson<Match>(JsonUtility.ToJson(match));
+                Shown.opponent = Opponent.Partner;
+                loadouts[0] = Shown.builds[0].ToLoadout();
+                loadouts[1] = Shown.builds[1].ToHarmless();
             }
             else
             {
@@ -384,6 +424,7 @@ namespace Mindsea.Game
                 }
             }
             if (Trial != null && !Trial.Running) return;       // its pages have buttons, and a place to write
+            if (Lesson && !paused && (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame || hud.LessonDone)) { EndLesson(); return; }
             if (keys.qKey.wasPressedThisFrame) view.Locked = !view.Locked;
             if (Trial != null) return;      // no fight is done twice, and none is left by a slip of the finger
             if (keys.rKey.wasPressedThisFrame) Again();
@@ -703,6 +744,20 @@ namespace Mindsea.Game
             return found;
         }
 
+        // Where the sword is that the person commands, also when it is out of view.
+        void ShowSight(Vector3[] at)
+        {
+            int blade = 2 * input[0].Focus;
+            if (!FromBehind || setup.Open || over || paused || Trial != null || Drill != null || blade < 2 || blade >= weapons.Count || !weapons[blade])
+            {
+                sight.Hide();
+                view.Wanted = null;
+                return;
+            }
+            view.Wanted = at[blade];
+            sight.Show(at[0], at[blade], at[1], World.Laws.LinkRange, view.GetComponent<Camera>(), qiColors[0]);
+        }
+
         void Draw(float t)
         {
             var at = new Vector3[World.B.Length];
@@ -710,7 +765,7 @@ namespace Mindsea.Game
             for (int side = 0; side < 2; side++)
             {
                 Body b = World.B[side];
-                Vector3 facing = side == 0 && Playing && !setup.Open ? input[0].Aim.ToUnity() : at[1 - side] - at[side];
+                Vector3 facing = side == 0 && FromBehind && !setup.Open ? input[0].Aim.ToUnity() : at[1 - side] - at[side];
                 if (setup.Open)     // turned halfway to the person, so that both faces can be seen
                 {
                     Vector3 here = Vector3.ProjectOnPlane(view.transform.position - at[side], Vector3.up);
@@ -725,15 +780,16 @@ namespace Mindsea.Game
             for (int i = 2; i < weapons.Count; i++)
                 if (weapons[i]) weapons[i].Show(at[i], World.B[i].Velocity.ToUnity(), World.B[i % 2].Velocity.ToUnity(), input[i % 2].Aim.ToUnity(), over || setup.Open ? BladeState.Rest : strikes.Blades[i].State, strikes.Blades[i].Closing);
             PilotView.Lit(setup.Open, view.transform);
-            if (setup.Open || !Playing) view.Watch(at[0], at[1], World.Tick == 0); else view.Follow(at[0], at[1], World.Laws.Pillars);
-            if (Playing && !setup.Open && !over && !paused)
+            if (setup.Open || !FromBehind) view.Watch(at[0], at[1], World.Tick == 0); else view.Follow(at[0], at[1], World.Laws.Pillars);
+            if (FromBehind && !setup.Open && !over && !paused)
             {
                 Camera lens = view.GetComponent<Camera>();
                 threats.Show(World, strikes, at, lens, qiColors[1]);
-                int blade = 2 * player.Focus;
-                if (Drill == null && blade < weapons.Count && weapons[blade]) threats.ShowOwn(at[blade], lens, change.Now, player.ChangeRunsOut ? 0.7f * player.Change : 1, change.Clashing(World), qiColors[0]);
+                int blade = 2 * input[0].Focus;
+                if (Drill == null && blade > 0 && blade < weapons.Count && weapons[blade]) threats.ShowOwn(at[blade], lens, change.Now, player != null && player.ChangeRunsOut ? 0.7f * player.Change : 1, change.Clashing(World), qiColors[0]);
             }
             else threats.Hide();
+            ShowSight(at);
             vein.Show(World, qiColors, setup.Open);
             if (setup.Open) return;
             hud.Show(World, view.GetComponent<Camera>(), qiColors, player?.Focus ?? 1);

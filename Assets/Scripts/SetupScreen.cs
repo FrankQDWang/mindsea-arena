@@ -104,10 +104,10 @@ namespace Mindsea.Game
             go.image.color = Ui.Chosen;
             go.GetComponentInChildren<Text>().font = Ui.Carved;
             refresh.Add(() => go.interactable = match.builds.All(b => b.Problem(Laws.Draft02) == null));
-            Ui.Button(simple, Bottom, new Vector2(0, 34), new Vector2(220, 50), "试打两场", 23, battle.OpenTrial);
             Plain(Ui.Button(simple, Vector2.one, new Vector2(-40, -36), new Vector2(120, 46), "退出", 22, Application.Quit));
             Plain(Ui.Button(simple, Vector2.one, new Vector2(-160, -36), new Vector2(120, 46), "详情", 22, () => More(true)));
             Plain(Ui.Button(simple, Vector2.one, new Vector2(-280, -36), new Vector2(120, 46), "战绩", 22, PickBattle));
+            Plain(Ui.Button(simple, Vector2.one, new Vector2(-400, -36), new Vector2(120, 46), "学按键", 22, battle.Learn));
         }
 
         // Only words, until the pointer is on it.

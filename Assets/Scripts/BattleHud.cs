@@ -64,10 +64,10 @@ namespace Mindsea.Game
         public void Begin(Battle battle)
         {
             this.battle = battle;
-            personal = battle.Shown.playing;
+            personal = battle.FromBehind;
             Quiet();
             status.Begin(battle, personal);
-            coach.Begin(battle.Shown.builds[0], battle.remembersKeys);
+            if (battle.Lesson) coach.BeginLesson(battle.Shown.builds[0]); else coach.Begin(battle.Shown.builds[0], battle.remembersKeys);
             title.rectTransform.anchoredPosition = new Vector2(0, 90);
             subtitle.rectTransform.anchoredPosition = Vector2.zero;
             Message("", "");
@@ -76,8 +76,8 @@ namespace Mindsea.Game
             result.SetActive(false);
             guide.Hide();
             drill.Hide();
-            help.text = personal ? "" : "Esc 返回        R 重来";
-            helpLeft = 5;
+            help.text = battle.Lesson ? "回车  跳过，直接开打" : personal ? "" : "Esc 返回        R 重来";
+            helpLeft = battle.Lesson ? float.PositiveInfinity : 5;
         }
 
         public void Show(Arena world, Camera view, Color[] qiColors, int focus)
@@ -118,6 +118,7 @@ namespace Mindsea.Game
         public void Teach(Coach.Moment moment) => coach.Show(moment);
 
         public string Asks => coach.Asks;
+        public bool LessonDone => coach.LessonDone;
 
         /// <summary>The person cannot act now, so no sign asks for it.</summary>
         public void Rest()
@@ -210,6 +211,7 @@ namespace Mindsea.Game
 
         public void Training(float last, float total)
         {
+            if (battle.Lesson) return;      // one thing at a time
             training.text = "刚才一击 " + last.ToString("0") + "    这一轮 " + total.ToString("0");
         }
 
