@@ -18,7 +18,14 @@ namespace Mindsea.Game
 /// <summary>The built-in agent at its hardest level, as in the game.</summary>
 sealed class BuiltIn : IPilotControl
 {
-    public InputFrame Read(Arena world, int side) => AgentPilot.Read(world, side);
+    readonly Nerves.SpellKey spell = new Nerves.SpellKey();
+
+    public InputFrame Read(Arena world, int side)
+    {
+        InputFrame frame = AgentPilot.Read(world, side);
+        frame.Cast = spell.Press(frame.Cast, side, world.Tick);
+        return frame;
+    }
 }
 
 /// <summary>

@@ -30,6 +30,8 @@ namespace Mindsea.Game
         const float Turn = 3.5f, StrikeTime = 1.4f;
 
         readonly IPilotControl fallback;
+        readonly Nerves.SpellKey spell = new Nerves.SpellKey();
+        readonly V[] asides = new V[64];        // the way to step aside, as it looked in each of the last steps
         int heardAt;
 
         public Order Order { get; private set; }
@@ -46,13 +48,14 @@ namespace Mindsea.Game
 
         public InputFrame Read(Arena world, int side)
         {
+            asides[world.Tick % asides.Length] = Aside(world, side);
             if (!Obeys(world)) return fallback.Read(world, side);
             Reflexes?.Step(world, side);
             Order now = Current;
             InputFrame frame = AgentPilot.Read(world, side);
             frame.Held = now.Strike == Order.Press || now.Strike == Order.Turns && world.Tick * Arena.Dt % Turn < StrikeTime;
             frame.Alt = now.Alt;
-            frame.Cast &= now.Cast;
+            frame.Cast = spell.Press(frame.Cast && now.Cast, side, world.Tick);
             frame.Focus = now.Weapon;
             V me = world.B[side].P, foe = world.B[1 - side].P;
             switch (now.Move)
@@ -61,7 +64,7 @@ namespace Mindsea.Game
                 case Order.Close: frame.Move = Around(foe - me, 3); break;
                 case Order.Circle: frame.Move = Around(foe - me, 8); break;
                 case Order.Away: frame.Move = Around(foe - me, 14); break;
-                case Order.Dodge: frame.Move = Aside(world, side); break;
+                case Order.Dodge: frame.Move = asides[Math.Max(0, world.Tick - Nerves.Steps(Nerves.Notice)) % asides.Length]; break;
             }
             return frame;
         }

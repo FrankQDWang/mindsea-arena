@@ -27,6 +27,7 @@ namespace Mindsea.Game
         static readonly float[] FirstStrike = { 4, 2, 0 }, FirstCast = { float.PositiveInfinity, 6, 0 };
         static readonly float[] Turn = { 6, 3.5f, 1 }, Strike = { 0.7f, 1.4f, 1 };
         readonly int level;
+        readonly Nerves.SpellKey spell = new Nerves.SpellKey();
 
         public AgentControl(int level) { this.level = level; }
 
@@ -35,7 +36,7 @@ namespace Mindsea.Game
             InputFrame frame = AgentPilot.Read(world, side);
             float time = world.Tick * Arena.Dt - FirstStrike[level];
             frame.Held = time >= 0 && time % Turn[level] < Strike[level];
-            frame.Cast &= world.Tick * Arena.Dt >= FirstCast[level];
+            frame.Cast = spell.Press(frame.Cast, side, world.Tick) && world.Tick * Arena.Dt >= FirstCast[level];
             return frame;
         }
     }

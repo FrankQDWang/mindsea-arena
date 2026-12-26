@@ -350,15 +350,15 @@ namespace Mindsea.Game
         {
             Arena world = battle.World;
             Seat seat = seats[side];
+            float height = world.B[1 - side].P.Y - world.B[side].P.Y;
             var answer = new JObject
             {
                 ["status"] = "fighting",
                 ["time"] = Tenth(world.Tick * Arena.Dt),
-                ["time_left"] = Tenth((world.Laws.MatchTicks - world.Tick) * Arena.Dt),
                 ["seen"] = Senses.Describe(world, side),        // word for word what Jev is told
-                ["distance"] = Tenth((world.B[0].P - world.B[1].P).Length()),
-                ["you"] = Pilot(world, side),
-                ["foe"] = Pilot(world, 1 - side),
+                ["foe_is"] = height > 2 ? "在我方上方" : height < -2 ? "在我方下方" : "和我方差不多高",
+                ["you"] = Pilot(world, side, true),
+                ["foe"] = Pilot(world, 1 - side, false),
                 ["news"] = new JArray(seat.News),
                 ["order"] = seat.Control.Obeys(world) ? seat.Control.Order.ToString() : "没有有效的命令，内置 Agent 在代打",
             };
@@ -380,29 +380,17 @@ namespace Mindsea.Game
             return answer;
         }
 
-        static JObject Pilot(Arena world, int side)
+        // As much as the bars and signs on the screen tell a person: no more exact, and nothing of the opponent's qi and spell.
+        static JObject Pilot(Arena world, int side, bool own)
         {
-            System.Numerics.Vector3 me = world.B[side].P, foe = world.B[1 - side].P;
-            var weapons = new JArray();
-            for (int k = side + 2; k < 2 + 2 * world.WeaponSlots; k += 2)
-                if (world.B[k] != null)
-                    weapons.Add(new JObject
-                    {
-                        ["weapon"] = k / 2, ["to_owner"] = Tenth((world.B[k].P - me).Length()), ["to_target"] = Tenth((world.B[k].P - foe).Length()), ["speed"] = Tenth(world.B[k].Velocity.Length()),
-                    });
+            var told = new JObject { ["life"] = Mathf.CeilToInt(world.HP[side] / 5) * 5 };
+            if (own) told["qi_percent"] = Mathf.RoundToInt(20 * world.Qi[side] / world.Laws.Qi) * 5;
+            told["vein_seconds"] = Mathf.FloorToInt(world.VeinHeld[side] * Arena.Dt);
+            if (!own) return told;
             int spell = world.SpellIndex(side);
             float wait = (world.SpellReadyAt[side] - world.Tick) * Arena.Dt;
-            return new JObject
-            {
-                ["life"] = Tenth(world.HP[side]),
-                ["qi_percent"] = Mathf.RoundToInt(100 * world.Qi[side] / world.Laws.Qi),
-                ["vein_seconds"] = Tenth(world.VeinHeld[side] * Arena.Dt),
-                ["in_vein"] = world.InVein(side),
-                ["to_vein"] = Tenth((me - world.Laws.Vein).Length()),
-                ["height"] = Tenth(me.Y),
-                ["weapons"] = weapons,
-                ["spell"] = spell < 0 ? "没带" : world.B[spell] != null ? "飞行中" : wait > 0 ? "还要 " + wait.ToString("0") + " 秒" : world.Qi[side] < world.Laws.SpellCost ? "灵力不足" : "就绪",
-            };
+            told["spell"] = spell < 0 ? "没带" : world.B[spell] != null ? "飞行中" : wait > 0 ? "还要 " + Mathf.CeilToInt(wait) + " 秒" : world.Qi[side] < world.Laws.SpellCost ? "灵力不足" : "就绪";
+            return told;
         }
 
         JObject Over(int side)
@@ -412,8 +400,8 @@ namespace Mindsea.Game
             if (!battle.Over) { answer["result"] = "这一场中途停了，没有结果"; return answer; }
             int winner = world.Winner;
             answer["result"] = winner < 0 ? "平局" : winner == side ? "你赢了" : "你输了";
-            answer["you"] = Pilot(world, side);
-            answer["foe"] = Pilot(world, 1 - side);
+            answer["you"] = Pilot(world, side, true);
+            answer["foe"] = Pilot(world, 1 - side, false);
             answer["seconds"] = Tenth(world.Tick * Arena.Dt);
             return answer;
         }
@@ -432,7 +420,7 @@ namespace Mindsea.Game
                 ["your_kit"] = Kit(mine, true),
                 ["foe_kit"] = foe == Opponent.Dummy ? (JToken)"木桩，不动也不还手" : foe == Opponent.Partner ? "陪练，只躲不还手" : Kit(theirs, false),
                 ["move_works"] = mine[2] == null || !mine[2].IgnoresStick,
-                ["reflex_works"] = "用 seen 里的固定说法写的 when，由程序当场判断。" + (jev == null ? NoJev : jev.Ready == false ? "要靠判断的 when 现在不起作用：" + jev.Trouble : "要靠判断的 when，由 Jev 判断，约慢半秒"),
+                ["reflex_works"] = "用 seen 里的固定说法写的 when，由程序判断。" + (jev == null ? NoJev : jev.Ready == false ? "要靠判断的 when 现在不起作用：" + jev.Trouble : "要靠判断的 when，由 Jev 判断"),
                 ["now"] = now,
                 ["next"] = "马上调用 act 下第一道命令，然后一直接着调用，直到 status 变成 over" + (mine[2] != null && mine[2].IgnoresStick ? "。这套功法自己走位，move 不起作用，你管出手、变招、法术和兵器" : ""),
             };
@@ -493,8 +481,8 @@ namespace Mindsea.Game
                     {
                         ["type"] = "array", ["maxItems"] = Reflexes.Most,
                         ["description"] = "可选。最多 " + Reflexes.Most + " 条应变，会一直用到你改它，空列表是取消。每条写 when（一句话说清是什么情况）和这时要改的项，没写的项照命令来。"
-                            + "每次只选一条，几条都符合就选最前面的，要同时满足的条件写进同一条。尽量只用 seen 里的项和说法，这样由程序当场判断，不会错：" + Senses.Words
-                            + "。写不成固定说法、要靠眼光判断的，例如“对手刚冲过头，露出空当”，交给很快的模型 Jev，约慢半秒，要用户接上它才有用（见 join 返回的 reflex_works）。例：{\"when\": \"对手的兵器正朝我方飞来，对手距离是中或远\", \"move\": \"闪开\", \"alt\": true}。返回的 reflex 里有每条被选中的次数，从没选中或老被选中就改写",
+                            + "每次只选一条，几条都符合就选最前面的，要同时满足的条件写进同一条。尽量只用 seen 里的项和说法，这样由程序判断，不会错：" + Senses.Words
+                            + "。你和真人一样有反应时间：从看见到动手，只改 move 的约 " + Nerves.Notice + " 秒，要改 strike、alt、cast、weapon 的约 " + Nerves.Choose + " 秒。写不成固定说法、要靠眼光判断的，例如“对手刚冲过头，露出空当”，交给很快的模型 Jev，要用户接上它才有用（见 join 返回的 reflex_works）。例：{\"when\": \"对手的兵器正朝我方飞来，对手距离是中或远\", \"move\": \"闪开\", \"alt\": true}。返回的 reflex 里有每条被选中的次数，从没选中或老被选中就改写",
                         ["items"] = new JObject
                         {
                             ["type"] = "object", ["required"] = new JArray("when"), ["additionalProperties"] = false,

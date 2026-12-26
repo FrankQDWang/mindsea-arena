@@ -13,7 +13,7 @@ namespace Mindsea.Game
     public static class Situations
     {
         static readonly string[] Coming = { "没有", "马上", "快了", "还有一会儿" }, Far = { "贴身", "近", "中", "远" }, Closing = { "靠近", "远离", "不变" };
-        static readonly string[] Mine = { "在我方身边", "在对手附近", "在别处" }, Theirs = { "在它身边", "在我方附近", "在别处" };
+        static readonly string[] Mine = { "在我方身边", "在对手附近", "在别处" }, Theirs = { "在它身边", "在我方附近", "在别处", "看不见" };
         static readonly string[] Qi = { "充足", "一般", "不多", "快没了" }, Life = { "领先", "差不多", "落后" };
         static readonly string[] Vein = { "没人", "只有我方", "只有对手", "双方都在" }, Away = { "很近", "不远", "很远" };
         // Everything that may stand around the words above. What is left over means that it says more than can be checked.
@@ -46,10 +46,8 @@ namespace Mindsea.Game
             }
             if (c.Contains("灵力"))
             {
-                if (mine < 0 && theirs < 0 && !c.Contains("双方")) return null;
-                Func<JToken, bool> own = One("我方的灵力", -1, Qi, c), foe = One("对手的灵力", -1, Qi, c);
-                if (own == null || c.Contains("或") && mine >= 0 && theirs >= 0) return null;
-                return c.Contains("双方") || mine >= 0 && theirs >= 0 ? state => own(state) && foe(state) : mine >= 0 ? own : foe;
+                // Nobody sees how much the opponent has left.
+                return mine < 0 || theirs >= 0 || c.Contains("双方") ? null : One("我方的灵力", -1, Qi, c);
             }
             if (c.Contains("灵脉"))
             {

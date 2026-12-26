@@ -14,7 +14,7 @@
   <ItemGroup>
     <Compile Include="*.cs" />
     <Compile Include="$(Core)/Runtime/**/*.cs" LinkBase="Core" />
-    <Compile Include="../../Assets/Scripts/OrderControl.cs;../../Assets/Scripts/Reflex.cs;../../Assets/Scripts/Situations.cs;../../Assets/Scripts/JevLine.cs" LinkBase="Game" />
+    <Compile Include="../../Assets/Scripts/OrderControl.cs;../../Assets/Scripts/Reflex.cs;../../Assets/Scripts/Nerves.cs;../../Assets/Scripts/Situations.cs;../../Assets/Scripts/JevLine.cs" LinkBase="Game" />
     <NewtonsoftDll Include="../../Library/PackageCache/com.unity.nuget.newtonsoft-json@*/Runtime/Newtonsoft.Json.dll" />
     <Reference Include="@(NewtonsoftDll)" />
   </ItemGroup>
