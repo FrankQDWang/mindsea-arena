@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Fights without Unity, with the game's own order code. Needs mindsea-core beside this repository (or -p:Core=path) and the packages Unity has fetched. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <Core Condition="'$(Core)' == ''">../../../mindsea-core</Core>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Compile Include="$(Core)/Runtime/**/*.cs" LinkBase="Core" />
+    <Compile Include="../../Assets/Scripts/OrderControl.cs;../../Assets/Scripts/Reflex.cs;../../Assets/Scripts/JevLine.cs" LinkBase="Game" />
+    <NewtonsoftDll Include="../../Library/PackageCache/com.unity.nuget.newtonsoft-json@*/Runtime/Newtonsoft.Json.dll" />
+    <Reference Include="@(NewtonsoftDll)" />
+  </ItemGroup>
+</Project>
