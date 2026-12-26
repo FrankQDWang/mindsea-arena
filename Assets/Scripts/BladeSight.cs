@@ -76,7 +76,7 @@ namespace Mindsea.Game
             turn = Mathf.LerpAngle(turn, Mathf.Atan2(-way.x, way.y) * Mathf.Rad2Deg, steady);
             mark.anchoredPosition = place;
             // At the lower edge the words stand above the arrow, clear of the bars and of the signs for the keys.
-            words.rectTransform.anchoredPosition = shade.rectTransform.anchoredPosition = new Vector2(0, Mathf.Lerp(-38, points && place.y < 80 - room.y + Below ? 72 : -72, pointing));
+            words.rectTransform.anchoredPosition = shade.rectTransform.anchoredPosition = new Vector2(0, Mathf.Lerp(-46, points && place.y < 80 - room.y + Below ? 72 : -72, pointing));
             arrow.rectTransform.localRotation = Quaternion.Euler(0, 0, turn);
             arrow.color = Color.Lerp(Color.Lerp(qi, Color.white, 0.3f), Ui.Warning, strain);
             words.color = Color.Lerp(Ui.Paper, Ui.Warning, strain);

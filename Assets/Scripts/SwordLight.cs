@@ -17,6 +17,9 @@ namespace Mindsea.Game
             Distant = Shader.PropertyToID("_Far"), Power = Shader.PropertyToID("_Power"), Qi = Shader.PropertyToID("_Qi"), Thread = Shader.PropertyToID("_Thread");
         MaterialPropertyBlock block;
         Color qi;
+        float marked;                   // 0 to 1: how much of the mark on the stage is shown
+        const float Round = 0.4f;       // a disc of light is so much larger than a sword that it would hide the stone in it
+        bool round;
         float back, front, half;        // the sword along its own axis, and half its width
 
         /// <summary>How much larger than life a sword is drawn at this distance from the camera.</summary>
@@ -43,7 +46,8 @@ namespace Mindsea.Game
             front = size.max.z;
             half = Mathf.Clamp(Mathf.Max(size.extents.x, size.extents.y) * 0.42f, 0.045f, 0.2f);
             // Whatever is as wide as it is long is a disc of light.
-            if (Mathf.Max(size.extents.x, size.extents.y) > 0.6f * size.extents.z)
+            round = Mathf.Max(size.extents.x, size.extents.y) > 0.6f * size.extents.z;
+            if (round)
             {
                 back = front = (back + front) / 2;
                 half = size.extents.z * 0.7f;
@@ -54,13 +58,14 @@ namespace Mindsea.Game
         public void Hide() => blade.enabled = thread.enabled = mark.enabled = false;
 
         /// <param name="force">0 to 1: how hard it strives.</param>
-        public void Show(Camera view, float distance, float force)
+        /// <param name="marks">Whether the place below it matters now.</param>
+        public void Show(Camera view, float distance, float force, bool marks)
         {
             float far = Mathf.InverseLerp(Near, Far, distance), grown = Grown(distance);
             Vector3 at = transform.position, along = transform.forward * grown;
             block.SetColor(Qi, qi);
             block.SetFloat(Distant, Mathf.Max(far, 0.35f * force));
-            block.SetFloat(Power, Mathf.Lerp(0.55f, 1, Mathf.Max(far, force)) + 0.35f * force);
+            block.SetFloat(Power, (Mathf.Lerp(0.55f, 1, Mathf.Max(far, force)) + 0.35f * force) * (round ? Round : 1));
             block.SetFloat(Half, half * grown);
             block.SetFloat(Thread, 0);
             block.SetVector(Hilt, at + along * back);
@@ -69,10 +74,11 @@ namespace Mindsea.Game
             blade.SetPropertyBlock(block);
 
             // Straight below, unless it is over the abyss.
-            bool over = new Vector2(at.x, at.z).magnitude < Stage && at.y > Low;
+            marked = Mathf.MoveTowards(marked, marks ? 1 : 0, 4 * Time.deltaTime);
+            bool over = marked > 0 && new Vector2(at.x, at.z).magnitude < Stage && at.y > Low;
             thread.enabled = mark.enabled = over;
             if (!over) return;
-            float shown = Mathf.InverseLerp(Low, High, at.y);
+            float shown = marked * Mathf.InverseLerp(Low, High, at.y);
             var ground = new Vector3(at.x, 0.03f, at.z);
             block.SetVector(Hilt, ground);
             block.SetVector(Tip, at);

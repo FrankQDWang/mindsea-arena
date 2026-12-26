@@ -778,7 +778,11 @@ namespace Mindsea.Game
             }
             for (int side = 0; side < 2; side++) DrawSpell(side, at);
             for (int i = 2; i < weapons.Count; i++)
-                if (weapons[i]) weapons[i].Show(at[i], World.B[i].Velocity.ToUnity(), World.B[i % 2].Velocity.ToUnity(), input[i % 2].Aim.ToUnity(), over || setup.Open ? BladeState.Rest : strikes.Blades[i].State, strikes.Blades[i].Closing);
+            {
+                if (!weapons[i]) continue;
+                weapons[i].placed = !over && !setup.Open && ((i & 1) == 0 && FromBehind ? i == 2 * input[0].Focus && BladeSight.IsOut(World, i / 2) : strikes.Blades[i].State == BladeState.Strike);
+                weapons[i].Show(at[i], World.B[i].Velocity.ToUnity(), World.B[i % 2].Velocity.ToUnity(), input[i % 2].Aim.ToUnity(), over || setup.Open ? BladeState.Rest : strikes.Blades[i].State, strikes.Blades[i].Closing);
+            }
             PilotView.Lit(setup.Open, view.transform);
             if (setup.Open || !FromBehind) view.Watch(at[0], at[1], World.Tick == 0); else view.Follow(at[0], at[1], World.Laws.Pillars);
             if (FromBehind && !setup.Open && !over && !paused)
