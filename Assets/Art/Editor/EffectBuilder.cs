@@ -24,7 +24,7 @@ namespace Mindsea.Art.Editor
             {
                 var importer = (TextureImporter)AssetImporter.GetAtPath(path);
                 importer.alphaIsTransparency = true;
-                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.wrapMode = Path.GetFileName(path) is "FieldFrost.png" or "FieldPlates.png" ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
                 importer.SaveAndReimport();
             }
             SwordTrail();

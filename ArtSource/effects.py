@@ -371,7 +371,128 @@ def threat_ring():
     marker("ThreatRing", np.minimum(np.abs(r - 0.82) - 0.030, marks))
 
 
-for draw in (flame, bolt, swoosh, frost, soft, threat_arrow, threat_ring, ward):
+def ferns():
+    """Ice flowers as they grow on a window, for the wall of a cold field. Repeats at the edges."""
+    size, fine = 1024, np.zeros((1024, 1024))
+    line = random.Random(11)
+
+    def twig(px, py, qx, qy, wide):
+        reach = 7
+        x0, x1 = int(min(px, qx)) - reach, int(max(px, qx)) + reach + 1
+        y0, y1 = int(min(py, qy)) - reach, int(max(py, qy)) + reach + 1
+        x, y = np.meshgrid(np.arange(x0, x1), np.arange(y0, y1))
+        dx, dy = qx - px, qy - py
+        t = np.clip(((x - px) * dx + (y - py) * dy) / max(dx * dx + dy * dy, 1e-9), 0, 1)
+        d = np.hypot(x - px - t * dx, y - py - t * dy) - wide * (1 - 0.7 * t)
+        at = np.ix_(np.arange(y0, y1) % size, np.arange(x0, x1) % size)
+        fine[at] = np.maximum(fine[at], np.maximum(smooth(-d, -0.8, 0.8), 0.30 * np.exp(-np.clip(d, 0, None) / 2.2)))
+
+    def branch(x, y, way, length, wide, depth, bend):
+        steps = max(3, int(length / 13))
+        for i in range(steps):
+            t = i / steps
+            nx, ny = x + math.cos(way) * length / steps, y + math.sin(way) * length / steps
+            twig(x, y, nx, ny, wide * (1 - 0.6 * t))
+            if depth and i:
+                for side in (-1, 1):
+                    branch(nx, ny, way + side * 1.05, length * 0.42 * (1 - t) * line.uniform(0.7, 1.15) + 5, wide * 0.6, depth - 1, 0)
+            x, y, way = nx, ny, way + bend
+
+    for i in range(26):
+        x, y, turn = line.uniform(0, size), line.uniform(0, size), line.uniform(0, 6.28)
+        for k in range(line.choice((2, 3, 3))):
+            branch(x, y, turn + k * 2.09 + line.uniform(-0.3, 0.3), line.uniform(130, 270), 2.3, 2, line.uniform(-0.05, 0.05))
+    save("FieldFrost", fine)
+
+
+def plates():
+    """The wall of a guarding field, unrolled from a ball: tortoise shell. Alpha the seams, red a different grey for each plate, green the way to its middle."""
+    golden = (1 + 5 ** 0.5) / 2
+    corners = [np.array(v, float) / math.hypot(1, golden) for a in (-1, 1) for b in (-golden, golden) for v in ((0, a, b), (a, b, 0), (b, 0, a))]
+    side = min(np.linalg.norm(p - q) for p in corners for q in corners if p is not q)
+    near = lambda p, q: abs(np.linalg.norm(p - q) - side) < 1e-6
+    middles = []
+    for i, a in enumerate(corners):
+        for j, b in enumerate(corners[:i]):
+            for k, d in enumerate(corners[:j]):
+                if near(a, b) and near(b, d) and near(a, d):
+                    for u in range(5):
+                        for v in range(5 - u):
+                            p = (a * u + b * v + d * (4 - u - v)) / 4
+                            middles.append(tuple(np.round(p / np.linalg.norm(p), 6)))
+    middles = np.array(sorted(set(middles)))
+    x, y = grid(1024, 512)
+    polar, turn = (1 - y) / 2 * math.pi, (x + 1) * math.pi
+    n = np.dstack([np.sin(polar) * np.cos(turn), np.cos(polar), np.sin(polar) * np.sin(turn)])
+    angle = np.arccos(np.clip(n @ middles.T, -1, 1))
+    order = np.argsort(angle, axis=2)[..., :2]
+    best, second = np.take_along_axis(angle, order[..., :1], 2)[..., 0], np.take_along_axis(angle, order[..., 1:], 2)[..., 0]
+    grey = (np.sin(order[..., 0] * 78.233) * 43758.5) % 1
+    gap = second - best
+    save("FieldPlates", np.exp(-(gap / 0.016) ** 2) + 0.45 * np.exp(-((gap - 0.075) / 0.010) ** 2), np.dstack([grey, np.clip(1 - best / 0.22, 0, 1), grey * 0]))
+
+
+def seals():
+    """What a field stands on, one drawing for each thing it can do: cold, weight, wind / whirl, pull, push / guard, and one that is only a ring."""
+    x, y = grid(512, 512)
+    r, a = np.hypot(x, y), np.arctan2(x, y)
+
+    def drawing(kind):
+        field = np.full(x.shape, 9.0)
+        def ring(radius, wide): np.minimum(field, np.abs(r - radius) - wide, out=field)
+        def round_(count, draw):
+            for i in range(count):
+                t = 2 * math.pi * i / count
+                out, side = np.array((math.sin(t), math.cos(t))), np.array((math.cos(t), -math.sin(t)))
+                draw(lambda u, v: tuple(out * v + side * u))
+        def pen(points, *widths, curved=True): stroke(field, x, y, points, widths, curved)
+        ring(0.955, 0.010); ring(0.80, 0.004)
+        for i, lines in enumerate(TRIGRAMS):
+            t = 2 * math.pi * i / 8
+            out, side = np.array((math.sin(t), math.cos(t))), np.array((math.cos(t), -math.sin(t)))
+            for k, line in enumerate(lines):
+                for s0, s1 in (((-0.10, 0.10),) if line == "1" else ((-0.10, -0.022), (0.022, 0.10))):
+                    centre = out * (0.838 + 0.036 * k)
+                    pen((centre + side * s0, centre + side * s1), 0.009, 0.009, curved=False)
+        if kind == "cold":
+            def arm(at):
+                pen((at(0, 0.06), at(0, 0.74)), 0.014, 0.005, curved=False)
+                for v, reach in ((0.22, 0.12), (0.38, 0.18), (0.54, 0.13)):
+                    for s in (-1, 1): pen((at(0, v), at(s * reach * 0.85, v + reach * 0.6)), 0.010, 0.004, curved=False)
+            round_(6, arm)
+        elif kind == "weight":
+            for half, wide in ((0.54, 0.012), (0.13, 0.008)):       # the round heaven inside the square earth, as on an old coin
+                np.minimum(field, np.abs(np.maximum(np.abs(x), np.abs(y)) - half) - wide, out=field)
+            ring(0.42, 0.009); ring(0.33, 0.004)
+            round_(4, lambda at: pen((at(-0.09, 0.71), at(0, 0.62), at(0.09, 0.71)), 0.010, 0.014, 0.010, curved=False))
+        elif kind == "wind":
+            for s in (-0.42, -0.14, 0.14, 0.42):
+                pen([(s + 0.05 * math.sin(6 * v + s * 9), v) for v in np.linspace(-0.60, 0.52, 9) * math.sqrt(1 - s * s)], 0.003, 0.016, 0.012, 0.004)
+                top = 0.52 * math.sqrt(1 - s * s)
+                pen(((s - 0.09, top - 0.05), (s + 0.05 * math.sin(6 * top + s * 9), top + 0.09), (s + 0.09, top - 0.05)), 0.003, 0.014, 0.003, curved=False)
+        elif kind == "whirl":
+            round_(5, lambda at: pen([(math.sin(t0) * q, math.cos(t0) * q) for q, t0 in ((0.12 + 0.62 * u, math.atan2(*at(0, 1)) + 2.6 * u) for u in np.linspace(0, 1, 12))], 0.003, 0.022, 0.018, 0.003))
+        elif kind in ("pull", "push"):
+            s = 1 if kind == "push" else -1
+            for v, wide in ((0.22, 0.05), (0.42, 0.085), (0.62, 0.12)):
+                round_(8, lambda at: pen((at(-wide, v - s * 0.05), at(0, v + s * 0.05), at(wide, v - s * 0.05)), 0.003, 0.015, 0.003, curved=False))
+            ring(0.09, 0.012)
+        elif kind == "guard":
+            q, h = 0.20, 0.20 * math.sqrt(3) / 2
+            for i in range(-4, 5):
+                for j in range(-4, 5):
+                    cx, cy = 1.5 * q * i, 2 * h * (j + 0.5 * (i % 2))
+                    if math.hypot(cx, cy) < 0.60:
+                        for k in range(6):
+                            t0, t1 = k * math.pi / 3, (k + 1) * math.pi / 3
+                            pen(((cx + q * math.cos(t0), cy + q * math.sin(t0)), (cx + q * math.cos(t1), cy + q * math.sin(t1))), 0.007, 0.007, curved=False)
+        return smooth(-field, -0.004, 0.004) + 0.20 * np.exp(-np.clip(field, 0, None) / 0.022) * (r < 0.995)
+
+    draw = [drawing(kind) for kind in ("cold", "weight", "wind", "whirl", "pull", "push", "guard", "none")]
+    save("FieldSeals", np.vstack([np.hstack(draw[:4]), np.hstack(draw[4:])]))
+
+
+for draw in (flame, bolt, swoosh, frost, soft, threat_arrow, threat_ring, ward, ferns, plates, seals):
     draw()
 
 

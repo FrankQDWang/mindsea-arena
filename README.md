@@ -85,7 +85,7 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 
 带 `field.self.mind`（放在自己身边）或 `field.aim.mind`（放向准星那边）的招式，按 E 会放下一个场：半径 3.5 米的一个球，0.4 秒成形，最多维持 4 秒，里面不分敌我都受它的力。它和灵团共用 E，一套只能带一样。自带的“寒潭”就是一套。
 
-球的颜色是放的人的灵气色。里面的光点由这个场自己的 `mind` 推着走，所以看光点就知道它是吸、是推、是往一边刮，还是让东西停住。快用完时球壁会破开，E 的圆盘也跟着变空。画法在 `FieldView.cs` 和 `Assets/Shaders/FieldShell.shader`。
+球的颜色是放的人的灵气色。球壁、脚下的阵图和里面的光点都按这个场真正的力来画：变慢是冰花，往下压是下沉的环，风是一条条的，吸往里收，推往外扩，只挡外面进来的是龟甲。快用完时球壁会破开，E 的圆盘也跟着变空。画法见 [美术约定](docs/art.md#场)。
 
 ## 右键试炼
 

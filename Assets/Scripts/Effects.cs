@@ -41,7 +41,7 @@ namespace Mindsea.Game
                 GameObject one = Object.Instantiate(prefab, place, Quaternion.identity, stand.transform);
                 foreach (ParticleSystem part in one.GetComponentsInChildren<ParticleSystem>()) part.Simulate(0.06f, false, true);
             }
-            Object.Instantiate(battle.fields.shells[0].gameObject, place, Quaternion.identity, stand.transform).GetComponent<Renderer>().enabled = true;
+            foreach (Renderer part in new[] { battle.fields.sides[0].shell, battle.fields.sides[0].seal }) Object.Instantiate(part.gameObject, place, part.transform.rotation, stand.transform).GetComponent<Renderer>().enabled = true;
             foreach (WeaponView weapon in new[] { battle.lightSword, battle.heavySword, battle.stone })
             {
                 GameObject one = Object.Instantiate(weapon.gameObject, place, Quaternion.identity, stand.transform);

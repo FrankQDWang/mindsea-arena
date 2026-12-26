@@ -226,24 +226,57 @@ namespace Mindsea.Game.Editor
             var root = new GameObject("Fields").AddComponent<FieldView>();
             for (int side = 0; side < 2; side++)
             {
-                root.shells[side] = Shape(PrimitiveType.Sphere, "Field Shell", root.transform);
-                root.shells[side].enabled = false;
-                var motes = new GameObject("Motes").AddComponent<ParticleSystem>();
-                motes.transform.SetParent(root.transform, false);
-                ParticleSystem.MainModule main = motes.main;
-                main.simulationSpace = ParticleSystemSimulationSpace.World;
-                main.maxParticles = FieldView.Count;
-                ParticleSystem.EmissionModule emission = motes.emission;
-                emission.enabled = false;
-                var drawn = motes.GetComponent<ParticleSystemRenderer>();
-                drawn.sharedMaterial = AssetDatabase.LoadAssetAtPath<UnityEngine.Material>("Assets/Art/Effects/Materials/Spark x2.mat");
-                drawn.renderMode = ParticleSystemRenderMode.Stretch;
-                drawn.velocityScale = 0.09f;
-                drawn.lengthScale = 1.5f;
-                drawn.shadowCastingMode = ShadowCastingMode.Off;
-                root.motes[side] = motes;
+                var one = root.sides[side] = new FieldView.Side();
+                one.shell = Shape(PrimitiveType.Sphere, "Field Shell", root.transform);
+                one.seal = Shape(PrimitiveType.Quad, "Field Seal", root.transform);
+                one.shell.enabled = one.seal.enabled = false;
+                foreach (var (material, slot, picture) in new[] { (one.shell.sharedMaterial, "_Frost", "FieldFrost"), (one.shell.sharedMaterial, "_Plates", "FieldPlates"), (one.seal.sharedMaterial, "_Seals", "FieldSeals") })
+                {
+                    material.SetTexture(slot, AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Effects/Textures/" + picture + ".png"));
+                    EditorUtility.SetDirty(material);
+                }
+                one.sparks = Motes(root.transform, "Sparks", "Spark x2", FieldView.Count);
+                var streaks = one.sparks.GetComponent<ParticleSystemRenderer>();
+                streaks.renderMode = ParticleSystemRenderMode.Stretch;
+                streaks.velocityScale = 0.09f;
+                streaks.lengthScale = 1.5f;
+                one.flakes = Motes(root.transform, "Flakes", "Frost x1.2", FieldView.Count);
+                one.mist = Motes(root.transform, "Mist", "Mist x1", FieldView.Puffs);
+                ParticleSystem.TextureSheetAnimationModule sheet = one.mist.textureSheetAnimation;
+                sheet.enabled = true;
+                sheet.numTilesX = sheet.numTilesY = 2;
+                sheet.startFrame = new ParticleSystem.MinMaxCurve(0, 1);
+                sheet.frameOverTime = 0;
+                one.threads = new TrailRenderer[FieldView.Threads];
+                for (int i = 0; i < one.threads.Length; i++)
+                {
+                    TrailRenderer thread = one.threads[i] = new GameObject("Thread").AddComponent<TrailRenderer>();
+                    thread.transform.SetParent(root.transform, false);
+                    thread.sharedMaterial = AssetDatabase.LoadAssetAtPath<UnityEngine.Material>("Assets/Art/Effects/Materials/Gale x1.5.mat");
+                    thread.time = 0.42f;
+                    thread.minVertexDistance = 0.10f;
+                    thread.generateLightingData = true;     // the picture of torn air asks which way it faces
+                    thread.shadowCastingMode = ShadowCastingMode.Off;
+                    thread.emitting = false;
+                }
             }
             return root;
+        }
+
+        static ParticleSystem Motes(Transform parent, string name, string material, int count)
+        {
+            var motes = new GameObject(name).AddComponent<ParticleSystem>();
+            motes.transform.SetParent(parent, false);
+            ParticleSystem.MainModule main = motes.main;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = count;
+            ParticleSystem.EmissionModule emission = motes.emission;
+            emission.enabled = false;
+            var drawn = motes.GetComponent<ParticleSystemRenderer>();
+            drawn.sharedMaterial = AssetDatabase.LoadAssetAtPath<UnityEngine.Material>("Assets/Art/Effects/Materials/" + material + ".mat");
+            drawn.shadowCastingMode = ShadowCastingMode.Off;
+            drawn.maxParticleSize = 5;
+            return motes;
         }
 
         static readonly System.Collections.Generic.HashSet<string> made = new System.Collections.Generic.HashSet<string>();     // several swords share one
