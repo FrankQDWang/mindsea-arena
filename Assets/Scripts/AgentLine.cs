@@ -110,7 +110,7 @@ namespace Mindsea.Game
                 Impact hit = world.Impacts[i];
                 if (hit.Damage < 0.5f) continue;
                 int hurt = hit.Body, by = hit.Other & 1;
-                string means = hit.Other >= 2 + 2 * world.WeaponSlots ? "法术" : "兵器", lost = "，掉 " + hit.Damage.ToString("0.0") + " 血";
+                string means = hit.Other >= 2 + 2 * world.WeaponSlots ? "法术" : "兵器", lost = hit.Damage >= BadWound ? "，伤得很重" : "";
                 Tell(world, hurt, "你被" + (by == hurt ? "自己" : "对手") + "的" + means + "打中" + lost, hit.Damage >= BadWound);
                 Tell(world, 1 - hurt, by == hurt ? "对手误伤自己" + lost : "你的" + means + "打中对手" + lost, false);
             }
@@ -457,7 +457,7 @@ namespace Mindsea.Game
 
         const string Instructions =
             "识海是一款 3D 斗法游戏。你操纵场上的一个人物。先调用 join 等开打，拿到规则和双方的配置。然后不停地调用 act：每次下一道战术，等几秒，返回最新战况。"
-            + "你管战术，瞄准、躲闪和剑怎么飞由功法执行。命令一直有效，直到你改它。战斗不会停下来等你想，所以每次想得短一点。超过 15 秒没有新命令，内置 Agent 会先替你打。"
+            + "你管战术，瞄准、躲闪和剑怎么飞由功法执行。命令一直有效，直到你改它。战斗不会停下来等你想，所以每次想得短一点。占着上风就只看战况，不要改；落后了再换打法。超过 15 秒没有新命令，内置 Agent 会先替你打。"
             + "来不及想的事写进 reflex：几种情况和各自的应变，每秒看几次战况，符合哪种就先照哪种打，都不符合就照你的命令打。"
             + "status 是 over 时这一场结束。";
 

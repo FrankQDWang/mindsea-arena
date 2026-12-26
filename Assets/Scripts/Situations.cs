@@ -22,7 +22,7 @@ namespace Mindsea.Game
         /// <summary>A check of what Senses.Describe tells, or null when this takes judgement.</summary>
         public static Func<JToken, bool> Read(string when)
         {
-            string text = Regex.Replace(when ?? "", "我方|你方|我|你", "我方").Replace("我方的", "我方").Replace("对手的", "对手").Replace("自己", "我方");
+            string text = Regex.Replace(when ?? "", "我方|你方|我|你", "我方").Replace("我方的", "我方").Replace("对手的", "对手").Replace("自己", "我方").Replace("，罩住", "罩住");
             var checks = new List<Func<JToken, bool>>();
             foreach (string part in Regex.Split(text, "[，。；,;]|且|并且|同时"))
             {
@@ -37,6 +37,7 @@ namespace Mindsea.Game
 
         static Func<JToken, bool> Clause(string c)
         {
+            if (c.Contains("场")) return Field(c);
             if (c.Contains("来袭") || c.Contains("飞来") || c.Contains("打中")) return Coming.Any(c.Contains) ? One("来袭", -1, Coming, c) : Plain(c) ? state => !Part(state, "来袭", 0).StartsWith("没有") : (Func<JToken, bool>)null;
             int mine = c.IndexOf("我方"), theirs = c.IndexOf("对手");
             if (c.Contains("兵器"))
@@ -63,6 +64,21 @@ namespace Mindsea.Game
             if (theirs < 0 && !c.Contains("距离")) return null;
             if (Closing.Any(c.Contains)) return One("对手距离", 1, Closing, c);
             return One("对手距离", 0, Far, c);
+        }
+
+        // "对手的场罩住我方", "我方在对手的场里", "对手的场正在成形". Without a field nothing is told about it.
+        static Func<JToken, bool> Field(string c)
+        {
+            var whose = Regex.Match(c, "(我方|对手)(放下|放)?的?场");
+            if (!whose.Success || Regex.IsMatch(c, "不|没|或")) return null;
+            string field = whose.Groups[1].Value + "的场", rest = c.Remove(whose.Index, whose.Length);
+            bool forming = rest.Contains("正在成形"), both = rest.Contains("双方"), me = both || rest.Contains("我方"), foe = both || rest.Contains("对手");
+            if (!Plain(Regex.Replace(rest, "正在成形|罩住|里面", ""))) return null;
+            return state =>
+            {
+                string said = ((string)state["场"] ?? "").Split('；').FirstOrDefault(f => f.StartsWith(field));
+                return said != null && (!forming || said.Contains("成形")) && (!me || said.EndsWith("我方") || said.EndsWith("双方")) && (!foe || said.EndsWith("罩住对手") || said.EndsWith("双方"));
+            };
         }
 
         static string Part(JToken state, string item, int part)
