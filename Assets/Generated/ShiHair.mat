@@ -1,0 +1,81 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: ShiHair
+  m_Shader: {fileID: 4800000, guid: 51ec4334c6f9946f4a980973b56a983f, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords:
+  - _CUT
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _Face2D:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _FaceHeight2D:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _FaceNormal2D:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Fret2D:
+        m_Texture: {fileID: 2800000, guid: 07493aa3e9eb94e3c8821589d12803e2, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Mask2D:
+        m_Texture: {fileID: 2800000, guid: c0da6254572514a928a2a54c1a485f43, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Normal2D:
+        m_Texture: {fileID: 2800000, guid: 4688668dc5be44759bde709e3c30eddf, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Strand2D:
+        m_Texture: {fileID: 2800000, guid: 9bfd3e55a2e824eaf99621d8438b70b6, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Cut: 1
+    - _Dust: 0
+    - _Flesh: 0
+    - _Flutter: 0.03
+    - _Fuzz: 0
+    - _Hair: 1
+    - _Holes: 0
+    - _Locks: 1
+    - _Metal: 0
+    - _Painted: 0
+    - _Relief: 0
+    - _Size: 1
+    - _Smooth: 0.24
+    - _Thread: 0
+    - _Through: 0.25
+    - _Torn: 0
+    m_Colors:
+    - _Ahead: {r: 0, g: 0, b: 1, a: 0}
+    - _BaseColor: {r: 0.3958812, g: 0.3810918, b: 0.37804854, a: 1}
+    - _FretColor: {r: 0, g: 0, b: 0, a: 0}
+    - _Right: {r: 1, g: 0, b: 0, a: 0}
+    - _Rim: {r: 0, g: 0, b: 0, a: 0}
+    - _Wave: {r: 0, g: 0, b: 0, a: 0}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
