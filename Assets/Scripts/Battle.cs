@@ -22,6 +22,7 @@ namespace Mindsea.Game
         public BattleCamera view;
         public BattleHud hud;
         public VeinView vein;
+        public FieldView fields;
         public ThreatView threats;
         public Person[] people;                 // everybody who can be chosen, the first two are the default
         public WeaponView lightSword, heavySword, stone;
@@ -533,7 +534,7 @@ namespace Mindsea.Game
         // What the keys asked for against what came of it, for the person and for the record.
         void Compare()
         {
-            for (int i = 0; i < World.EventCount; i++) if (World.Events[i].Kind == EventKind.Cast) refusals[World.Events[i].Side] = null;
+            for (int i = 0; i < World.EventCount; i++) if (World.Events[i].Kind == EventKind.Cast || World.Events[i].Kind == EventKind.Field) refusals[World.Events[i].Side] = null;
             for (int side = 0; side < 2; side++)
             {
                 if (refusals[side] != null)
@@ -612,6 +613,10 @@ namespace Mindsea.Game
                     pilots[e.Side].Cast("Spell");
                     Sounds.Play("Cast", at, 0.9f);
                     Effects.Burst(Effects.Look("spell-cast", Shown.builds[e.Side].SpellLook, spellCast), at, direction, qiColors[e.Side]);
+                    break;
+                case EventKind.Field:
+                    pilots[e.Side].Cast("Spell");
+                    Sounds.Play("Cast", at, 0.9f);
                     break;
                 case EventKind.Burst:
                     Sounds.Play("Burst", at);
@@ -818,6 +823,7 @@ namespace Mindsea.Game
             else threats.Hide();
             ShowSight(at);
             vein.Show(World, qiColors, setup.Open);
+            fields.Show(World, loadouts, qiColors);
             if (setup.Open) return;
             hud.Show(World, view.GetComponent<Camera>(), qiColors, player?.Focus ?? 1);
             if (Playing) hud.Guard(World, player.ChangeDown && !over);

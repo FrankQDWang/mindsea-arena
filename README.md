@@ -6,7 +6,7 @@ MindSea Arena（识海·演法场）：一款 3D 实时斗法游戏。没有预�
 
 ## 现状
 
-可以亲自上场对战 Agent，也可以看两个 Agent 对战。兵器、功法、法术和符咒都已接入。
+可以亲自上场对战 Agent，也可以看两个 Agent 对战。兵器、功法、法术、场和符咒都已接入。
 
 ![打的时候的画面](docs/images/duel.jpg)
 
@@ -80,6 +80,12 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 ## 右键护身
 
 自带的招式，右键都是保护自己：多数按住就让剑自动护身，听风、镇岳要自己用准星对着来剑，锋盾是人让开。按住时血条上方写“护身中”；照现在的消耗，灵力 30 秒内会见底，就写还能撑几秒。
+
+## 场
+
+带 `field.self.mind`（放在自己身边）或 `field.aim.mind`（放向准星那边）的招式，按 E 会放下一个场：半径 3.5 米的一个球，0.4 秒成形，最多维持 4 秒，里面不分敌我都受它的力。它和灵团共用 E，一套只能带一样。自带的“寒潭”就是一套。
+
+球的颜色是放的人的灵气色。里面的光点由这个场自己的 `mind` 推着走，所以看光点就知道它是吸、是推、是往一边刮，还是让东西停住。快用完时球壁会破开，E 的圆盘也跟着变空。画法在 `FieldView.cs` 和 `Assets/Shaders/FieldShell.shader`。
 
 ## 右键试炼
 
@@ -156,7 +162,7 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 | --- | --- |
 | `press` `release` | 真人的手指按下、松开：`left` `right` `cast`。键盘 J、K 也算左右键 |
 | `on` `off` `focus` | 功法实际收到的 `held`、`alt` 和选中的兵器。轻点会比手指多算一会儿 |
-| `cast` `refused` `burst` | 法术放出、没放出和原因、炸开 |
+| `cast` `refused` `burst` | 法术或场放出、没放出和原因、灵团炸开 |
 | `steer` | 谁在带人物走：`own` 按键，`auto` 功法，`dodge` 功法在避让，`still` 没动。由指令推算，变化要持续 0.1 秒才记 |
 | `launch` | 兵器开始冲向对手。由速度和方向推算，不是规则里的事件 |
 | `key` | 右键此刻的状况。对战里：`heard` 收到但没改变什么，`striking` 同样没改变什么，而且剑还在刺，`acting` 剑或人因为它换了动作，`off` 没按。试炼里：`heard` 会改变身法，`covered` 本来会，但功法正忙着躲来剑，`idle` 按不按都一样 |

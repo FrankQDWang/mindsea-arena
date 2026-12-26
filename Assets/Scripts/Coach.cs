@@ -112,7 +112,7 @@ namespace Mindsea.Game
             else if (bySword || KeyGuide.SteersByKey(build))
                 Step(change + KeyGuide.TwoFingers, m => m.Player.Change > 0, "右键");
             if (build[3] != null)
-                Step(build[3].Keys.TryGetValue(KeyGuide.Cast, out string cast) ? cast : "放出法术", m => m.World.SpellIndex(0) >= 0 && m.World.B[m.World.SpellIndex(0)] != null, "E");
+                Step(build[3].Keys.TryGetValue(KeyGuide.Cast, out string cast) ? cast : build[3].Kind == PartKind.Field ? "放出一个场" : "放出法术", m => Readings.SpellOut(m.World, 0), "E");
             Part alone = weapons.FirstOrDefault(w => !w.TakesKeys);
             if (alone != null) Say("另一把剑不用管" + (alone.Keys.TryGetValue(KeyGuide.Auto, out string itself) ? "：" + itself.Replace("，不用管它", "") : "，它自己会动"), m => true);
         }
@@ -146,7 +146,7 @@ namespace Mindsea.Game
             if (bySword || KeyGuide.SteersByKey(build))
                 Add(new[] { "右键" }, ((bySword ? Of(KeyGuide.Change) : null) ?? KeyGuide.ChangeOfBody(build)) + KeyGuide.TwoFingers, m => m.ChangeMatters && (m.Threatened || Time(m) > 12), m => m.Player.Change > 0);
             if (build[3] != null)
-                Add(new[] { "E" }, build[3].Keys.TryGetValue(KeyGuide.Cast, out string cast) ? cast : "放出法术", m => Time(m) > 5 && Readings.SpellWait(m.World, 0) == null, m => m.World.SpellIndex(0) >= 0 && m.World.B[m.World.SpellIndex(0)] != null);
+                Add(new[] { "E" }, build[3].Keys.TryGetValue(KeyGuide.Cast, out string cast) ? cast : build[3].Kind == PartKind.Field ? "放出一个场" : "放出法术", m => Time(m) > 5 && Readings.SpellWait(m.World, 0) == null, m => Readings.SpellOut(m.World, 0));
             if (walks) Add(new string[0], "站进地上的光圈，独占 90 秒也能赢", m => m.World.Laws.VeinTicks > 0 && (m.World.VeinHolder == 1 || Time(m) > 15) && !m.World.InVein(0), m => stood > 0.5f, 8);
             if (weapons.Length > 1) Add(new[] { "1", "2" }, "换一把兵器指挥", m => Time(m) > 10, m => m.Player.Focus != focus);
             // Each on its own: who has found the way up has not found the way down yet.

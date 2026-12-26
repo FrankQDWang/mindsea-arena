@@ -7,11 +7,12 @@ using UnityEngine;
 
 namespace Mindsea.Game
 {
-    public enum PartKind { Weapon, Body, Spell, Talisman }
+    public enum PartKind { Weapon, Body, Spell, Talisman, Field }
 
     /// <summary>One technique file, usable in any build.</summary>
     public sealed class Part
     {
+        public const string FieldOnSelf = "field.self.mind", FieldAlongAim = "field.aim.mind";
         public PartKind Kind;
         public string Source, File, Text, Note;
         public string Material;     // weapons only
@@ -30,6 +31,7 @@ namespace Mindsea.Game
                     case PartKind.Weapon: return Source + " · " + (Material == "light" ? "轻剑" : Material == "heavy" ? "重剑" : "石块");
                     case PartKind.Body: return Source + " · 功法";
                     case PartKind.Spell: return Source + " · 法术";
+                    case PartKind.Field: return Source + (File == FieldOnSelf ? " · 场（放在身边）" : " · 场（放向准星）");
                     default: return Source + " · 符";
                 }
             }
@@ -155,6 +157,9 @@ namespace Mindsea.Game
                 catch (IOException) { }                     // it was moved away while we were reading
                 catch (UnauthorizedAccessException) { }
             }
+            // Said by the field, which is the one of the two that goes into a build.
+            if (kit.Parts.Count(p => p.Kind == PartKind.Spell || p.Kind == PartKind.Field) > 1)
+                foreach (Part field in kit.Parts.Where(p => p.Kind == PartKind.Field)) field.Error = field.Error ?? "灵团和场共用施法键，一套只能带一样";
             return kit;
         }
 
@@ -175,6 +180,7 @@ namespace Mindsea.Game
             looks.TryGetValue(name[0], out part.Look);
             if (file.Name == "body.mind") part.Kind = PartKind.Body;
             else if (file.Name == "spell.mind") part.Kind = PartKind.Spell;
+            else if (file.Name == Part.FieldOnSelf || file.Name == Part.FieldAlongAim) part.Kind = PartKind.Field;
             else if (name.Length == 3 && (name[0] == "talisman1" || name[0] == "talisman2") && ReadTarget(name[1], out part.Target)) part.Kind = PartKind.Talisman;
             else if (name.Length == 3 && int.TryParse(name[0], out _))
             {
@@ -196,6 +202,7 @@ namespace Mindsea.Game
                 Mind mind = Mind.Compile(part.Text);
                 part.Cost = mind.Cost;
                 if (mind.IsTalisman != (part.Kind == PartKind.Talisman)) part.Error = "语言版本不对";
+                if (part.Kind == PartKind.Field && mind.NotForFields != null) part.Error = "场里不能用 " + mind.NotForFields;
             }
             catch (FormatException e) { part.Error = "写法有误：" + e.Message; }
             kit.Parts.Add(part);

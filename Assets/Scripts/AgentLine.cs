@@ -117,9 +117,9 @@ namespace Mindsea.Game
             for (int i = 0; i < world.EventCount; i++)
             {
                 WorldEvent e = world.Events[i];
-                string what = e.Kind == EventKind.Cast ? "放出法术" : e.Kind == EventKind.Burst ? "的法术炸开" : "的符咒触发";
+                string what = e.Kind == EventKind.Cast ? "放出法术" : e.Kind == EventKind.Burst ? "的法术炸开" : e.Kind == EventKind.Field ? "放下一个场" : "的符咒触发";
                 Tell(world, e.Side, "你" + what, false);
-                Tell(world, 1 - e.Side, "对手" + what, e.Kind == EventKind.Cast);
+                Tell(world, 1 - e.Side, "对手" + what, e.Kind == EventKind.Cast || e.Kind == EventKind.Field);
             }
             if (world.VeinHolder != veinHolder)
             {
@@ -387,6 +387,12 @@ namespace Mindsea.Game
             if (own) told["qi_percent"] = Mathf.RoundToInt(20 * world.Qi[side] / world.Laws.Qi) * 5;
             told["vein_seconds"] = Mathf.FloorToInt(world.VeinHeld[side] * Arena.Dt);
             if (!own) return told;
+            if (world.HasField(side))
+            {
+                string no = Readings.SpellWait(world, side);
+                told["spell"] = no == null ? "就绪" : no.EndsWith(" 秒") ? "还要 " + no : no;
+                return told;
+            }
             int spell = world.SpellIndex(side);
             float wait = (world.SpellReadyAt[side] - world.Tick) * Arena.Dt;
             told["spell"] = spell < 0 ? "没带" : world.B[spell] != null ? "飞行中" : wait > 0 ? "还要 " + Mathf.CeilToInt(wait) + " 秒" : world.Qi[side] < world.Laws.SpellCost ? "灵力不足" : "就绪";

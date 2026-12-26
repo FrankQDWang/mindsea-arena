@@ -245,7 +245,7 @@ const int Look = 9;                 // steps between two glimpses of the fight. 
             float lead = world.HP[side] - world.HP[1 - side];
             int spell = world.SpellIndex(side);
             bool mine = world.InVein(side), theirs = world.InVein(1 - side);
-            return new JObject
+            var told = new JObject
             {
                 ["来袭"] = Coming(world, side),
                 ["对手距离"] = (distance < 4 ? "贴身" : distance < 8 ? "近" : distance < 13 ? "中" : "远") + "，" + (closing > 1.5f ? "在靠近" : closing < -1.5f ? "在远离" : "不变"),
@@ -254,8 +254,26 @@ const int Look = 9;                 // steps between two glimpses of the fight. 
                 ["我方的灵力"] = Qi(world, side),
                 ["血量"] = lead > 8 ? "我方领先" : lead < -8 ? "我方落后" : "差不多",
                 ["灵脉"] = (mine && theirs ? "双方都在" : mine ? "只有我方" : theirs ? "只有对手" : "没人") + "，我方离灵脉" + (mine ? "很近，就在里面" : (me.P - world.Laws.Vein).Length() < 9 ? "不远" : "很远"),
-                ["我方的法术"] = spell < 0 ? "没带" : world.B[spell] == null && world.Tick >= world.SpellReadyAt[side] && world.Qi[side] >= world.Laws.SpellCost ? "就绪" : "没就绪",
+                ["我方的法术"] = world.HasField(side) ? world.Tick >= world.FieldReadyAt[side] && world.Qi[side] >= world.Laws.FieldCost ? "就绪" : "没就绪"
+                    : spell < 0 ? "没带" : world.B[spell] == null && world.Tick >= world.SpellReadyAt[side] && world.Qi[side] >= world.Laws.SpellCost ? "就绪" : "没就绪",
             };
+            string fields = Fields(world, side);
+            if (fields != "") told["场"] = fields;
+            return told;
+        }
+
+        // Fields that are up or forming, and whom they hold. Empty when there is none, which is most of the time.
+        static string Fields(Arena world, int side)
+        {
+            var told = new List<string>();
+            for (int s = 0; s < 2; s++)
+            {
+                if (!world.HasField(s) || world.Tick >= world.FieldEnd[s]) continue;
+                bool Holds(int pilot) => (world.B[pilot].P - world.FieldAt[s]).Length() <= world.Laws.FieldRadius;
+                bool me = Holds(side), foe = Holds(1 - side);
+                told.Add((s == side ? "我方的场" : "对手的场") + (world.FieldOpen(s) ? "" : "正在成形，") + (me && foe ? "罩住双方" : me ? "罩住我方" : foe ? "罩住对手" : "里面没有人"));
+            }
+            return string.Join("；", told);
         }
 
         static string Qi(Arena world, int side)

@@ -151,14 +151,15 @@ namespace Mindsea.Game
 
         void ShowSpell(Arena world, float passed)
         {
-            int index = world.SpellIndex(0);
-            spellBack.gameObject.SetActive(index >= 0);
-            if (index < 0) return;
+            bool field = world.HasField(0), any = field || world.SpellIndex(0) >= 0;
+            spellBack.gameObject.SetActive(any);
+            if (!any) return;
             refused -= passed;
-            bool flying = world.B[index] != null, ready = Readings.SpellWait(world, 0) == null;
-            float wait = (world.SpellReadyAt[0] - world.Tick) / (world.Laws.SpellGap / Arena.Dt);
-            spell.fillAmount = flying ? 0 : 1 - Mathf.Clamp01(wait);
-            spell.color = refused > 0 ? Ui.Warning : ready ? Breath : new Color(0.36f, 0.50f, 0.54f, 0.8f);
+            bool flying = Readings.SpellOut(world, 0), ready = Readings.SpellWait(world, 0) == null;
+            float wait = field ? (world.FieldReadyAt[0] - world.Tick) / ((world.Laws.FieldGap - world.Laws.FieldForm - world.Laws.FieldLife) / Arena.Dt) : (world.SpellReadyAt[0] - world.Tick) / (world.Laws.SpellGap / Arena.Dt);
+            // While a field is up the disc empties with it.
+            spell.fillAmount = flying ? field ? Readings.FieldLeft(world, 0) : 0 : 1 - Mathf.Clamp01(wait);
+            spell.color = refused > 0 ? Ui.Warning : ready || flying ? Breath : new Color(0.36f, 0.50f, 0.54f, 0.8f);
             spellKey.color = ready ? Ui.OnOwn : Ui.Faint;
             spellKey.GetComponent<Shadow>().enabled = !ready;
             spellBack.rectTransform.anchoredPosition = new Vector2(276 + (refused > 0 ? 5 * Mathf.Sin(refused * 60) : 0), 26);
