@@ -25,6 +25,7 @@ namespace Mindsea.Game
         readonly GameObject vein;
         readonly float[] behind = { 1, 1 };
         float refused, strained;
+        Image named;
         bool own, two, training, guards;
         const float Slow = 1.5f;        // seconds over which the use of qi is evened out
         const float Soon = 30;          // seconds: a guard that lasts longer needs no number
@@ -41,6 +42,7 @@ namespace Mindsea.Game
                 life[side] = Ui.Bar(parent, end, at, size, Blood, 0);
                 wound[side] = Ui.Fill(life[side].transform.parent, size - new Vector2(4, 4), Lost);
                 life[side].transform.SetAsLastSibling();
+                if (side == 1) named = Ui.Shade(parent, end, new Vector2(0, -24), new Vector2(240, 54));      // or it is lost against the sun
                 names[side] = Ui.Label(parent, end, side == 0 ? new Vector2(0, 66) : new Vector2(0, -24), new Vector2(620, 34), 22, TextAnchor.MiddleCenter);
             }
             qi = Ui.Bar(parent, Bottom, new Vector2(0, 35), new Vector2(460, 12), Breath, 0);
@@ -75,6 +77,7 @@ namespace Mindsea.Game
             training = battle.Shown.Training;
             names[0].text = own ? "" : battle.NameOf(0);
             names[1].text = battle.NameOf(1);
+            named.enabled = names[1].text != "";
             guards = own && KeyGuide.Guards(battle.Shown.builds[0]);
             qiWas = use = guarded = told = 0;
             vein.SetActive(false);

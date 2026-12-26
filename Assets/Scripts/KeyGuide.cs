@@ -97,7 +97,7 @@ namespace Mindsea.Game
                 Line("升、降", "空格", "Shift");
             }
             Text rest = Ui.Label(rows, new Vector2(0, 1), new Vector2(0, y - 6), new Vector2(Width - 120, 64), 20, TextAnchor.MiddleCenter);
-            rest.text = "触控板：一指按是左键，两指一起按是右键\nQ 自由视角        R 重来        M 静音        Tab 换招式";
+            rest.text = "触控板：一指按是左键，两指一起按是右键\nQ 自由视角        R 重来        M 静音        L 剑尖的预测线        Tab 换招式";
             rest.color = Ui.Faint;
             return y - 76;
         }

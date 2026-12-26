@@ -14,7 +14,7 @@ namespace Mindsea.Game
     /// </summary>
     public sealed class Battle : MonoBehaviour
     {
-        const string SavedMatch = "match";
+        const string SavedMatch = "match", NoLine = "no line";
         const float ReadySeconds = 1.2f;        // a breath between the start and the first strike
         const float PreviewDistance = 4.5f;     // close enough to fit between the panels of the setup screen, on 16:9; closer on a less wide screen
         const float HealAfter = 2.5f;           // training only: seconds without a hit until life is full again
@@ -68,6 +68,7 @@ namespace Mindsea.Game
         readonly InputFrame[] input = new InputFrame[2];
         readonly StrikeWatch strikes = new StrikeWatch();
         readonly MissWatch misses = new MissWatch();
+        readonly HomeWatch home = new HomeWatch();
         readonly ChangeWatch change = new ChangeWatch();
         readonly List<WeaponView> weapons = new List<WeaponView>();
         readonly GameObject[] spells = new GameObject[2];
@@ -319,6 +320,7 @@ namespace Mindsea.Game
             if (Drill != null) (record.Report.Sides[0].PlayedBy, record.Report.Sides[1].PlayedBy) = ("人（试炼，只管右键）", "试炼对手");
             strikes.Restart(World);
             misses.Restart();
+            home.Restart();
             change.Restart();
             pending = 0;
             lastHit = roundDamage = sinceHit = 0;
@@ -372,6 +374,7 @@ namespace Mindsea.Game
         void Update()
         {
             if (Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame && !trialPages.Writing) Sounds.ToggleMute();
+            if (Keyboard.current != null && Keyboard.current.lKey.wasPressedThisFrame && !setup.Open && !trialPages.Writing) PlayerPrefs.SetInt(NoLine, 1 - PlayerPrefs.GetInt(NoLine));
             if (!setup.Open) HandleKeys();
             if (setup.Open)
             {
@@ -526,6 +529,7 @@ namespace Mindsea.Game
             for (int i = 0; i < World.ImpactCount; i++) Sound(World.Impacts[i]);
             for (int i = 0; i < World.EventCount; i++) Show(World.Events[i]);
             HearVein();
+            if (Playing && Trial == null && Drill == null && home.Read(World, 2 * input[0].Focus)) Sounds.Play("Home", 0.45f);
             if (Playing && Drill == null) WatchBlades();
             if (Shown.Training) Train(hurt);
             else if (World.Finished) Finish();
@@ -766,6 +770,7 @@ namespace Mindsea.Game
             WeaponView w = weapons[blade];
             w.way = null;
             bool mine = blade % 2 == 0;
+            if (mine && PlayerPrefs.GetInt(NoLine) == 1) return;
             if (!FromBehind || !BladeSight.Mark || over || setup.Open || Trial != null || Drill != null || (mine ? blade != 2 * input[0].Focus || strikes.Blades[blade].State < BladeState.Strike || !BladeSight.IsOut(World, blade / 2) : strikes.Blades[blade].State != BladeState.Strike)) return;
             w.meets = strikes.Blades[blade].State == BladeState.Strike & Flight.Passes(World, blade, out float after) <= 0;
             if (mine || w.meets) w.way = World.B[blade].Velocity.ToUnity() * (w.meets ? after : Flight.Ahead);

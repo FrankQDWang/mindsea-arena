@@ -120,3 +120,7 @@ t = time(0.09)
 save("Click", struck(t, [(1250, 1, 0.012), (2500, 0.4, 0.006)]), 0.4)
 
 save("Wind", looped(lambda t: band(noise(t), 90, 520) * (1 + 0.35 * np.sin(2 * np.pi * t / 6) + 0.2 * np.sin(2 * np.pi * t / 4)) + 0.10 * band(noise(t), 700, 1800), 12, 2), 0.5, loop=True)
+
+# The own sword is back: a small clear bell, far above the clash of blades and softer. It stays last, so that the noise in the others does not change.
+t = time(0.5)
+save("Home", struck(t, [(1568, 1, 0.13), (2352, 0.55, 0.10), (3136, 0.25, 0.06)]) * rise(t, 0.004), 0.4)

@@ -78,4 +78,28 @@ namespace Mindsea.Game
             return !touched && gap <= Worth;
         }
     }
+
+    /// <summary>Notices when a sword that was away is back with its pilot.</summary>
+    public sealed class HomeWatch
+    {
+        const float Near = 2.6f, Away = 5;      // metres from the pilot: at home, and far enough to have been gone
+        const int Gone = 30;                    // steps it has to have been out
+
+        int blade, since;
+        bool far;
+
+        public void Restart() { since = 0; far = false; }
+
+        /// <summary>Call after every step. True in the step in which the blade is back.</summary>
+        public bool Read(Arena world, int blade)
+        {
+            if (blade != this.blade) { this.blade = blade; Restart(); }
+            if (blade < 2 || blade >= 2 + 2 * world.WeaponSlots || world.B[blade] == null) return false;
+            float away = (world.B[blade].P - world.B[blade % 2].P).Length();
+            if (away > Near) { since++; far |= away > Away; return false; }
+            bool back = far && since >= Gone;
+            Restart();
+            return back;
+        }
+    }
 }

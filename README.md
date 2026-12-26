@@ -141,7 +141,7 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 
 ## 声音
 
-音效由 `SoundSource/sounds.py` 合成，改动后重新运行 `python3 SoundSource/sounds.py Assets/Sound`（需要 numpy）。游戏里按 M 静音。
+音效由 `SoundSource/sounds.py` 合成，改动后重新运行 `python3 SoundSource/sounds.py Assets/Sound`（需要 numpy）。游戏里按 M 静音。自己指挥的剑飞出去再回到身边时，会轻轻响一声（`Home`，由 `HomeWatch` 判断）。
 
 ## 战斗记录
 
