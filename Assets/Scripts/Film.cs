@@ -103,22 +103,29 @@ namespace Mindsea.Game
             film.done = () => quit(0);
         }
 
-        int near, hidden, turned;
+        int near, turned;
+        readonly int[] seen = new int[3], hidden = new int[3];       // by how far apart the two are: up to 4, 8 and 16 m
         float yaw;
 
         // Counts the pictures of a played fight in which the person's own pilot stands before the foe, and those
-        // in which the view turns too fast to follow. Only while the two are close.
+        // near the foe in which the view turns too fast to follow.
         void Look()
         {
             if (!play || battle.Over || battle.World.Tick == 0) return;
             float was = yaw;
             yaw = lens.transform.eulerAngles.y;
             Vector3 mine = lens.transform.InverseTransformPoint(battle.World.B[0].P.ToUnity()), theirs = lens.transform.InverseTransformPoint(battle.World.B[1].P.ToUnity());
-            if ((mine - theirs).magnitude > 4) return;
-            near++;
-            if (Mathf.Abs(Mathf.DeltaAngle(was, yaw)) * 30 > 180) turned++;
+            float apart = (mine - theirs).magnitude;
+            if (apart > 16) return;
+            if (apart <= 4)
+            {
+                near++;
+                if (Mathf.Abs(Mathf.DeltaAngle(was, yaw)) * 30 > 180) turned++;
+            }
+            int band = apart <= 4 ? 0 : apart <= 8 ? 1 : 2;
+            seen[band]++;
             float across = Mathf.Abs(mine.x / mine.z - theirs.x / theirs.z), up = Mathf.Abs(mine.y / mine.z - theirs.y / theirs.z);
-            if (theirs.z < 0.3f || across < 0.4f / mine.z + 0.15f / theirs.z && up < 0.9f / mine.z) hidden++;
+            if (theirs.z < 0.3f || across < 0.4f / mine.z + 0.15f / theirs.z && up < 0.9f / mine.z) hidden[band]++;
         }
 
         static bool Given(string name) => Array.IndexOf(Environment.GetCommandLineArgs(), name) >= 0;
@@ -272,7 +279,7 @@ namespace Mindsea.Game
             if (++saved < frames) return;
             string slowest = string.Join(", ", Enumerable.Range(0, frames).OrderByDescending(i => drawn[i]).Take(8).Select(i => $"{i}: {drawn[i]:0}"));
             drawn.Sort();
-            if (near > 0) Debug.Log($"Close: {near} pictures nearer than 4 m, foe hidden in {100 * hidden / near}%, view turning faster than half a round a second in {100 * turned / near}%");
+            if (seen.Sum() > 0) Debug.Log("Close: foe hidden in " + string.Join(", ", seen.Select((n, k) => $"{(n == 0 ? 0 : 100 * hidden[k] / n)}% of {n} up to {4 << k} m")) + $"; view turning faster than half a round a second in {(near == 0 ? 0 : 100 * turned / near)}% up to 4 m");
             Debug.Log($"Film: {frames} pictures of {width} x {height}, each drawn in {drawn[frames / 2]:0.0} ms (median), {drawn[frames * 99 / 100]:0.0} ms (99 in 100). Slowest, by number: {slowest}");
             sound.Dispose();
             AudioRenderer.Stop();

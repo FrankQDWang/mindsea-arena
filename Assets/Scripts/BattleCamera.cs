@@ -19,7 +19,7 @@ namespace Mindsea.Game
         // Places beside the pilot, in metres to the right. The view slides to another one before a pillar gets in the way.
         static readonly float[] Sides = { 0.9f, -0.9f, 2.2f, -2.2f };
         const float Early = 0.9f, Tight = 0.3f;         // free space around a pillar: to start sliding, and to stay out of it
-        const float Loose = 8, Touching = 3;            // metres between the two where the view begins and ends to step aside
+        const float Loose = 12, Touching = 3;           // metres between the two where the view begins and ends to step aside
         const float SlideTime = 0.22f, StayTime = 1;    // seconds
 
         public float Yaw { get; private set; }
