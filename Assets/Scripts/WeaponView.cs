@@ -12,6 +12,7 @@ namespace Mindsea.Game
     {
         public TrailRenderer trail;
         public GameObject model, gather;
+        public SwordLight beacon;
         public bool rolls;                  // a stone turns over in flight, faster the faster it is
         const float FlyingSpeed = 6;
         const float NearView = 8, MostGrown = 3f;     // from this distance on the light around the blade grows, so it stays as easy to find
@@ -32,6 +33,7 @@ namespace Mindsea.Game
         BladeState before;
         Vector3 lastVelocity, tumbleAxis;
         Quaternion upright;
+        Vector3 size;
         bool dropped;
         float fallSpeed, floor, rolled, rolling;
         float bareUntil, tumble;            // tumble: degrees left to turn
@@ -43,6 +45,8 @@ namespace Mindsea.Game
                 Destroy(model);
                 model = Instantiate(look, transform, false);
             }
+            size = model.transform.localScale;
+            beacon.Restart(qi, model.transform);
             flight = Sounds.Flight(gameObject);
             trailWidth = trail.widthMultiplier;
             trailTime = trail.time;
@@ -71,6 +75,7 @@ namespace Mindsea.Game
             if (dropped) return;
             dropped = true;
             trail.emitting = false;
+            beacon.Hide();
             Gathers(false);
             foreach (ParticleSystem part in halo) part.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             Sounds.SetSpeed(flight, 0);
@@ -81,6 +86,7 @@ namespace Mindsea.Game
         void Fall()
         {
             float dt = Time.deltaTime;
+            model.transform.localScale = Vector3.Lerp(size, model.transform.localScale, Mathf.Exp(-4 * dt));
             bool stage = new Vector2(transform.position.x, transform.position.z).magnitude < Edge;
             floor = stage ? rolls ? 0.24f : Lying : -60;
             charge = Mathf.MoveTowards(charge, 0, 1.5f * dt);
@@ -134,14 +140,16 @@ namespace Mindsea.Game
             trail.endColor = streak;
             trail.time = trailTime * Mathf.Lerp(1, 0.55f, leaves);
             if (!view) view = Camera.main;
-            float grown = Mathf.Clamp(Vector3.Distance(view.transform.position, position) / NearView, 1, MostGrown);
-            trail.widthMultiplier = trailWidth * grown * Mathf.Lerp(0.35f + 0.4f * nears, 1.25f, force);
+            float distance = Vector3.Distance(view.transform.position, position), grown = Mathf.Clamp(distance / NearView, 1, MostGrown);
+            model.transform.localScale = size * SwordLight.Grown(distance);
+            beacon.Show(view, distance, force);
+            trail.widthMultiplier = trailWidth * grown * Mathf.Lerp(0.45f + 0.35f * nears, 1.1f, force);
             // At rest close by, only a thin shine on the steel. Far off it keeps its full size, or it could not be found.
             float shine = Mathf.Lerp(0.5f, 1, Mathf.Max(charge, (grown - 1) / (MostGrown - 1)));
-            shine *= 1 + 0.3f * nears - 0.4f * leaves;
+            shine *= (1 + 0.3f * nears - 0.4f * leaves) * Mathf.Lerp(1, 0.55f, (grown - 1) / (MostGrown - 1));        // from afar the sword of light takes over
             foreach (ParticleSystem part in halo)
             {
-                part.transform.localScale = Vector3.one * grown * shine;
+                part.transform.localScale = Vector3.one * grown * shine * 0.8f;
                 ParticleSystem.LightsModule lights = part.lights;
                 // A blade at rest hangs beside its pilot and would paint the face.
                 if (lights.enabled) lights.intensityMultiplier = lamp * Mathf.Lerp(0.12f, 1, Mathf.InverseLerp(0.1f, 0.6f, charge));

@@ -129,6 +129,34 @@ def shockwave():
 TRIGRAMS = ("111", "011", "010", "001", "000", "100", "101", "110")  # clockwise from the top, inner line first
 
 
+def ward():
+    """The ward that flares up where a guard holds: the eight trigrams round a heart of tortoise shell, broken towards the rim."""
+    x, y = grid(512, 512)
+    r, size = np.hypot(x, y), 0.20
+    best, second, cell = np.full(x.shape, 9.0), np.full(x.shape, 9.0), np.zeros(x.shape)
+    for row in range(-8, 9):
+        for column in range(-8, 9):
+            cx, cy = (column + 0.5 * (row % 2)) * size, row * size * 0.866
+            d = np.hypot(x - cx, y - cy)
+            nearer = d < best
+            second = np.where(nearer, best, np.minimum(second, d))
+            best = np.where(nearer, d, best)
+            cell = np.where(nearer, (math.sin(cx * 91.7 + cy * 47.3) * 43758.5) % 1, cell)
+    shell = np.exp(-((second - best) / 0.014) ** 2) * smooth(0.62 - r + 0.40 * (cell - 0.5), 0, 0.30)
+    field = np.full(x.shape, 9.0)
+    for radius, width in ((0.93, 0.010), (0.665, 0.004)):
+        np.minimum(field, np.abs(r - radius) - width, out=field)
+    for i, lines in enumerate(TRIGRAMS):
+        t = 2 * math.pi * i / 8
+        out, side = np.array((math.sin(t), math.cos(t))), np.array((math.cos(t), -math.sin(t)))
+        for k, line in enumerate(lines):
+            for s0, s1 in (((-0.13, 0.13),) if line == "1" else ((-0.13, -0.03), (0.03, 0.13))):
+                centre = out * (0.735 + 0.062 * k)
+                stroke(field, x, y, (centre + side * s0, centre + side * s1), (0.015, 0.015), False)
+    line = smooth(-field, -0.004, 0.004) + 0.22 * np.exp(-np.clip(field, 0, None) / 0.02) * (r < 0.99)
+    save("Ward", np.maximum(line, 0.8 * shell) + 0.10 * np.exp(-(r / 0.4) ** 2))
+
+
 def spell_circle():
     x, y = grid(1024, 1024)
     r, a = np.hypot(x, y), np.arctan2(x, y)  # clockwise from the top
@@ -343,7 +371,7 @@ def threat_ring():
     marker("ThreatRing", np.minimum(np.abs(r - 0.82) - 0.030, marks))
 
 
-for draw in (flame, bolt, swoosh, frost, soft, threat_arrow, threat_ring):
+for draw in (flame, bolt, swoosh, frost, soft, threat_arrow, threat_ring, ward):
     draw()
 
 

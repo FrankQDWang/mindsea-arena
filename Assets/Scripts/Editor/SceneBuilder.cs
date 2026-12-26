@@ -29,6 +29,7 @@ namespace Mindsea.Game.Editor
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             ArenaLook.Forget();
+            made.Clear();
             ArenaLook.Light();
             ArenaLook.Grade();
             ArenaLook.Dress(Model("Stage", null));
@@ -202,6 +203,10 @@ namespace Mindsea.Game.Editor
             root.trail.widthMultiplier *= trailWidth;
             PrefabUtility.InstantiatePrefab(Effect("SwordGlow"), root.transform);
             root.gather = (GameObject)PrefabUtility.InstantiatePrefab(Effect("SwordGather"), root.transform);
+            root.beacon = root.gameObject.AddComponent<SwordLight>();
+            root.beacon.blade = Shape(PrimitiveType.Quad, "Sword Light", root.transform);
+            root.beacon.thread = Shape(PrimitiveType.Quad, "Sword Light", root.transform);
+            root.beacon.mark = Shape(PrimitiveType.Quad, "Sword Mark", root.transform);
             root.gameObject.SetActive(false);
             return root;
         }
@@ -215,14 +220,17 @@ namespace Mindsea.Game.Editor
             return root;
         }
 
+        static readonly System.Collections.Generic.HashSet<string> made = new System.Collections.Generic.HashSet<string>();     // several swords share one
+
         static Renderer Shape(PrimitiveType type, string shader, Transform parent)
         {
             GameObject shape = GameObject.CreatePrimitive(type);
             Object.DestroyImmediate(shape.GetComponent<Collider>());
             shape.name = shader;
             shape.transform.SetParent(parent, false);
-            var material = new UnityEngine.Material(Shader.Find("MindSea/" + shader));
-            AssetDatabase.CreateAsset(material, Generated + "/" + shader + ".mat");
+            string path = Generated + "/" + shader + ".mat";
+            var material = made.Contains(path) ? AssetDatabase.LoadAssetAtPath<UnityEngine.Material>(path) : new UnityEngine.Material(Shader.Find("MindSea/" + shader));
+            if (made.Add(path)) AssetDatabase.CreateAsset(material, path);
             var renderer = shape.GetComponent<Renderer>();
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;

@@ -32,6 +32,8 @@ namespace Mindsea.Art.Editor
             SwordGather();
             Launch();
             Sparks();
+            Ward();
+            Clash();
             Wound();
             SpellBody();
             SpellCast();
@@ -127,6 +129,48 @@ namespace Mindsea.Art.Editor
             ParticleSystem flash = Flash(root, "Flash", "Glow", 0.16f, 1.5f, 0.2f, 1f);
             SetColor(flash, Qi);
             Save(root);
+        }
+
+        /// <summary>A guard holds: a ward of tortoise shell flares up across the blow. +Z is where the blow came from.</summary>
+        static void Ward()
+        {
+            var root = new GameObject("Ward");
+            ParticleSystem shell = Flash(root, "Shell", "Ward", 0.38f, 2.1f, 0.6f, 1.15f, true);
+            shell.transform.localPosition = new Vector3(0, 0, 0.15f);
+            Flash(root, "Ring", "Shockwave", 0.24f, 2.6f, 0.2f, 0.7f, true);
+            Shine(Flash(root, "Flash", "Glow", 0.10f, 1.3f, 0.5f, 1.2f), 8, 18);
+            Star(root, 0.16f, 2.6f);
+            Hot(Streaks(root, "Fixed Sparks", 54, 72, 5, 19, new Color(1f, 0.42f, 0.12f), 1.4f), 0.2f, 0.55f, 3.5f);
+            Streaks(root, "Shards", 24, 80, 7, 15, Qi, 0);
+            Save(root, "Assets/Art/Resources/Clashes/");
+        }
+
+        /// <summary>Two blades meet out in the field.</summary>
+        static void Clash()
+        {
+            var root = new GameObject("Clash");
+            Star(root, 0.14f, 2.0f);
+            Flash(root, "Ring", "Shockwave", 0.24f, 1.7f, 0.2f, 0.8f);
+            Shine(Flash(root, "Fixed Core", "Glow", 0.10f, 1.25f, 0.5f, 2.0f), 9, 20);
+            SetColor(root.transform.Find("Fixed Core").GetComponent<ParticleSystem>(), new Color(1f, 0.66f, 0.36f));
+            Hot(Streaks(root, "Fixed Sparks", 46, 70, 4, 17, new Color(1f, 0.26f, 0.06f), 1.6f), 0.25f, 0.7f, 3.5f);
+            Save(root, "Assets/Art/Resources/Clashes/");
+        }
+
+        // White steel light: two crossed needles.
+        static void Star(GameObject root, float seconds, float size)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                ParticleSystem needle = Flash(root, "Fixed Needle " + i, "Spark", seconds, size, 0.5f, 1.6f);
+                SetColor(needle, new Color(1f, 0.93f, 0.82f));
+                ParticleSystem.MainModule main = needle.main;
+                main.startSize3D = true;
+                main.startSizeX = 0.16f * size;
+                main.startSizeY = i == 0 ? size : 0.6f * size;
+                main.startSizeZ = 1;
+                main.startRotation = i == 0 ? 0.9f : 0.9f + Mathf.PI / 2;
+            }
         }
 
         /// <summary>A blade goes through someone. +Z is the way it went.</summary>
@@ -538,6 +582,7 @@ namespace Mindsea.Art.Editor
                 case "Shockwave": return (0.75f, 0.9f, 0.95f, 2.4f, 0.4f);
                 case "Swoosh": return (0.65f, 0.8f, 0.85f, 2.6f, 0.4f);
                 case "Flame": return (0.70f, 1.6f, 0.60f, 4f, 0.2f);
+                case "Ward": return (0.70f, 1.3f, 0.35f, 5f, 0.05f);
                 case "SpellCircle": return (0.80f, 1.1f, 0.85f, 3.5f, 0.1f);
                 default: return (0.70f, 1.2f, 0.35f, 6f, 0.05f);
             }
@@ -628,9 +673,10 @@ namespace Mindsea.Art.Editor
             EditorUtility.SetDirty(material);
         }
 
-        static void Save(GameObject root)
+        static void Save(GameObject root, string folder = Root)
         {
-            PrefabUtility.SaveAsPrefabAsset(root, Root + root.name + ".prefab");
+            Directory.CreateDirectory(folder);
+            PrefabUtility.SaveAsPrefabAsset(root, folder + root.name + ".prefab");
             Object.DestroyImmediate(root);
         }
     }

@@ -468,7 +468,7 @@ namespace Mindsea.Game
                 }
                 else if (!pilotContact && hit.Speed > 6) view.Shake(hit.Point.ToUnity(), hit.Normal.ToUnity(), Mathf.Clamp01(hit.Speed / 40) * (hit.Other >= 2 ? 0.6f : 0.35f));
                 if (hit.Body == 1 && hit.Damage >= 0.5f) hurt += hit.Damage;
-                if (hit.Speed > 3 && (!pilotContact || hit.Damage > 0))
+                if (!Effects.Parry(World, hit, qiColors) && hit.Speed > 3 && (!pilotContact || hit.Damage > 0))
                     Effects.Burst(sparks, hit.Point.ToUnity(), hit.Normal.ToUnity(), qiColors[pilotContact ? hit.Other % 2 : hit.Body % 2]);
             }
             for (int i = 0; i < World.ImpactCount; i++) Sound(World.Impacts[i]);
