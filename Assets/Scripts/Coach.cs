@@ -104,15 +104,15 @@ namespace Mindsea.Game
             string change = (bySword ? Of(KeyGuide.Change) : null) ?? KeyGuide.ChangeOfBody(build);
             if (swords)
             {
-                Step("对手的剑飞来就按住：" + change + KeyGuide.TwoFingers, m => m.Partner == null || m.Partner.Over, "右键");
+                Step("飞剑太快，看见再挡就晚了，先按住防着" + KeyGuide.TwoFingers, m => m.Partner == null || m.Partner.Over, "右键");
                 guard = tips[tips.Count - 1];
                 // The praise comes at once, before anything else that waits.
-                tips.Insert(0, new Tip { Keys = new string[0], Words = "挡住了。换哪套招式，右键都是保护自己", When = m => m.Partner.Stopped, Done = m => m.Partner.Over && !m.Partner.Stopped, Lasts = 3.5f });
+                tips.Insert(0, new Tip { Keys = new string[0], Words = "挡住了。自带的招式，右键都是保护自己", When = m => m.Partner.Stopped, Done = m => m.Partner.Over && !m.Partner.Stopped, Lasts = 3.5f });
             }
             else if (bySword || KeyGuide.SteersByKey(build))
                 Step(change + KeyGuide.TwoFingers, m => m.Player.Change > 0, "右键");
             if (build[3] != null)
-                Step(build[3].Keys.TryGetValue(KeyGuide.Cast, out string cast) ? cast : "放出法术", m => m.World.SpellIndex(0) >= 0 && m.World.B[m.World.SpellIndex(0)] != null, "E");
+                Step(build[3].Keys.TryGetValue(KeyGuide.Cast, out string cast) ? cast : build[3].Kind == PartKind.Field ? "放出一个场" : "放出法术", m => Readings.SpellOut(m.World, 0), "E");
             Part alone = weapons.FirstOrDefault(w => !w.TakesKeys);
             if (alone != null) Say("另一把剑不用管" + (alone.Keys.TryGetValue(KeyGuide.Auto, out string itself) ? "：" + itself.Replace("，不用管它", "") : "，它自己会动"), m => true);
         }
@@ -146,7 +146,7 @@ namespace Mindsea.Game
             if (bySword || KeyGuide.SteersByKey(build))
                 Add(new[] { "右键" }, ((bySword ? Of(KeyGuide.Change) : null) ?? KeyGuide.ChangeOfBody(build)) + KeyGuide.TwoFingers, m => m.ChangeMatters && (m.Threatened || Time(m) > 12), m => m.Player.Change > 0);
             if (build[3] != null)
-                Add(new[] { "E" }, build[3].Keys.TryGetValue(KeyGuide.Cast, out string cast) ? cast : "放出法术", m => Time(m) > 5 && Readings.SpellWait(m.World, 0) == null, m => m.World.SpellIndex(0) >= 0 && m.World.B[m.World.SpellIndex(0)] != null);
+                Add(new[] { "E" }, build[3].Keys.TryGetValue(KeyGuide.Cast, out string cast) ? cast : build[3].Kind == PartKind.Field ? "放出一个场" : "放出法术", m => Time(m) > 5 && Readings.SpellWait(m.World, 0) == null, m => Readings.SpellOut(m.World, 0));
             if (walks) Add(new string[0], "站进地上的光圈，独占 90 秒也能赢", m => m.World.Laws.VeinTicks > 0 && (m.World.VeinHolder == 1 || Time(m) > 15) && !m.World.InVein(0), m => stood > 0.5f, 8);
             if (weapons.Length > 1) Add(new[] { "1", "2" }, "换一把兵器指挥", m => Time(m) > 10, m => m.Player.Focus != focus);
             // Each on its own: who has found the way up has not found the way down yet.
@@ -228,7 +228,7 @@ namespace Mindsea.Game
             float x = 0;
             foreach (string key in tip.Keys) x += Ui.Key(row, new Vector2(x, 0), key) + 8;
             if (x > 0) x += 10;
-            Text words = Ui.Label(row, new Vector2(0, 0.5f), new Vector2(x, 0), new Vector2(1000, 52), 33, TextAnchor.MiddleLeft);
+            Text words = Ui.Label(row, new Vector2(0, 0.5f), new Vector2(x, 0), new Vector2(1500, 52), 33, TextAnchor.MiddleLeft);
             words.text = tip.Words;
             row.sizeDelta = new Vector2(x + words.preferredWidth, 52);
             shade.rectTransform.sizeDelta = new Vector2(row.sizeDelta.x + 220, 92);

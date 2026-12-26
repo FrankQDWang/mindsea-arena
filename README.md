@@ -6,7 +6,7 @@ MindSea Arena（识海·演法场）：一款 3D 实时斗法游戏。没有预�
 
 ## 现状
 
-可以亲自上场对战 Agent，也可以看两个 Agent 对战。兵器、功法、法术和符咒都已接入。
+可以亲自上场对战 Agent，也可以看两个 Agent 对战。兵器、功法、法术、场和符咒都已接入。
 
 ![打的时候的画面](docs/images/duel.jpg)
 
@@ -31,7 +31,7 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 一个文件夹就是一套配置，文件格式见 [mindsea-core 的接口说明](https://github.com/FrankQDWang/mindsea-core/blob/main/docs/interface.md)。游戏从两处读取，每次回到配装界面都会重新读，不用重新打包：
 
 - `Assets/StreamingAssets/Loadouts/`：随游戏附带的。
-- `~/MindSea/Loadouts/`：你和 Agent 自己写的。同名时用这里的。
+- `~/MindSea/Loadouts/`：你和 Agent 自己写的。同名时用这里的；但如果那一份和游戏以前附带的一字不差，就用游戏现在附带的。以前附带过哪些，记在 `Assets/StreamingAssets/Earlier.txt`：改了附带的配置并提交后，运行 `python3 Tools/earlier.py` 重写它。
 
 每个文件的第一行注释会显示成它的说明。可以只放一部分文件，例如只有一个 `spell.mind`，这时它只作为零件供搭配。兵器要听从出手键（`held`），否则难度设置对它不起作用；给人用的功法要读 `stick`，否则移动键会失效。
 
@@ -67,7 +67,7 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 
 ## 第一局
 
-第一次点“开始”会先找陪练认键：走、升、降、出剑、右键、法术，每次只出一个提示，做到了才换下一个，都会了就开打。陪练不还手。只有一处例外：这套招式按右键真能挡剑时，陪练会慢慢飞来一剑，挡住了才往下走。能不能挡由游戏先悄悄试 24 次决定（`Sparring.Teaches`：出剑 0.3 秒后按，12 次至少挡住 8 次；不按时至多 4 次）。按回车直接跳过。以后想再练，点备战页右上角的“学按键”。
+第一次点“开始”会先找陪练认键：走、升、降、出剑、右键、法术，每次只出一个提示，做到了才换下一个，都会了就开打。陪练不还手。只有一处例外：这套招式按右键真能挡剑时，会教你提前防：先按住右键，陪练再飞来一把快剑，挡住了才往下走。能不能挡由游戏先悄悄试 24 次决定（`Sparring.Teaches`：提前 0.6 秒按住，12 次至少挡住 8 次；不按时至多 4 次）。按回车直接跳过。以后想再练，点备战页右上角的“学按键”。
 
 ## 找到自己的剑
 
@@ -76,6 +76,16 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 - 剑尖前的细线是它接下来半秒要飞的路。变亮就是照这样飞会打中；没亮不等于打不中，功法还会自己修正。对手的剑只在会打中你时才画线。
 - 剑擦过对手没打中，对手旁边会写差了多少，例如“高了 0.4 米”。
 - 剑离你 17 米以外时，数字换成离你多远，并逐渐变成橙色；到 24 米就不听指挥了。
+
+## 右键护身
+
+自带的招式，右键都是保护自己：多数按住就让剑自动护身，听风、镇岳要自己用准星对着来剑，锋盾是人让开。按住时血条上方写“护身中”；照现在的消耗，灵力 30 秒内会见底，就写还能撑几秒。
+
+## 场
+
+带 `field.self.mind`（放在自己身边）或 `field.aim.mind`（放向准星那边）的招式，按 E 会放下一个场：半径 3.5 米的一个球，0.4 秒成形，最多维持 4 秒，里面不分敌我都受它的力。它和灵团共用 E，一套只能带一样。自带的“寒潭”就是一套。
+
+球的颜色是放的人的灵气色。里面的光点由这个场自己的 `mind` 推着走，所以看光点就知道它是吸、是推、是往一边刮，还是让东西停住。快用完时球壁会破开，E 的圆盘也跟着变空。画法在 `FieldView.cs` 和 `Assets/Shaders/FieldShell.shader`。
 
 ## 右键试炼
 
@@ -152,7 +162,7 @@ Unity -batchmode -quit -projectPath . -executeMethod Mindsea.Game.Editor.SceneBu
 | --- | --- |
 | `press` `release` | 真人的手指按下、松开：`left` `right` `cast`。键盘 J、K 也算左右键 |
 | `on` `off` `focus` | 功法实际收到的 `held`、`alt` 和选中的兵器。轻点会比手指多算一会儿 |
-| `cast` `refused` `burst` | 法术放出、没放出和原因、炸开 |
+| `cast` `refused` `burst` | 法术或场放出、没放出和原因、灵团炸开 |
 | `steer` | 谁在带人物走：`own` 按键，`auto` 功法，`dodge` 功法在避让，`still` 没动。由指令推算，变化要持续 0.1 秒才记 |
 | `launch` | 兵器开始冲向对手。由速度和方向推算，不是规则里的事件 |
 | `key` | 右键此刻的状况。对战里：`heard` 收到但没改变什么，`striking` 同样没改变什么，而且剑还在刺，`acting` 剑或人因为它换了动作，`off` 没按。试炼里：`heard` 会改变身法，`covered` 本来会，但功法正忙着躲来剑，`idle` 按不按都一样 |

@@ -24,6 +24,10 @@ namespace Mindsea.Game
             return found.Success ? new KeyValuePair<string, string>(found.Groups[1].Value, found.Groups[2].Value) : (KeyValuePair<string, string>?)null;
         }
 
+        static readonly Regex Guard = new Regex("护身|盾|挡|防");
+        /// <summary>Whether the second key of a kit puts up a guard that stays while the key is down.</summary>
+        public static bool Guards(Build build) => Weapons(build).Any(w => w.TakesKeys && w.Keys.TryGetValue(Change, out string words) && Guard.IsMatch(words));
+
         const float Width = 860, Row = 56;
         readonly GameObject panel;
         readonly RectTransform rows;

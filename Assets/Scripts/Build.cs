@@ -11,6 +11,8 @@ namespace Mindsea.Game
         public const int Slots = 6;
         public static readonly string[] SlotNames = { "兵器一", "兵器二", "功法", "法术", "符一", "符二" };
         public static PartKind KindOf(int slot) => slot < 2 ? PartKind.Weapon : slot == 2 ? PartKind.Body : slot == 3 ? PartKind.Spell : PartKind.Talisman;
+        /// <summary>A field takes the place of a spell, since one key casts either.</summary>
+        public static bool Fits(int slot, PartKind kind) => kind == KindOf(slot) || slot == 3 && kind == PartKind.Field;
 
         public string[] parts = new string[Slots];
         public int[] targets = new int[2];      // what each talisman is bound to: Self, Spell, or weapon 1 or 2
@@ -26,7 +28,7 @@ namespace Mindsea.Game
                 Set(4 + i, i < talismans.Length ? talismans[i] : null);
             }
             Set(2, kit.Parts.Find(p => p.Kind == PartKind.Body));
-            Set(3, kit.Parts.Find(p => p.Kind == PartKind.Spell));
+            Set(3, kit.Parts.Find(p => p.Kind == PartKind.Field) ?? kit.Parts.Find(p => p.Kind == PartKind.Spell));
         }
 
         public void Set(int slot, Part part)
@@ -47,7 +49,7 @@ namespace Mindsea.Game
         // A weapon carries one talisman. Two may go on the pilot, and two on the spell.
         bool Taken(int target, int other) => target > 0 && Laws.Draft02.OneTalismanPerWeapon && this[4 + other] != null && targets[other] == target;
 
-        bool Exists(int target) => target == Talisman.Self || (target == Talisman.Spell ? this[3] != null : target <= 2 && this[target - 1] != null);
+        bool Exists(int target) => target == Talisman.Self || (target == Talisman.Spell ? this[3]?.Kind == PartKind.Spell : target <= 2 && this[target - 1] != null);
 
         public static string TargetName(int target) => target == Talisman.Self ? "自己" : target == Talisman.Spell ? "灵团" : target == 1 ? "兵器一" : "兵器二";
 
@@ -110,7 +112,8 @@ namespace Mindsea.Game
             var talismans = new List<Talisman>();
             for (int i = 0; i < 2; i++)
                 if (this[4 + i] != null) talismans.Add(new Talisman(targets[i] > 0 ? slotOf[targets[i]] : targets[i], this[4 + i].Text));
-            return new Loadout(Name, weapons.ToArray(), this[2]?.Text, this[3]?.Text, talismans.ToArray());
+            bool field = this[3]?.Kind == PartKind.Field;
+            return new Loadout(Name, weapons.ToArray(), this[2]?.Text, field ? null : this[3]?.Text, talismans.ToArray(), field ? this[3].Text : null, this[3]?.File == Part.FieldOnSelf);
         }
 
         /// <summary>Only what it takes to dodge: for a sparring partner that never hits back.</summary>

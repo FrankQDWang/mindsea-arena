@@ -55,6 +55,7 @@ namespace Mindsea.Game.Editor
             battle.launch = Effect("Launch");
             PrefabUtility.InstantiatePrefab(Effect("Mist"));
             battle.vein = Vein();
+            battle.fields = Fields();
             battle.threats = new GameObject("Threats").AddComponent<ThreatView>();
             battle.threats.arrow = Picture("ThreatArrow");
             battle.threats.ring = Picture("ThreatRing");
@@ -217,6 +218,31 @@ namespace Mindsea.Game.Editor
             root.shell = Shape(PrimitiveType.Sphere, "Vein Shell", root.transform);
             root.floor = Shape(PrimitiveType.Quad, "Vein Floor", root.transform);
             root.floor.transform.rotation = Quaternion.Euler(90, 0, 0);
+            return root;
+        }
+
+        static FieldView Fields()
+        {
+            var root = new GameObject("Fields").AddComponent<FieldView>();
+            for (int side = 0; side < 2; side++)
+            {
+                root.shells[side] = Shape(PrimitiveType.Sphere, "Field Shell", root.transform);
+                root.shells[side].enabled = false;
+                var motes = new GameObject("Motes").AddComponent<ParticleSystem>();
+                motes.transform.SetParent(root.transform, false);
+                ParticleSystem.MainModule main = motes.main;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                main.maxParticles = FieldView.Count;
+                ParticleSystem.EmissionModule emission = motes.emission;
+                emission.enabled = false;
+                var drawn = motes.GetComponent<ParticleSystemRenderer>();
+                drawn.sharedMaterial = AssetDatabase.LoadAssetAtPath<UnityEngine.Material>("Assets/Art/Effects/Materials/Spark x2.mat");
+                drawn.renderMode = ParticleSystemRenderMode.Stretch;
+                drawn.velocityScale = 0.09f;
+                drawn.lengthScale = 1.5f;
+                drawn.shadowCastingMode = ShadowCastingMode.Off;
+                root.motes[side] = motes;
+            }
             return root;
         }
 

@@ -137,6 +137,9 @@ namespace Mindsea.Game
         /// <summary>The sword wants more qi than there is.</summary>
         public void Strain() => status.Strain();
 
+        /// <summary>Call once per picture with whether the person's second key is on.</summary>
+        public void Guard(Arena world, bool key) => status.Guard(world, key);
+
         void Quiet()
         {
             trouble.text = "";
@@ -202,7 +205,7 @@ namespace Mindsea.Game
             string text = side.Name + "    剩 " + side.Life.ToString("0") + " 血\n";
             foreach (WeaponReport weapon in side.Weapons)
                 text += (weapon.File.Contains("light") ? "轻剑" : weapon.File.Contains("heavy") ? "重剑" : "石块") + "    命中 " + weapon.Hits + " 次，伤 " + weapon.Damage.ToString("0") + "，擦过 " + weapon.NearMisses + " 次\n";
-            if (side.SpellFrom != "") text += "法术    施放 " + side.Casts + " 次，伤 " + side.SpellDamage.ToString("0") + "\n";
+            if (side.SpellFrom != "") text += side.SpellFrom.Contains("/field.") ? "场    放了 " + side.Casts + " 次\n" : "法术    施放 " + side.Casts + " 次，伤 " + side.SpellDamage.ToString("0") + "\n";
             if (side.Talismans.Count > 0) text += "符咒    " + string.Join("、", side.Talismans.ConvertAll(t => "触发 " + t.Times.Count + " 次")) + "\n";
             if (side.VeinHeld >= 0.5f) text += "独占灵脉 " + side.VeinHeld.ToString("0") + " 秒\n";
             if (side.SelfDamage >= 0.5f) text += "误伤自己 " + side.SelfDamage.ToString("0") + "\n";

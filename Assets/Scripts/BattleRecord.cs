@@ -111,6 +111,8 @@ namespace Mindsea.Game
 
         static string WeaponFile(Loadout loadout, int i) => i + 1 + "." + loadout.Weapons[i].Material.Id + ".mind";
 
+        static string FieldFile(Loadout loadout) => loadout.FieldOnSelf ? Part.FieldOnSelf : Part.FieldAlongAim;
+
         static string TalismanFile(Loadout loadout, int i)
         {
             int target = loadout.Talismans[i].Target;
@@ -186,6 +188,11 @@ namespace Mindsea.Game
                 {
                     Report.Sides[e.Side].Casts++;
                     Note(world, e.Side, "cast,spell.mind");
+                }
+                if (e.Kind == EventKind.Field)
+                {
+                    Report.Sides[e.Side].Casts++;
+                    Note(world, e.Side, "cast," + FieldFile(loadouts[e.Side]));
                 }
                 if (e.Kind == EventKind.Burst) Note(world, e.Side, "burst,spell.mind");
                 if (e.Kind == EventKind.Talisman)
@@ -309,6 +316,7 @@ namespace Mindsea.Game
             for (int i = 0; i < loadout.Weapons.Length; i++) yield return Pair(WeaponFile(loadout, i), loadout.Weapons[i].Technique);
             if (loadout.Body != null) yield return Pair("body.mind", loadout.Body);
             if (loadout.Spell != null) yield return Pair("spell.mind", loadout.Spell);
+            if (loadout.Field != null) yield return Pair(FieldFile(loadout), loadout.Field);
             for (int i = 0; i < loadout.Talismans.Length; i++) yield return Pair(TalismanFile(loadout, i), loadout.Talismans[i].Script);
         }
 
@@ -368,6 +376,16 @@ namespace Mindsea.Game
         }
 
         // Reading back ---------------------------------------------------------------------
+
+        // Fights under these end the same under the laws of today. Fields came with draft.11, and nobody had one before.
+        static readonly string[] Alike = { "0.2-draft.10", "0.2-draft.11" };
+
+        /// <summary>A fight only runs the same under the laws it was fought with, or under laws that leave it alone.</summary>
+        public static bool CanReplay(BattleReport fight)
+        {
+            string then = fight.LawsVersion.Split('+')[0], now = Laws.Draft02.Version.Split('+')[0];
+            return then == now || Alike.Contains(then) && Alike.Contains(now);
+        }
 
         /// <summary>Saved fights, newest first. One that cannot be read is left out.</summary>
         public static List<KeyValuePair<string, BattleReport>> List(int most, string root = null)

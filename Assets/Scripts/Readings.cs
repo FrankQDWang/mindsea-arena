@@ -17,9 +17,25 @@ namespace Mindsea.Game
             return world.B[blade] == null || (world.B[blade].P - world.B[blade % 2].P).Length() <= world.Laws.LinkRange;
         }
 
-        /// <summary>Why a spell cannot be cast now, or null if it can.</summary>
+        /// <summary>Whether the ball of this side is in the air, or its field is up or forming.</summary>
+        public static bool SpellOut(Arena world, int side) => world.HasField(side) ? world.Tick < world.FieldEnd[side] : world.SpellIndex(side) >= 0 && world.B[world.SpellIndex(side)] != null;
+
+        /// <summary>How much of a field is left, of its time or of what it can still push, whichever is less. 0 to 1.</summary>
+        public static float FieldLeft(Arena world, int side)
+        {
+            float time = (world.FieldEnd[side] - Mathf.Max(world.Tick, world.FieldStart[side])) * Arena.Dt / world.Laws.FieldLife;
+            return Mathf.Clamp01(Mathf.Min(time, world.FieldLeft[side] / world.Laws.FieldBudget));
+        }
+
+        /// <summary>Why a spell or field cannot be cast now, or null if it can.</summary>
         public static string SpellWait(Arena world, int side)
         {
+            if (world.HasField(side))
+            {
+                if (SpellOut(world, side)) return "已放出";
+                int gap = Mathf.CeilToInt((world.FieldReadyAt[side] - world.Tick) * Arena.Dt);
+                return gap > 0 ? gap + " 秒" : world.Qi[side] < world.Laws.FieldCost ? "灵力不足" : null;
+            }
             int spell = world.SpellIndex(side);
             if (spell < 0) return "没带法术";
             if (world.B[spell] != null) return "飞行中";
@@ -30,6 +46,11 @@ namespace Mindsea.Game
         /// <summary>The same as a sentence for someone who just pressed the key.</summary>
         public static string SpellRefusal(Arena world, int side)
         {
+            if (world.HasField(side))
+            {
+                int gap = Mathf.CeilToInt((world.FieldReadyAt[side] - world.Tick) * Arena.Dt);
+                return gap > 0 ? "场还要等 " + gap + " 秒" : world.Qi[side] < world.Laws.FieldCost ? "灵力不够放场，先回一回气" : "这一下没有放出场";
+            }
             int spell = world.SpellIndex(side);
             if (spell < 0) return "这套配置没有带法术";
             if (world.B[spell] != null) return "上一个灵团还在飞";

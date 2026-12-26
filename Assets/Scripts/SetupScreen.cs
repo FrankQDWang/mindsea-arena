@@ -292,9 +292,9 @@ namespace Mindsea.Game
             {
                 Title = b.Value.Sides[0].Name + " 对 " + b.Value.Sides[1].Name + "    " + (b.Value.Winner == "" ? "平局" : b.Value.Winner == "a" ? "我方胜" : "对手胜"),
                 // A fight only runs the same under the laws it was fought with.
-                Broken = !b.Value.LawsVersion.StartsWith(Laws.Draft02.Version.Split('+')[0]),
+                Broken = !BattleRecord.CanReplay(b.Value),
                 Note = System.IO.Path.GetFileName(b.Key).Substring(0, 13).Insert(13, ":") + System.IO.Path.GetFileName(b.Key).Substring(13, 2) + "    " + b.Value.Seconds.ToString("0") + " 秒"
-                    + (b.Value.LawsVersion.StartsWith(Laws.Draft02.Version.Split('+')[0]) ? "" : "    规则已经更新，不能重放"),
+                    + (BattleRecord.CanReplay(b.Value) ? "" : "    规则已经更新，不能重放"),
                 Take = () => battle.Replay(b.Key, b.Value),
             }).ToArray();
             Pick(saved.Length == 0 ? "还没有战斗记录" : "选一场重放", saved);
@@ -303,7 +303,7 @@ namespace Mindsea.Game
         void PickPart(Build build, int slot)
         {
             var none = new Option { Title = "无", Note = "空着", Chosen = build[slot] == null, Take = () => build.Set(slot, null) };
-            Pick("选" + Mindsea.Game.Build.SlotNames[slot], new[] { none }.Concat(Library.Kits.SelectMany(k => k.Parts).Where(p => p.Kind == Mindsea.Game.Build.KindOf(slot)).Select(p => new Option
+            Pick("选" + Mindsea.Game.Build.SlotNames[slot], new[] { none }.Concat(Library.Kits.SelectMany(k => k.Parts).Where(p => Mindsea.Game.Build.Fits(slot, p.Kind)).Select(p => new Option
             {
                 Title = p.Title, Note = p.Error ?? p.Note, Cost = p.Cost, Broken = p.Error != null, Chosen = p.Id == build.parts[slot], Take = () => build.Set(slot, p),
             })));

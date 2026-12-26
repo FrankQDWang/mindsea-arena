@@ -1,6 +1,6 @@
 mindsea/2
 # 重盾自己挡剑：哪边来剑就转到哪边
-# 自动：哪边来剑就挡哪边，平时守在准星方向
+# 自动：自动护身，平时守在准星方向
 threat select incoming offset aim
 line unit threat
 # 贴着人绕过去，不从人身上穿过
@@ -9,10 +9,10 @@ side unit turn
 reach num 0.9
 out scale side reach
 post add home out
-ease num 4.5
+ease num 12
 pace scale post ease
 follow add pace pilot
 error sub follow vel
-gain num 22
+gain num 40
 force scale error gain
 push force

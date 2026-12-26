@@ -25,7 +25,11 @@ namespace Mindsea.Game
         readonly GameObject vein;
         readonly float[] behind = { 1, 1 };
         float refused, strained;
-        bool own, two, training;
+        bool own, two, training, guards;
+        const float Slow = 1.5f;        // seconds over which the use of qi is evened out
+        const float Soon = 30;          // seconds: a guard that lasts longer needs no number
+        const float Empty = 0.05f;      // share of all qi below which the guard is about to fail
+        float qiWas, use, guarded, told;
 
         public StatusView(Transform parent)
         {
@@ -71,6 +75,8 @@ namespace Mindsea.Game
             training = battle.Shown.Training;
             names[0].text = own ? "" : battle.NameOf(0);
             names[1].text = battle.NameOf(1);
+            guards = own && KeyGuide.Guards(battle.Shown.builds[0]);
+            qiWas = use = guarded = told = 0;
             vein.SetActive(false);
             for (int i = 0; i < 2; i++) hands[i].enabled = handKeys[i].enabled = false;
             refused = strained = 0;
@@ -112,16 +118,48 @@ namespace Mindsea.Game
             clock.text = seconds <= LastSeconds && !ended ? Mathf.CeilToInt(Mathf.Max(0, seconds - 0.01f)).ToString() : "";
         }
 
+        /// <summary>Says above the bars that the guard is up and, when qi runs out under it, for how long it still holds.</summary>
+        /// <param name="key">Whether the second key is on.</param>
+        public void Guard(Arena world, bool key)
+        {
+            if (!guards) return;
+            float now = world.Qi[0], passed = Time.deltaTime;
+            if (!key || passed <= 0) { if (!key) { names[0].text = ""; guarded = use = 0; } qiWas = now; return; }
+            if (guarded <= 0) qiWas = now;
+            use = Mathf.Lerp(use, (qiWas - now) / passed, 1 - Mathf.Exp(-passed / Slow));
+            qiWas = now;
+            guarded += passed;
+            if (now < world.Laws.Qi * Empty)
+            {
+                names[0].text = "灵力见底，快护不住了";
+                names[0].color = Ui.Warning;
+                told = 0.5f;
+                return;
+            }
+            if (guarded > 0.05f && names[0].text == "")
+            {
+                names[0].text = "护身中";
+                names[0].color = Ui.Paper;
+            }
+            // A number that jumps about says nothing, so it is written anew only now and then, and never at once.
+            if (guarded < Slow || (told -= passed) > 0) return;
+            told = 0.5f;
+            float left = use > 1 ? now / use : float.PositiveInfinity;
+            names[0].text = left < Soon ? "护身中，灵力还能撑约 " + Mathf.Max(1, Mathf.RoundToInt(left)) + " 秒" : "护身中";
+            names[0].color = left < 6 ? Ui.Warning : Ui.Paper;
+        }
+
         void ShowSpell(Arena world, float passed)
         {
-            int index = world.SpellIndex(0);
-            spellBack.gameObject.SetActive(index >= 0);
-            if (index < 0) return;
+            bool field = world.HasField(0), any = field || world.SpellIndex(0) >= 0;
+            spellBack.gameObject.SetActive(any);
+            if (!any) return;
             refused -= passed;
-            bool flying = world.B[index] != null, ready = Readings.SpellWait(world, 0) == null;
-            float wait = (world.SpellReadyAt[0] - world.Tick) / (world.Laws.SpellGap / Arena.Dt);
-            spell.fillAmount = flying ? 0 : 1 - Mathf.Clamp01(wait);
-            spell.color = refused > 0 ? Ui.Warning : ready ? Breath : new Color(0.36f, 0.50f, 0.54f, 0.8f);
+            bool flying = Readings.SpellOut(world, 0), ready = Readings.SpellWait(world, 0) == null;
+            float wait = field ? (world.FieldReadyAt[0] - world.Tick) / ((world.Laws.FieldGap - world.Laws.FieldForm - world.Laws.FieldLife) / Arena.Dt) : (world.SpellReadyAt[0] - world.Tick) / (world.Laws.SpellGap / Arena.Dt);
+            // While a field is up the disc empties with it.
+            spell.fillAmount = flying ? field ? Readings.FieldLeft(world, 0) : 0 : 1 - Mathf.Clamp01(wait);
+            spell.color = refused > 0 ? Ui.Warning : ready || flying ? Breath : new Color(0.36f, 0.50f, 0.54f, 0.8f);
             spellKey.color = ready ? Ui.OnOwn : Ui.Faint;
             spellKey.GetComponent<Shadow>().enabled = !ready;
             spellBack.rectTransform.anchoredPosition = new Vector2(276 + (refused > 0 ? 5 * Mathf.Sin(refused * 60) : 0), 26);
