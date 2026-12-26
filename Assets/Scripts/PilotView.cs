@@ -34,7 +34,7 @@ namespace Mindsea.Game
 
         Transform model, head;
         Transform[] trunk;                  // from the lowest joint of the back upwards
-        Transform otherArm;
+        Transform otherArm, otherHand;
         Transform[] arm;                    // shoulder, elbow and hand of the arm that steers the blades
         Vector3? guided;                    // where the blade is that it steers
         Vector3 pointing;
@@ -44,6 +44,12 @@ namespace Mindsea.Game
         // In degrees: shoulders turned, bent forward, bent aside, left knee drawn up, right knee, free arm raised, its elbow bent.
         static readonly Vector2[] StanceRange = { new Vector2(-26, 26), new Vector2(-8, 17), new Vector2(-12, 12), new Vector2(0, 7), new Vector2(0, 6), new Vector2(-15, 62), new Vector2(0, 60) };
         readonly float[] stance = new float[7], stanceGoal = new float[7], stanceSpeed = new float[7];
+        // One part starts after the other, from the waist outwards, and the heavy ones take longer.
+        static readonly float[] StanceLate = { 0, 0.05f, 0.10f, 0.12f, 0.22f, 0.16f, 0.30f }, StanceStiff = { 30, 26, 22, 26, 20, 34, 44 };
+        readonly float[] stanceNow = new float[7];      // where each part is on its way to
+        float sinceStance;
+        float effort, breathing, breath;    // 0 to 1 after strikes and blows; how far the breath has run; -1 out, 1 in
+        float paddle;                       // the legs in flight, never both the same
         System.Random chance;               // of its own, so that nothing else is disturbed by it
         float nextStance, wentSideways;
         float gathered;                     // seconds a blade has been gathering
@@ -141,7 +147,7 @@ namespace Mindsea.Game
             foreach (Transform t in model.GetComponentsInChildren<Transform>()) bones[t.name] = t;
             head = bones["head"];
             trunk = System.Array.FindAll(new[] { "spine", "chest" }, bones.ContainsKey).Select(n => bones[n]).ToArray();
-            otherArm = bones["upperarm_l"];
+            (otherArm, otherHand) = (bones["upperarm_l"], bones["hand_l"]);
             arm = new[] { bones["upperarm_r"], bones["forearm_r"], bones["hand_r"] };
             // Loose things are chains of bones, named "skirt_0a", "skirt_0b" or "hair_1", "hair_2", from the root to the tip.
             // The nearer the tip, the slower it is pulled back and the further it may swing.
@@ -257,7 +263,8 @@ namespace Mindsea.Game
             System.Array.Clear(stance, 0, stance.Length);
             System.Array.Clear(stanceGoal, 0, stanceGoal.Length);
             System.Array.Clear(stanceSpeed, 0, stanceSpeed.Length);
-            nextStance = wentSideways = gathered = resting = 0;
+            System.Array.Clear(stanceNow, 0, stanceNow.Length);
+            nextStance = wentSideways = gathered = resting = sinceStance = effort = breath = 0;
             surge = surgeSpeed = spin = spinSpeed = dropped = dropSpeed = fallTime = 0;
             thrown = Vector3.zero;
             kicks = down = false;
@@ -310,7 +317,7 @@ namespace Mindsea.Game
             float drift = Time.time + 3 * transform.GetSiblingIndex(), going = stride.magnitude;
             var goal = new Vector3(Mathf.Clamp(pushed.z * 0.95f + stride.y * (stride.y > 0 ? 15 : 9) - local.y * 1.1f, -30, 34), 0, Mathf.Clamp(-pushed.x * 0.95f - stride.x * 13 - turned * 0.05f, -30, 30));
             // Nobody hangs still in the air.
-            goal += new Vector3(Mathf.Sin(drift * 1.3f) + 0.6f * Mathf.Sin(drift * 2.9f), 0, Mathf.Sin(drift * 0.9f + 2) + 0.6f * Mathf.Sin(drift * 2.3f)) * Mathf.Lerp(1.6f, 2.4f, going);
+            goal += new Vector3(Mathf.Sin(drift * 1.3f) + 0.6f * Mathf.Sin(drift * 2.9f), 0, Mathf.Sin(drift * 0.9f + 2) + 0.6f * Mathf.Sin(drift * 2.3f)) * Mathf.Lerp(2, 4.2f, going);
             if (defeated) goal = Vector3.zero;
             const float Stiff = 105, Damp = 10.5f;     // a little under what would stop it dead, so it swings past once
             if (!held)
@@ -335,10 +342,17 @@ namespace Mindsea.Game
                 spin = Mathf.SmoothDamp(spin, 0, ref spinSpeed, 0.09f, 1400, dt);
             }
             Quaternion tilt = Quaternion.Euler(lean) * Quaternion.Euler(0, spin + hipTurn, 0);
-            float breath = defeated ? 0 : 0.03f * Mathf.Sin(Time.time * 1.9f + transform.GetSiblingIndex()) * (1 - stride.magnitude);
+            // Out of breath after a strike or a blow, calm again some seconds later. In is quicker than out.
+            effort = Mathf.MoveTowards(effort, 0, dt / 4.5f);
+            breathing += dt * Mathf.Lerp(1.9f, 4.4f, effort);
+            float phase = breathing + transform.GetSiblingIndex();
+            breath = defeated ? 0 : Mathf.Sin(phase + 0.45f * Mathf.Sin(phase));
+            paddle += dt * Mathf.Lerp(1.1f, 2.1f, stride.magnitude);
             Vector3 waist = Vector3.up * Waist;
             model.localRotation = tilt;
-            model.localPosition = waist - tilt * waist + Vector3.up * breath + Vector3.forward * surge + knock;
+            model.localPosition = waist - tilt * waist + Vector3.up * (0.03f * breath * (1 - 0.7f * stride.magnitude)) + Vector3.forward * surge + knock
+                // The weight goes over with every stance: the hips slide against the shoulders and sink as the back bends.
+                + (defeated ? Vector3.zero : new Vector3(-0.0045f * stance[2] - 0.0012f * stance[0], -0.0025f * Mathf.Abs(stance[1]), -0.003f * stance[1]) * (1 - torso));
 
             sinceStrike += dt;
             if (!held && !defeated) Settle(Mathf.Min(dt, 0.04f));
@@ -356,12 +370,14 @@ namespace Mindsea.Game
         {
             gathered = gathers != null ? gathered + dt : 0;
             nextStance -= dt;
+            sinceStance += dt;
             float way = Mathf.Abs(stride.x) > 0.35f ? Mathf.Sign(stride.x) : 0;
             bool turnedBack = way != 0 && way != wentSideways;
             if (way != 0) wentSideways = way;
             if (nextStance <= 0 || turnedBack)
             {
-                nextStance = Mathf.Lerp(0.8f, 1.9f, (float)chance.NextDouble());
+                nextStance = Mathf.Lerp(0.9f, 1.7f, (float)chance.NextDouble());
+                sinceStance = 0;
                 // Each stance goes to the other half of the range, or two in a row could look the same.
                 for (int i = 0; i < stance.Length; i++)
                 {
@@ -373,7 +389,10 @@ namespace Mindsea.Game
             }
             for (int i = 0; i < stance.Length; i++)
             {
-                stanceSpeed[i] += ((stanceGoal[i] - stance[i]) * 38 - stanceSpeed[i] * 8.5f) * dt;
+                if (sinceStance >= StanceLate[i]) stanceNow[i] = stanceGoal[i];
+                // It never arrives: where it wants to be wanders on.
+                float wander = (Mathf.PerlinNoise(Time.time * 0.55f, 7.3f * i + 31 * transform.GetSiblingIndex()) - 0.5f) * 0.55f * (StanceRange[i].y - StanceRange[i].x);
+                stanceSpeed[i] += ((stanceNow[i] + wander - stance[i]) * StanceStiff[i] - stanceSpeed[i] * 1.35f * Mathf.Sqrt(StanceStiff[i])) * dt;
                 stance[i] += stanceSpeed[i] * dt;
             }
         }
@@ -442,6 +461,8 @@ namespace Mindsea.Game
                 state = Strikes[strike];
                 // The whole body goes into it.
                 leanSpeed += Throw[strike];
+                effort = Mathf.Min(1, effort + 0.4f);
+                nextStance = 0.5f;      // out of the strike straight into a new stance, not back into the old one
                 surgeSpeed += 2.6f;
                 if (state == "Whirl") { spin = -360; spinSpeed = 0; }
             }
@@ -459,6 +480,7 @@ namespace Mindsea.Game
             leanSpeed += new Vector3(local.z * force, local.x * force * 0.7f, -local.x * force);
             heldUntil = Time.time + Mathf.Lerp(0.03f, HoldTime, strength);
             hurtUntil = Time.time + Mathf.Lerp(0.3f, 1.0f, strength);
+            effort = Mathf.Min(1, effort + 0.2f + 0.6f * strength);
             // Struck in the middle, the trunk goes with the blow at once and the limbs come after it.
             knockSpeed += Vector3.ClampMagnitude(new Vector3(local.x, local.y * 0.4f, local.z), 1) * Mathf.Lerp(1.6f, 6.5f, strength);
             swingSpeed += new Vector2(-local.z, local.x) * (Mathf.Lerp(80, 380, strength) * room);
@@ -503,25 +525,32 @@ namespace Mindsea.Game
             if (!defeated)
             {
                 // The back untwists what the hips are turned, so the shoulders and the arms keep to the opponent.
-                float breath = Mathf.Sin(Time.time * 1.9f + transform.GetSiblingIndex());
+                float heave = breath * Mathf.Lerp(1.3f, 2.8f, effort);
                 // A gesture has a shape of its own, so the stance shows less through it. While a blade gathers, the body winds up more and more.
                 bool gathering = gathers != null;
                 float free = 1 - (gathering ? 0.35f : 0.75f) * torso, wound = gathering ? 1 - Mathf.Exp(-1.6f * gathered) : 0, strain = wound * 0.9f * Mathf.Sin(Time.time * 47);
-                float twist = (stance[0] * free + 17 * wound) / trunk.Length, bow = (stance[1] * free - 9 * wound + strain) / trunk.Length, aslant = stance[2] * free * (1 - 0.7f * heavy) / trunk.Length;
-                foreach (Transform joint in trunk) joint.rotation = Quaternion.AngleAxis(twist, model.up) * Quaternion.AngleAxis(bow, model.right) * Quaternion.AngleAxis(aslant, model.forward) * Quaternion.AngleAxis(-hipTurn / trunk.Length, model.up) * Quaternion.AngleAxis(-1.3f * breath, model.right) * joint.rotation;
+                float twist = (stance[0] * free + 17 * wound) / trunk.Length, bow = (stance[1] * free - 9 * wound + strain) / trunk.Length, aslant = stance[2] * free * (1 - 0.35f * heavy) / trunk.Length;
+                // Leaning into the flight, the back bends up again: a body is a bow, not a plank.
+                float curve = 0.42f * (1 - 0.7f * torso);
+                Quaternion upward = Quaternion.AngleAxis(-Mathf.Clamp(lean.x, -25, 25) * curve / trunk.Length, model.right) * Quaternion.AngleAxis(-Mathf.Clamp(lean.z, -25, 25) * curve / trunk.Length, model.forward);
+                foreach (Transform joint in trunk) joint.rotation = upward * Quaternion.AngleAxis(twist, model.up) * Quaternion.AngleAxis(bow, model.right) * Quaternion.AngleAxis(aslant, model.forward) * Quaternion.AngleAxis(-hipTurn / trunk.Length, model.up) * Quaternion.AngleAxis(-heave, model.right) * joint.rotation;
                 // The legs are heavy and come after. Bent legs swing less, or a kick would lose its shape. One hangs lower than the other.
                 float loose = 1 - 0.7f * legs;
                 for (int i = 0; i < 2; i++)
                 {
                     float own = loose * (i == 0 ? 1 : 0.62f), drawn = room * Mathf.Max(0, stance[3 + i]) * loose;
-                    knees[i * 3].rotation = Quaternion.AngleAxis(swing.x * own - drawn, model.right) * Quaternion.AngleAxis(-swing.y * own, model.forward) * knees[i * 3].rotation;
-                    knees[i * 3 + 1].rotation = Quaternion.AngleAxis(Mathf.Max(0, swing.x) * own * 0.5f + drawn * 1.35f, model.right) * knees[i * 3 + 1].rotation;
+                    float beat = Mathf.Sin(paddle + i * 2.5f), kneel = loose * (10 + 9 * beat) * Mathf.Lerp(0.5f, 1, stride.magnitude);
+                    knees[i * 3].rotation = Quaternion.AngleAxis(swing.x * own - drawn + loose * room * 6 * beat, model.right) * Quaternion.AngleAxis(-swing.y * own, model.forward) * knees[i * 3].rotation;
+                    knees[i * 3 + 1].rotation = Quaternion.AngleAxis(Mathf.Max(0, swing.x) * own * 0.5f + drawn * 1.35f + kneel, model.right) * knees[i * 3 + 1].rotation;
                 }
                 // Arms have weight too, unless a gesture holds them.
                 float easy = 1 - (gathering ? 0.35f : 0.8f) * torso, wave = Time.time * 1.4f + 2 * transform.GetSiblingIndex();
                 otherArm.rotation = Quaternion.AngleAxis(easy * (swing.x * 0.45f + 5 * Mathf.Sin(wave) - stance[5]), model.right) * Quaternion.AngleAxis(easy * (4 * Mathf.Sin(wave * 0.7f) - swing.y * 0.4f), model.forward) * otherArm.rotation;
                 Transform elbow = otherArm.GetChild(0);
                 elbow.rotation = Quaternion.AngleAxis(-easy * Mathf.Max(0, stance[6]), model.right) * elbow.rotation;
+                // The hand comes last: it drags behind what the arm does, and the shoulders rise with the breath.
+                otherHand.rotation = Quaternion.AngleAxis(easy * Mathf.Clamp((stanceSpeed[6] + stanceSpeed[5]) * 0.16f + 6 * Mathf.Sin(wave * 0.9f - 0.8f), -28, 28), model.right) * otherHand.rotation;
+                otherArm.rotation = Quaternion.AngleAxis(-heave * 1.2f * easy, model.forward) * otherArm.rotation;
                 easy *= 1 - guiding * (1 - 0.6f * resting);
                 arm[0].rotation = Quaternion.AngleAxis(easy * (swing.x * 0.28f + 5 * Mathf.Sin(wave + 1.9f)), model.right) * Quaternion.AngleAxis(easy * (4 * Mathf.Sin(wave * 0.8f + 1) - swing.y * 0.3f), model.forward) * arm[0].rotation;
                 arm[1].rotation = Quaternion.AngleAxis(easy * 7 * Mathf.Sin(wave * 0.6f), model.right) * arm[1].rotation;
@@ -538,7 +567,9 @@ namespace Mindsea.Game
                 Quaternion tilted = model.rotation * Quaternion.Inverse(transform.rotation);
                 Quaternion upright = Quaternion.Slerp(Quaternion.identity, Quaternion.Inverse(tilted), 0.5f);
                 float up = Mathf.Asin(Mathf.Clamp(toFoe.normalized.y, -1, 1)) * Mathf.Rad2Deg;
-                head.rotation = Quaternion.AngleAxis(-Mathf.Clamp(up, -35, 35) * 0.7f, transform.right) * upright * head.rotation;
+                // It tips a little against the shoulders and nods after the body, so it is never bolted on.
+                Quaternion tip = Quaternion.AngleAxis(-0.35f * stance[2] - 0.012f * stanceSpeed[0], model.forward) * Quaternion.AngleAxis(0.5f * heave - 0.03f * leanSpeed.x * (1 - torso), model.right);
+                head.rotation = Quaternion.AngleAxis(-Mathf.Clamp(up, -35, 35) * 0.7f, transform.right) * tip * upright * head.rotation;
             }
             face.Show(looksAt + Vector3.up * 0.55f, Mood(), defeated && fallTime > 1.1f, Time.deltaTime);
             Vector3 wind = new Vector3(1.3f, 0, 0.6f) * (0.7f + 0.5f * Mathf.Sin(Time.time * 0.9f));
