@@ -30,6 +30,7 @@ namespace Mindsea.Game
             public InputFrame Input;
             public StrikeWatch Blades;
             public bool ChangeMatters, Threatened;
+            public Sparring Partner;        // sends swords in the lesson, or null
         }
 
         sealed class Tip
@@ -66,8 +67,13 @@ namespace Mindsea.Game
         bool lesson;
         float rose, sank, bare;     // bare: seconds without a sign
 
+        /// <summary>Whether the partner's sword is to come now.</summary>
+        public bool WantsSword => shown != null && shown == guard && leaving <= 0;
+        Tip guard;
+
         /// <summary>One movement after the other, from walking to the second key.</summary>
-        public void BeginLesson(Build build)
+        /// <param name="swords">Whether the partner sends swords to try the second key on.</param>
+        public void BeginLesson(Build build, bool swords)
         {
             Begin(build, false);
             tips.Clear();
@@ -76,7 +82,13 @@ namespace Mindsea.Game
             Part[] weapons = KeyGuide.Weapons(build), mine = weapons.Where(w => w.TakesKeys).ToArray();
             string Of(string key) => mine.Select(w => w.Keys.TryGetValue(key, out string text) ? text : null).FirstOrDefault(t => t != null);
             void Step(string words, Func<Moment, bool> done, params string[] keys) => tips.Add(new Tip { Keys = keys, Words = words, When = m => true, Done = done });
-            void Say(string words, Func<Moment, bool> when) => tips.Add(new Tip { Keys = new string[0], Words = words, When = m => when(m) || bare > 6, Done = m => false, Lasts = 5 });
+            // Once it is there it stays for its time, also when its moment is over: nothing else would take it off the list.
+            void Say(string words, Func<Moment, bool> when)
+            {
+                Tip tip = null;
+                tip = new Tip { Keys = new string[0], Words = words, When = m => tip == shown || when(m) || bare > 6, Done = m => false, Lasts = 5 };
+                tips.Add(tip);
+            }
             if (build[2] == null || !build[2].IgnoresStick)
             {
                 Step("走动", m => walked > 0.8f, "W", "A", "S", "D");
@@ -89,8 +101,16 @@ namespace Mindsea.Game
                 Say("剑旁的数字是它离对手多远，看不见剑时有箭头指着", m => BladeSight.IsOut(m.World, m.Player.Focus));
             }
             bool bySword = mine.Any(w => w.Uses("alt"));
-            if (bySword || KeyGuide.SteersByKey(build))
-                Step(((bySword ? Of(KeyGuide.Change) : null) ?? KeyGuide.ChangeOfBody(build)) + KeyGuide.TwoFingers, m => m.Player.Change > 0, "右键");
+            string change = (bySword ? Of(KeyGuide.Change) : null) ?? KeyGuide.ChangeOfBody(build);
+            if (swords)
+            {
+                Step("对手的剑飞来就按住：" + change + KeyGuide.TwoFingers, m => m.Partner == null || m.Partner.Over, "右键");
+                guard = tips[tips.Count - 1];
+                // The praise comes at once, before anything else that waits.
+                tips.Insert(0, new Tip { Keys = new string[0], Words = "挡住了。换哪套招式，右键都是保护自己", When = m => m.Partner.Stopped, Done = m => m.Partner.Over && !m.Partner.Stopped, Lasts = 3.5f });
+            }
+            else if (bySword || KeyGuide.SteersByKey(build))
+                Step(change + KeyGuide.TwoFingers, m => m.Player.Change > 0, "右键");
             if (build[3] != null)
                 Step(build[3].Keys.TryGetValue(KeyGuide.Cast, out string cast) ? cast : "放出法术", m => m.World.SpellIndex(0) >= 0 && m.World.B[m.World.SpellIndex(0)] != null, "E");
             Part alone = weapons.FirstOrDefault(w => !w.TakesKeys);
@@ -103,7 +123,7 @@ namespace Mindsea.Game
             bool taught = LessonDone;       // what the lesson has just shown is not shown again in the fight after it
             this.remembers = remembers;
             tips.Clear();
-            shown = null;
+            shown = guard = null;
             age = rest = leaving = walked = stood = struck = released = 0;
             spent = lesson = false;
             rose = sank = bare = 0;

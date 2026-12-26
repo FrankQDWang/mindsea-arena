@@ -277,6 +277,8 @@ namespace Mindsea.Game
             else if (reading > 2) asked = null;
             else reading += Time.deltaTime;
             bool now = asked != null && reading > 1 && reading < 2.5f;
+            // The partner's sword is answered a moment after it has left, and only from the second one on.
+            if (battle.Partner != null && asked == "右键") now = reading > 5 && (battle.World.B[3].P - battle.World.B[1].P).Length() > 3 && (battle.World.B[3].P - battle.World.B[0].P).Length() < 9;
             if (now) known.Add(asked);
             if (now && asked == Coach.LetGo) resting = 2;
             bool again = known.Contains("左键") && (asks == null || asks == Coach.LetGo) && (resting -= Time.deltaTime) <= 0 && (steady || t % 3 < 2);      // what was learned is used from then on
