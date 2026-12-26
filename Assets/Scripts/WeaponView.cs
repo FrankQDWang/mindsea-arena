@@ -26,6 +26,7 @@ namespace Mindsea.Game
         Renderer[] parts;
         MaterialPropertyBlock block;
         float charge;
+        float lamp;                         // how brightly the halo lights what is around it, as it was made
         Camera view;
         const float Bare = 0.22f;           // seconds without a trail after a strike has been stopped
         BladeState before;
@@ -47,6 +48,7 @@ namespace Mindsea.Game
             trailTime = trail.time;
             gathering = gather.GetComponentsInChildren<ParticleSystem>();
             halo = System.Array.FindAll(GetComponentsInChildren<ParticleSystem>(), p => p.name.StartsWith("Halo"));
+            foreach (ParticleSystem part in halo) if (part.lights.enabled) lamp = part.lights.intensityMultiplier;
             Gathers(false);
             this.qi = qi;
             force = toward = tumble = bareUntil = 0;
@@ -137,7 +139,13 @@ namespace Mindsea.Game
             // At rest close by, only a thin shine on the steel. Far off it keeps its full size, or it could not be found.
             float shine = Mathf.Lerp(0.5f, 1, Mathf.Max(charge, (grown - 1) / (MostGrown - 1)));
             shine *= 1 + 0.3f * nears - 0.4f * leaves;
-            foreach (ParticleSystem part in halo) part.transform.localScale = Vector3.one * grown * shine;
+            foreach (ParticleSystem part in halo)
+            {
+                part.transform.localScale = Vector3.one * grown * shine;
+                ParticleSystem.LightsModule lights = part.lights;
+                // A blade at rest hangs beside its pilot and would paint the face.
+                if (lights.enabled) lights.intensityMultiplier = lamp * Mathf.Lerp(0.12f, 1, Mathf.InverseLerp(0.1f, 0.6f, charge));
+            }
             Sounds.SetSpeed(flight, (velocity - pilotVelocity).magnitude, toward);
         }
 

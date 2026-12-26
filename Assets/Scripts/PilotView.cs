@@ -19,7 +19,7 @@ namespace Mindsea.Game
         [Range(0, 1)] public float room = 1;            // how far the clothes let the legs go: a robe down to the calves is narrow
         [Range(0, 1)] public float heavy;               // 1: a big man in thick wool. It hangs, and he moves in one piece
         [Range(0, 1)] public float light = 1;           // how much of the light from behind, in the colour of the side, the clothes take
-        static readonly int Rim = Shader.PropertyToID("_Rim"), BaseColor = Shader.PropertyToID("_BaseColor"), Wave = Shader.PropertyToID("_Wave"), Right = Shader.PropertyToID("_Right"), Faces = Shader.PropertyToID("_Ahead"), Flutter = Shader.PropertyToID("_Flutter"), Sideways = Animator.StringToHash("Sideways"), Ahead = Animator.StringToHash("Ahead");
+        static readonly int Lamp = Shader.PropertyToID("_Lamp"), LampWay = Shader.PropertyToID("_LampWay"), Rim = Shader.PropertyToID("_Rim"), BaseColor = Shader.PropertyToID("_BaseColor"), Wave = Shader.PropertyToID("_Wave"), Right = Shader.PropertyToID("_Right"), Faces = Shader.PropertyToID("_Ahead"), Flutter = Shader.PropertyToID("_Flutter"), Sideways = Animator.StringToHash("Sideways"), Ahead = Animator.StringToHash("Ahead");
         static readonly string[] Strikes = { "Cast", "Sweep", "Lift", "Chop", "Whirl" };
 
         static readonly Vector3[] Throw = { new Vector3(120, -170, 40), new Vector3(90, 200, -60), new Vector3(-130, -150, 50), new Vector3(200, -60, 20), new Vector3(60, 0, -50) };
@@ -31,6 +31,13 @@ namespace Mindsea.Game
         const float FullSpeed = 7;          // m/s at which the flight poses are reached
         const float Waist = 0.95f;          // the body turns about this height
         const float HoldTime = 0.07f;       // how long a blow freezes the picture of the one it hits
+
+        /// <summary>Someone is looking at the people and nobody fights: a lamp in front shows faces and clothes.</summary>
+        public static void Lit(bool on, Transform camera)
+        {
+            Shader.SetGlobalColor(Lamp, on ? new Color(1.5f, 1.3f, 1.08f) : Color.black);
+            Shader.SetGlobalVector(LampWay, (camera.up * 0.55f - camera.right * 0.45f - camera.forward).normalized);
+        }
 
         Transform model, head;
         Transform[] trunk;                  // from the lowest joint of the back upwards

@@ -52,6 +52,8 @@ Shader "MindSea/Pilot"
             float _Size, _Flutter;
             half _Relief, _Thread, _Smooth, _Metal, _Fuzz, _Through, _Torn, _Dust, _Hair, _Locks, _Flesh, _Cut, _Painted;
         CBUFFER_END
+        half4 _Lamp;            // for people who are being shown and not fighting: a lamp from in front that only they feel
+        float4 _LampWay;
 
         struct Attributes { float4 position : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; float2 cloth : TEXCOORD1; half4 color : COLOR; };
         struct Varyings { float4 clip : SV_POSITION; float3 world : TEXCOORD0; float3 normal : TEXCOORD1; float2 uv : TEXCOORD2; half2 worn : TEXCOORD3; };
@@ -235,6 +237,7 @@ Shader "MindSea/Pilot"
                 color += half3(0.12, 0.030, 0.016) * albedo * sun.color * lit * _Flesh * pow(saturate(1 - abs(facing - 0.04) * 2.6), 2) * open;
                 // The fuzz of worn cloth catches light at a flat angle.
                 color += (albedo * 0.7 + 0.03) * _Fuzz * pow(across, 3) * (input.bakedGI * 1.6 + sun.color * lit * 0.22 * saturate(facing + 0.4)) * open;
+                color += albedo * _Lamp.rgb * pow(saturate(dot(normal, _LampWay.xyz) * 0.75 + 0.25), 1.5) * lerp(0.3, 1, open);
                 // The side's light comes from behind and above, and holds its strength where the fight is far away.
                 half far = saturate((distance(i.world, _WorldSpaceCameraPos) - 5) / 12);
                 half edge = pow(across, lerp(5.0, 2.2, far)) * (0.55 + 0.45 * normal.y);

@@ -30,6 +30,7 @@
 
 - 石头、树皮、泥土不用 UV。`Surface.shader` 从三个方向贴实拍贴图，按模型的材质名（`Stone` `Rock` `Bark` 等）选贴图和颜色，表在 `Skins` 里。顶点颜色的红色是每块石头的编号，让相邻的石板深浅不同。
 - 天空是一张实拍照片，`Air.hlsl` 统一调色。照片里的太阳永远对准场景里的 `Sun`，雾的颜色也从同一张照片取，所以改阳光方向只需转 `Sun`。
+- 备战页上太阳在人背后，所以 `PilotView.Lit` 给人物加一盏只照人的灯，从镜头左上方来。打斗时关掉。
 - `Haze.shader` 在实心物体之后、透明物体之前画雾和光柱，因此剑光、光圈和提示不会被雾盖住。改暗画面时要保持这个顺序。
 - 太阳周围的天空压在纯白以下，因为血条和文字会叠在上面。
 - 脸：脸型是 `pilot_body.py` 里的 `YOUNG_FACE` 和 `OLD_FACE`（MakeHuman 自带的形状，CC0）。皮肤、眉毛、嘴唇、发际线和皱纹由 `pilot_face.py` 画成 `Face.jpg`、`ElderFace.jpg`（颜色）和同名 `Mask.jpg`（高低）。运行 `pilot.py` 时加 `skin=Assets/Art/Surfaces` 才会重画。
